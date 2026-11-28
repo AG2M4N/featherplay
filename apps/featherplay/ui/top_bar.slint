@@ -327,7 +327,7 @@ component RoundButton inherits Rectangle {
         width: 20px;
         height: 20px;
         commands: root.icon;
-        stroke: Frame.contrast ? Frame.hc-text : (!root.enabled ? Theme.text3 : (root.lit || !root.filled ? Theme.text1 : Theme.text2));
+        stroke: Frame.contrast ? Frame.hc-text : (!root.enabled ? (root.filled ? Theme.text3 : Theme.side-text3) : (root.lit || !root.filled ? Theme.text1 : Theme.text2));
         stroke-width: root.filled ? 1.6px : 1.8px;
         opacity: root.enabled ? 1 : 0.55;
     }

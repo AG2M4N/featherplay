@@ -55,3 +55,52 @@ fn background_is_offered_only_with_a_window_of_its_own_and_a_pick_is_saved() {
     pick(&scene, "Solid");
     assert_eq!(featherplay::pages::settings::backdrop(), Backdrop::Solid);
 }
+
+/// The window on Mica, as it reaches DWM (the PNG's alpha is what the material shows through):
+/// the sidebar and the row at the top are the raw material, the page sits on one layer from
+/// the sidebar's edge; folding, the sidebar stays raw and nothing of the page shows under it,
+/// the layer's edge following the sidebar's.
+#[test]
+fn the_frame_is_the_raw_material_and_the_page_on_a_layer_that_follows_the_fold() {
+    use std::time::Duration;
+
+    use featherplay::offscreen;
+
+    let scene = Scene::new(1100, 800, false, false).expect("scene");
+    let theme = scene.ui.global::<Theme>();
+    theme.set_motion(true);
+    scene.open("home").expect("home");
+    scene.theme(true);
+    theme.set_backdrop(1);
+    scene.settle();
+    offscreen::freeze_clock();
+    let alpha = |x: u32, y: u32| {
+        let shot = scene.ui.window().take_snapshot().expect("snapshot");
+        shot.as_slice()[(y * shot.width() + x) as usize].a
+    };
+    // At rest: the sidebar and the row raw, the layer (dark: #3A3A3A at 30 %) beside them.
+    assert_eq!(alpha(200, 640), 0, "the sidebar");
+    assert_eq!(alpha(250, 30), 0, "the row at the top");
+    assert!((60..=100).contains(&alpha(250, 70)), "the page's layer");
+
+    // Folding, 100 ms in: the labels gone, the sidebar part-way to the rail.
+    label::act(&scene, "Sidebar");
+    for _ in 0..25 {
+        offscreen::advance(Duration::from_millis(4));
+        scene.run_queued();
+    }
+    let shot = scene.ui.window().take_snapshot().expect("snapshot");
+    let w = shot.width();
+    let px = shot.as_slice();
+    let a = |x: u32, y: u32| px[(y * w + x) as usize].a;
+    // The layer's left edge, on a row below the sidebar's list (its covers are on the rail).
+    let edge = (72..w).find(|&x| a(x, 650) > 0).expect("the layer");
+    assert!(edge > 100 && edge < 230, "the sidebar's edge at {edge}");
+    // The list's rows (their labels gone, the covers on the rail), above the hairline over the
+    // account.
+    for y in (360..600).step_by(5) {
+        for x in 76..edge - 2 {
+            assert_eq!(a(x, y), 0, "under the sliding sidebar at {x},{y}");
+        }
+    }
+}

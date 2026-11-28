@@ -445,8 +445,9 @@ export component WindowSection inherits Group {
                     selected(i) => { SettingsData.toggled(SettingKey.system-title-bar, i == 1); }
                 }
             }
-            // The window's background: Solid, or a system backdrop under the window's
-            // tempered ground (`Theme.temper`), switched live. Windows 11 22H2 and later only.
+            // The window's background: Solid, or a system backdrop under the window's frame
+            // and the page's layer (`Theme.page-layer`), switched live. Windows 11 22H2 and
+            // later only.
             if SettingsData.offer-backdrop: Rectangle {
                 min-height: backdrop-row.min-height;
                 preferred-height: backdrop-row.preferred-height;

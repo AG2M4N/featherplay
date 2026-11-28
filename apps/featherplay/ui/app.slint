@@ -121,7 +121,7 @@ export component AppWindow inherits Window {
     preferred-height: 800px;
     min-width: 480px;
     min-height: 600px;
-    // On a system backdrop, the tempered layer over it (`Theme.window-ground`).
+    // On a system backdrop, none: the frame is the raw material (`Theme.window-ground`).
     background: Theme.window-ground;
     default-font-family: Theme.body-font;
     default-font-size: Theme.t-body;
@@ -263,6 +263,8 @@ export component AppWindow inherits Window {
     // next frame would mark everything drawn from it again and repaint the sidebar's column.
     property <float> side-k: root.side-sliding ? root.k-eased : (root.k-rail ? 1 : 0);
     property <float> side-o: root.side-sliding ? root.o-eased : (root.k-rail ? 0 : 1);
+    // The sidebar's right edge as it's drawn, easing while it folds or unfolds.
+    property <length> side-edge: root.full-page || root.drawer ? 0px : Theme.sidebar-w - (Theme.sidebar-w - Theme.rail-w) * root.side-k;
     property <float> k-eased: root.k-rail ? 1 : 0;
     animate k-eased {
         duration: root.side-sliding ? Theme.t-panel : 0ms;
@@ -669,104 +671,130 @@ export component AppWindow inherits Window {
             reject
         }
 
-        Rectangle {
+        // The page, with its layer on a system backdrop.
+        page-box := Rectangle {
             x: root.side-w;
             y: 0;
             width: root.page-width;
-            // The pages end at the bar's top: below it, beside and under the floating bar, the
-            // window's ground shows, and nothing of a page is drawn there. A page is still laid
-            // out the window's height, so its content scrolls up from under the bar.
-            height: root.full-page ? root.height : root.bar-top;
-            clip: true;
-            Rectangle {
-                // Only the enter offset eases: where the page starts (below the top bar, or
-                // under it) steps at once with the page.
-                property <length> rise-by: root.entered ? 0px : Theme.rise;
-                animate rise-by { duration: root.entered ? Theme.t-page : 0ms; easing: Curves.ease-out; }
-                y: root.top-h + self.rise-by;
-                height: root.height - root.top-h;
-                if Nav.page == PageKind.home: HomePage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.library: LibraryPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.explore: ExplorePage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.mood: MoodPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.history: HistoryPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.stats: StatsPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.album: AlbumPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.playlist: PlaylistPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.artist: ArtistPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.discography: DiscographyPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.search: SearchPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.now-playing: NowPlayingPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.settings: SettingsPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.about: AboutPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-                if Nav.page == PageKind.sign-in: SignInPage {
-                    width: parent.width;
-                    height: parent.height;
-                }
-            }
-            // Content scrolling down to the bar dissolves into the ground over the strip just
-            // above its top, rather than being cut. It repaints whenever content scrolls under
-            // it, so it's only this strip, not the bar's height, and solid bands rather than a
-            // gradient with alpha, the costliest fill to draw. On a system backdrop the ground
-            // is see-through and a fade to it would be a layer: there the page is cut.
-            Bands {
-                visible: !root.full-page && !Theme.see-through;
-                y: root.bar-top - root.bar-fade;
-                height: root.bar-fade;
-                top: Theme.ground.transparentize(100%);
-                bottom: Theme.ground;
-            }
-            // Content scrolling up under the bar fades out rather than being cut. At rest the
-            // pages' top padding is blank ground, so the fade is invisible. Cut on a backdrop.
-            Bands {
-                visible: !root.full-page && !root.under-top && !root.no-top && !Theme.see-through;
+            height: root.height;
+            // On a backdrop the sidebar is the raw material, so while it folds or unfolds over
+            // the page (not lifted over the forced rail, where it's solid), the page and its
+            // layer start at its edge, not under it: nothing of the page shows through it.
+            property <length> cut: Theme.see-through && root.side-sliding && !root.lifted ? max(0px, root.side-edge - self.x) : 0px;
+            // The page's layer (`Theme.page-layer`): from under the row at the window's top to
+            // past the window's right and bottom edges, so only its top and left edges and its
+            // corner show. The player bar floats over it.
+            if Theme.see-through && !root.full-page: Rectangle {
+                x: page-box.cut;
                 y: Theme.top-bar-h;
-                height: Theme.s4;
-                count: 16;
-                top: Theme.ground;
-                bottom: Theme.ground.transparentize(100%);
+                width: page-box.width - self.x + 1px;
+                height: page-box.height - self.y + 1px;
+                background: Theme.page-layer;
+                border-top-left-radius: Theme.page-layer-r;
+                border-width: 1px;
+                border-color: Theme.page-layer-edge;
+            }
+            Rectangle {
+                x: page-box.cut;
+                y: 0;
+                width: page-box.width - self.x;
+                // The pages end at the bar's top: below it, beside and under the floating bar, the
+                // window's ground shows, and nothing of a page is drawn there. A page is still laid
+                // out the window's height, so its content scrolls up from under the bar.
+                height: root.full-page ? root.height : root.bar-top;
+                clip: true;
+                Rectangle {
+                    // Only the enter offset eases: where the page starts (below the top bar, or
+                    // under it) steps at once with the page.
+                    property <length> rise-by: root.entered ? 0px : Theme.rise;
+                    animate rise-by { duration: root.entered ? Theme.t-page : 0ms; easing: Curves.ease-out; }
+                    x: -page-box.cut;
+                    y: root.top-h + self.rise-by;
+                    width: root.page-width;
+                    height: root.height - root.top-h;
+                    if Nav.page == PageKind.home: HomePage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.library: LibraryPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.explore: ExplorePage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.mood: MoodPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.history: HistoryPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.stats: StatsPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.album: AlbumPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.playlist: PlaylistPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.artist: ArtistPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.discography: DiscographyPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.search: SearchPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.now-playing: NowPlayingPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.settings: SettingsPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.about: AboutPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                    if Nav.page == PageKind.sign-in: SignInPage {
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                }
+                // Content scrolling down to the bar dissolves into the ground over the strip just
+                // above its top, rather than being cut. It repaints whenever content scrolls under
+                // it, so it's only this strip, not the bar's height, and solid bands rather than a
+                // gradient with alpha, the costliest fill to draw. On a system backdrop the ground
+                // is see-through and a fade to it would be a layer: there the page is cut.
+                Bands {
+                    visible: !root.full-page && !Theme.see-through;
+                    y: root.bar-top - root.bar-fade;
+                    height: root.bar-fade;
+                    top: Theme.ground.transparentize(100%);
+                    bottom: Theme.ground;
+                }
+                // Content scrolling up under the bar fades out rather than being cut. At rest the
+                // pages' top padding is blank ground, so the fade is invisible. Cut on a backdrop.
+                Bands {
+                    visible: !root.full-page && !root.under-top && !root.no-top && !Theme.see-through;
+                    y: Theme.top-bar-h;
+                    height: Theme.s4;
+                    count: 16;
+                    top: Theme.ground;
+                    bottom: Theme.ground.transparentize(100%);
+                }
             }
         }
 
@@ -784,7 +812,7 @@ export component AppWindow inherits Window {
             searchable: !root.no-top;
             narrow: root.rail;
             forced: root.forced;
-            strip-w: root.full-page || root.drawer ? 0px : Theme.sidebar-w - (Theme.sidebar-w - Theme.rail-w) * root.side-k;
+            strip-w: root.side-edge;
             k: root.side-k;
             o: root.side-o;
             expanded: !root.k-rail;
@@ -842,10 +870,10 @@ export component AppWindow inherits Window {
             k: root.drawer ? 0 : root.side-k;
             o: root.drawer ? 1 : root.side-o;
             drawer: root.drawer || root.lifted;
-            // On a system backdrop the sidebar is see-through (`Theme.surface`), but as the
-            // drawer over its scrim, lifted over the page beside the forced rail, or folding and
-            // unfolding over the page, it stays solid.
-            background: root.drawer || root.lifted || (root.side-k > 0 && root.side-k < 1) ? Theme.solid-surface : Theme.surface;
+            // On a system backdrop the sidebar is the raw material (`Theme.surface`), folding and
+            // unfolding too (the page starts at its edge, `page-box.cut`), but as the drawer over
+            // its scrim, or lifted over the page beside the forced rail, it stays solid.
+            background: root.drawer || root.lifted ? Theme.solid-surface : Theme.surface;
             picked => { root.close-drawer(false); }
             escaped => { root.close-drawer(true); }
         }

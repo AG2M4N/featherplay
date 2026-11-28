@@ -263,7 +263,7 @@ component TileShelf inherits Rectangle {
                         width: Rails.badge;
                         height: Rails.badge;
                         border-radius: self.width / 2;
-                        background: Theme.ground;
+                        background: Theme.solid-ground;
                         Rectangle {
                             x: 2px;
                             y: 2px;
@@ -481,7 +481,7 @@ component TileGround inherits Rectangle {
     in property <bool> hovered;
     in property <bool> pressed;
     // Animated as a private property: a root animating a public one is copied into each use.
-    property <color> ground: root.pressed ? Theme.card.mix(Theme.text1, 0.86) : (root.hovered ? Theme.card.mix(Theme.text1, 0.92) : Theme.card);
+    property <color> ground: root.pressed ? Theme.page-card.mix(Theme.text1, 0.86) : (root.hovered ? Theme.page-card.mix(Theme.text1, 0.92) : Theme.page-card);
     animate ground { duration: Theme.t-hover; }
     background: root.ground;
     border-radius: Theme.r-m;

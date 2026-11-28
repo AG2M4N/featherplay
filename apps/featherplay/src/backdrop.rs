@@ -1,9 +1,10 @@
 //! The window's background (Settings › Window › Background, Windows 11 22H2 and later): Solid,
 //! or a system backdrop that DWM draws under the window (`featherplay_platform::window::
-//! backdrop`), which the window's ground then lets through as far as the theme tempers it
-//! (`Theme.temper`, `ui/theme.slint`). A pick shows at once, on either renderer. With Windows'
-//! Transparency effects off, or a contrast theme on, the window shows Solid until they change
-//! (the first says so under the row). Nothing runs per frame: DWM draws the material.
+//! backdrop`), which the sidebar and the top row show raw and the page under one layer
+//! (`Theme.page-layer`, `ui/theme.slint`). A pick shows at once, on either renderer. With
+//! Windows' Transparency effects off, or a contrast theme on, the window shows Solid until
+//! they change (the first says so under the row). Nothing runs per frame: DWM draws the
+//! material.
 
 use featherplay_platform::window::{self, Backdrop as Material, Handle};
 use featherplay_platform::{Feature, supports};
