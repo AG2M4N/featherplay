@@ -158,7 +158,7 @@ export function bindPieces(player: Player): void {
       const text = make("span", "sc-text");
       text.append(make("b", "sc-title", song.title), make("span", "sc-artist", song.artist));
       const to = make("span", "sc-to");
-      to.append(make("span", "", "Last.fm"), make("span", "", "ListenBrainz"));
+      to.append(make("span", "", "ListenBrainz"), make("span", "", "Last.fm"));
       li.append(img, text, to);
       past.prepend(li);
       while (past.children.length > 3) past.lastElementChild!.remove();

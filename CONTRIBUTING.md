@@ -68,8 +68,10 @@ packagers who provide their own helpers use it.
 
 The build keys are optional. Official builds compile in a Last.fm API key and secret and a
 Discord application ID from `LASTFM_API_KEY`, `LASTFM_API_SECRET` and `DISCORD_CLIENT_ID`.
-Without them everything builds and the tests pass; Last.fm then needs your own API key
-(Settings > Scrobbling > API settings), and Discord status is unavailable.
+Without them everything builds and the tests pass, and Discord status is unavailable.
+Last.fm needs your own API key either way (Settings > Scrobbling > Services > Last.fm > API
+settings), which comes with Last.fm Pro: the built-in pair is only for people already
+connected with it, until Last.fm refuses it.
 
 The installer needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7 or later.
 `packaging/windows/build-installer.sh` builds the release exe and then

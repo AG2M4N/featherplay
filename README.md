@@ -31,9 +31,9 @@ native program for Windows, with an experimental build for Linux. It plays the m
 instead of loading the YouTube Music website: on the PC it was measured on, a song played in
 56 MB of memory and one process, at 0.049 % of the CPU ([How light?](#how-light)). It's
 written in Rust and drawn with [Slint](https://slint.dev), and it keeps what people use most
-in [Pear Desktop](https://github.com/pear-devs/pear-desktop): scrobbling to Last.fm and
-ListenBrainz, media keys and taskbar buttons, [SponsorBlock](https://sponsor.ajay.app) and
-Discord status. It needs no YouTube Music Premium, and no account just to listen.
+in [Pear Desktop](https://github.com/pear-devs/pear-desktop): scrobbling to ListenBrainz
+(and to Last.fm with a Last.fm Pro key), media keys and taskbar buttons,
+[SponsorBlock](https://sponsor.ajay.app) and Discord status. It needs no YouTube Music Premium, and no account just to listen.
 
 **Status:** young and actively developed by one person, with a release every few days since
 0.1.0 on 3 November 2026 ([changelog](CHANGELOG.md)). Windows is the main platform, the Linux
@@ -182,8 +182,8 @@ All off until you turn them on, except Match song volumes.
 
 <img align="right" width="250" src=".github/readme/feature-discord.png" alt="The Discord preview in Settings: a profile card listening to featherplay, with California Lullabye's cover, title, artist, a progress bar and a Play song button">
 
-- Scrobbling to Last.fm, ListenBrainz or both, with clean titles and artists. Plays that
-  couldn't be sent go later.
+- Scrobbling to ListenBrainz, Last.fm or both, with clean titles and artists. Last.fm needs
+  your own API key, which comes with Last.fm Pro. Plays that couldn't be sent go later.
 - Discord status shows what you're playing, once you turn it on, and Settings previews what
   your friends see.
 - A [local API](#local-api) for Stream Deck plugins, stream overlays and scripts, and
@@ -294,7 +294,7 @@ Most of Pear's plugins are settings in featherplay. Plugin by plugin, as of toda
 
 | Pear plugin | featherplay |
 |---|---|
-| Scrobbler | **Built in.** Last.fm and ListenBrainz, "Scrobble other media", alternative titles and artists, and your own Last.fm API key if you want one. |
+| Scrobbler | **Built in.** ListenBrainz, and Last.fm with your own API key (Last.fm Pro); "Scrobble other media", alternative titles and artists. |
 | Taskbar Media Control | **Built in** on Windows: Previous, Play/Pause and Next on the taskbar thumbnail. |
 | Shortcuts | **Built in.** Media keys and the system's media controls always; your own global hotkeys in Settings > Window (off by default; not on Wayland), and a shortcut for quick search from any app. |
 | SponsorBlock | **Built in**, on by default: skips non-music segments in music videos. |
@@ -409,8 +409,8 @@ when a feature needs them:
 - **Discord**, only if you turn on the status, through the Discord app on your own PC;
 - **Google's or Cloudflare's DNS over HTTPS**, only with Look up YouTube directly on.
 
-Your YouTube Music session, your Last.fm session, your ListenBrainz token and the local API's
-token are kept in Windows Credential Manager, or on Linux in your keyring.
+Your YouTube Music session, your Last.fm session and API key, your ListenBrainz token and the
+local API's token are kept in Windows Credential Manager, or on Linux in your keyring.
 [Privacy](docs/privacy.md) says what each service is sent, which folders featherplay uses, and
 how to remove everything.
 
@@ -456,11 +456,13 @@ cargo build --release -p featherplay
 ```
 
 The program is `target/release/featherplay.exe` (on Linux, `target/release/featherplay`).
-Official builds also compile in a Last.fm API key and secret and a Discord application ID,
-from `LASTFM_API_KEY`, `LASTFM_API_SECRET` and `DISCORD_CLIENT_ID` in the environment.
-Without them, Last.fm still works with your own API key (Settings > Scrobbling > API
-settings), and Discord status is unavailable. [CONTRIBUTING.md](CONTRIBUTING.md) covers the
-tests, the installer and the rest of a developer's setup.
+Official builds also compile in a Discord application ID, from `DISCORD_CLIENT_ID` in the
+environment; without it, Discord status is unavailable. Last.fm works with your own API key
+and secret (Settings > Scrobbling > Services > Last.fm > API settings), which need Last.fm
+Pro. Official builds still compile in featherplay's own Last.fm key, from `LASTFM_API_KEY`
+and `LASTFM_API_SECRET`, for people already connected with it, until Last.fm refuses it.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the tests, the installer and the rest of a
+developer's setup.
 
 For testers and packagers who supply their own yt-dlp and Deno, `FEATHERPLAY_SIDECARS_DIR`,
 in any build, names the folder featherplay takes them from instead of its `sidecars` folder
@@ -485,8 +487,8 @@ in the cache.
 - [LRCLIB](https://lrclib.net) for synced lyrics, [Unison](https://unison.betterlyrics.org)
   (from [Better Lyrics](https://github.com/better-lyrics/better-lyrics)) and
   [Lyrictified](https://api.lyrictified.xyz) for lyrics timed by the word,
-  [SponsorBlock](https://sponsor.ajay.app) for the segments it skips, and [Last.fm](https://www.last.fm) and
-  [ListenBrainz](https://listenbrainz.org) for scrobbling.
+  [SponsorBlock](https://sponsor.ajay.app) for the segments it skips, and [ListenBrainz](https://listenbrainz.org) and
+  [Last.fm](https://www.last.fm) for scrobbling.
 - [Manrope](https://github.com/googlefonts/manrope) is the typeface, with
   [Inter](https://github.com/rsms/inter) for the body text on Linux.
 - [Pear Desktop](https://github.com/pear-devs/pear-desktop), whose plugins set the list of

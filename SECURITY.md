@@ -89,9 +89,10 @@ Out of scope:
   keyring like any saved password, and the temporary cookie file too, and featherplay can't
   prevent it.
 - The Last.fm API key and secret built into the release. Any desktop Last.fm client has to
-  ship its pair inside the program, where anyone can extract it, so they aren't secret. The
-  pair belongs to an API account used only by featherplay and can be rotated. If you'd
-  rather use your own, set it in Settings > Scrobbling > API settings.
+  ship its pair inside the program, where anyone can extract it, so they aren't secret. From
+  December 2026 Last.fm takes keys only with Last.fm Pro, so it no longer accepts this pair,
+  and extracting it gains nothing. Your own key goes in Settings > Scrobbling > Services >
+  Last.fm > API settings.
 
 ## Supported versions
 

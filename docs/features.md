@@ -125,8 +125,8 @@ All off until you turn them on, except Match song volumes.
 
 ## Keep track and share
 
-- Scrobbling to Last.fm, ListenBrainz or both, with clean titles and artists. Plays that
-  couldn't be sent go later.
+- Scrobbling to ListenBrainz, Last.fm or both, with clean titles and artists. Last.fm needs
+  your own API key, which comes with Last.fm Pro. Plays that couldn't be sent go later.
 - Discord status shows what you're playing, once you turn it on, and Settings previews what
   your friends see.
 - A [local API](local-api.md) for Stream Deck plugins, stream overlays and scripts, and
