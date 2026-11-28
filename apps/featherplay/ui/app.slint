@@ -838,9 +838,9 @@ export component AppWindow inherits Window {
             o: root.drawer ? 1 : root.side-o;
             drawer: root.drawer || root.lifted;
             // On a system backdrop the sidebar is see-through (`Theme.surface`), but as the
-            // drawer over its scrim, or lifted over the page beside the forced rail, it stays
-            // solid.
-            background: root.drawer || root.lifted ? Theme.solid-surface : Theme.surface;
+            // drawer over its scrim, lifted over the page beside the forced rail, or folding and
+            // unfolding over the page, it stays solid.
+            background: root.drawer || root.lifted || (root.side-k > 0 && root.side-k < 1) ? Theme.solid-surface : Theme.surface;
             picked => { root.close-drawer(false); }
             escaped => { root.close-drawer(true); }
         }

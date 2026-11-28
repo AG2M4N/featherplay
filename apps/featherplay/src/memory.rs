@@ -178,7 +178,8 @@ pub fn restored(ctx: &Ctx, handle: featherplay_platform::window::Handle) {
     }
     let Some(ui) = ctx.window() else { return };
     let started = Instant::now();
-    match crate::chrome::fill(handle, ui.global::<Theme>().get_ground()) {
+    // On a system backdrop, the opaque colour the tempered layer comes to (`solid-ground`).
+    match crate::chrome::fill(handle, ui.global::<Theme>().get_solid_ground()) {
         Ok(()) => log!(
             "window back after its GPU surface went: ground painted in {:.1} ms",
             started.elapsed().as_secs_f64() * 1000.0
