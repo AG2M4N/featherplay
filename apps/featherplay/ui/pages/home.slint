@@ -255,28 +255,30 @@ component TileShelf inherits Rectangle {
                     layer-at-size: true;
                     clicked => { Tiles.open(it); }
                     play => { Tiles.play(it); }
-                    // The creator's photo, over the collage's bottom-left corner (the play button
-                    // takes the bottom-right). A ring of the ground keeps it apart from the art.
-                    if i < root.shelf.badges.length && root.shelf.badges[i].width > 0: Rectangle {
-                        x: Theme.s2;
-                        y: Rails.art-h(root.shape, root.width) - self.height - Theme.s2;
-                        width: Rails.badge;
-                        height: Rails.badge;
+                }
+                // The creator's photo, over the collage's bottom-left corner (the play button
+                // takes the bottom-right). A ring of the ground keeps it apart from the art.
+                // After the card rather than in it (a card given children is compiled as a
+                // copy of its own here); the card fills this slot, so the corner is the same.
+                if i < max(root.made, root.need) && i < root.shelf.badges.length && root.shelf.badges[i].width > 0: Rectangle {
+                    x: Theme.s2;
+                    y: Rails.art-h(root.shape, root.width) - self.height - Theme.s2;
+                    width: Rails.badge;
+                    height: Rails.badge;
+                    border-radius: self.width / 2;
+                    background: Theme.solid-ground;
+                    Rectangle {
+                        x: 2px;
+                        y: 2px;
+                        width: parent.width - 4px;
+                        height: parent.height - 4px;
                         border-radius: self.width / 2;
-                        background: Theme.solid-ground;
-                        Rectangle {
-                            x: 2px;
-                            y: 2px;
-                            width: parent.width - 4px;
-                            height: parent.height - 4px;
-                            border-radius: self.width / 2;
-                            clip: true;
-                            Image {
-                                width: parent.width;
-                                height: parent.height;
-                                source: root.shelf.badges[i];
-                                image-fit: cover;
-                            }
+                        clip: true;
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: root.shelf.badges[i];
+                            image-fit: cover;
                         }
                     }
                 }
