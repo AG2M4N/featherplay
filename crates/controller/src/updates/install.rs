@@ -495,7 +495,8 @@ pub async fn fetch(
         .path(cache)
         .ok_or_else(|| Refused(format!("not a setup's name: {}", plan.setup.name)))?;
     let part = dest.with_file_name(format!("{}.part", ready.file));
-    tokio::fs::create_dir_all(dir(cache))
+    let folder = dir(cache);
+    on_disk(move || std::fs::create_dir_all(folder))
         .await
         .map_err(|e| Failed(format!("creating the updates folder: {}", e.kind())))?;
     let result = async {
@@ -508,16 +509,27 @@ pub async fn fetch(
                 ready.file, ready.sha256
             )));
         }
-        let _ = tokio::fs::remove_file(&dest).await;
-        tokio::fs::rename(&part, &dest)
-            .await
-            .map_err(|e| Failed(format!("moving the setup into place: {}", e.kind())))
+        let (from, to) = (part.clone(), dest.clone());
+        on_disk(move || {
+            let _ = std::fs::remove_file(&to);
+            std::fs::rename(from, to)
+        })
+        .await
+        .map_err(|e| Failed(format!("moving the setup into place: {}", e.kind())))
     }
     .await;
     if result.is_err() {
-        let _ = tokio::fs::remove_file(&part).await;
+        let _ = on_disk(move || std::fs::remove_file(part)).await;
     }
     result.map(|()| ready)
+}
+
+/// A file operation on the blocking pool, as `tokio::fs` runs it, through the controller's
+/// one compiled blocking task (`task::blocking`).
+async fn on_disk(op: impl FnOnce() -> io::Result<()> + Send + 'static) -> io::Result<()> {
+    crate::task::blocking(op)
+        .await
+        .unwrap_or_else(|_| Err(io::Error::other("background task failed")))
 }
 
 async fn get(

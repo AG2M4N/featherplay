@@ -12,7 +12,12 @@ use tokio::task::{JoinError, JoinHandle};
 /// `tokio::spawn` for a task nobody waits for, on the current runtime. Boxed, so tokio's
 /// task code is compiled once for all of them rather than once for each (~2 KB apiece).
 pub fn spawn_detached(task: impl Future<Output = ()> + Send + 'static) {
-    tokio::spawn(Box::pin(task) as Pin<Box<dyn Future<Output = ()> + Send>>);
+    spawn_boxed(task);
+}
+
+/// `tokio::spawn`, boxed as `spawn_detached` is, for a task whose handle is kept.
+pub fn spawn_boxed(task: impl Future<Output = ()> + Send + 'static) -> JoinHandle<()> {
+    tokio::spawn(Box::pin(task) as Pin<Box<dyn Future<Output = ()> + Send>>)
 }
 
 /// `spawn_blocking` on `rt` for work nobody waits for, boxed as `spawn_detached` is.

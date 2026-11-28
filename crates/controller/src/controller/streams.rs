@@ -614,7 +614,7 @@ impl Controller {
     /// `id` meanwhile), with how soon that may be.
     fn spawn_resolve(&self, id: TrackId, urgent: Option<(Arc<Notify>, Ahead)>) -> AbortHandle {
         let (resolver, tx) = (self.resolver.clone(), self.tx.clone());
-        tokio::spawn(async move {
+        crate::task::spawn_boxed(async move {
             use featherplay_streams::StreamResolver;
             let started = Instant::now();
             let result = match &urgent {
