@@ -210,9 +210,9 @@ msgstr ""
 #: ../../crates/integrations/src/tooltip.rs:21
 #: ../../crates/integrations/src/tooltip.rs:21
 #: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:625
-#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:625 ui/bottom_bar.slint:1035 ui/mini_player.slint:134
-#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:625 ui/bottom_bar.slint:1035 ui/mini_player.slint:134 ui/pages/now_playing.slint:1101
-#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:625 ui/bottom_bar.slint:1035 ui/mini_player.slint:134 ui/pages/now_playing.slint:1101 ui/queue_panel.slint:320
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:625 ui/bottom_bar.slint:1051 ui/mini_player.slint:134
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:625 ui/bottom_bar.slint:1051 ui/mini_player.slint:134 ui/pages/now_playing.slint:1117
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:625 ui/bottom_bar.slint:1051 ui/mini_player.slint:134 ui/pages/now_playing.slint:1117 ui/queue_panel.slint:321
 msgid "Nothing playing"
 msgstr ""
 
@@ -250,7 +250,7 @@ msgstr ""
 #: ../../crates/platform/src/common/tray.rs:198
 #: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:282
 #: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:282 ui/not_for_me.slint:33 ui/pages/content.slint:383
-#: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:282 ui/not_for_me.slint:33 ui/pages/content.slint:383 ui/parts/rows.slint:226 ui/song_menu.slint:294
+#: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:282 ui/not_for_me.slint:33 ui/pages/content.slint:383 ui/parts/rows.slint:227 ui/song_menu.slint:294
 msgid "Like"
 msgstr ""
 
@@ -555,7 +555,7 @@ msgstr ""
 msgid "No lyrics for this song"
 msgstr ""
 
-#: src/desktop_lyrics.rs:660 ui/pages/now_playing.slint:346
+#: src/desktop_lyrics.rs:660 ui/pages/now_playing.slint:349
 msgid "Finding lyrics…"
 msgstr ""
 
@@ -586,7 +586,7 @@ msgid "Artist"
 msgstr ""
 
 #: src/library_list.rs:306 src/pages/discography.rs:240
-#: src/library_list.rs:306 src/pages/discography.rs:240 ui/pages/now_playing.slint:1197
+#: src/library_list.rs:306 src/pages/discography.rs:240 ui/pages/now_playing.slint:1213
 msgid "Single"
 msgstr ""
 
@@ -1198,8 +1198,8 @@ msgctxt "search keywords"
 msgid "karaoke, word by word, syllable, Unison, Better Lyrics, Lyrictified"
 msgstr ""
 
-#: src/pages/settings/search.rs:307 ui/pages/now_playing.slint:1277
-#: src/pages/settings/search.rs:307 ui/pages/now_playing.slint:1277
+#: src/pages/settings/search.rs:307 ui/pages/now_playing.slint:1293
+#: src/pages/settings/search.rs:307 ui/pages/now_playing.slint:1293
 msgid "Translate to English"
 msgstr ""
 
@@ -1208,8 +1208,8 @@ msgctxt "search keywords"
 msgid "translation, meaning, language, lyrics"
 msgstr ""
 
-#: src/pages/settings/search.rs:314 ui/pages/now_playing.slint:1287
-#: src/pages/settings/search.rs:314 ui/pages/now_playing.slint:1287
+#: src/pages/settings/search.rs:314 ui/pages/now_playing.slint:1303
+#: src/pages/settings/search.rs:314 ui/pages/now_playing.slint:1303
 msgid "Romanize"
 msgstr ""
 
@@ -1776,9 +1776,9 @@ msgid "Sound"
 msgstr ""
 
 #: src/pages/settings/search.rs:713 ui/bottom_bar.slint:421
-#: src/pages/settings/search.rs:713 ui/bottom_bar.slint:421 ui/pages/now_playing.slint:174
-#: src/pages/settings/search.rs:713 ui/bottom_bar.slint:421 ui/pages/now_playing.slint:174 ui/pages/settings.slint:383
-#: src/pages/settings/search.rs:713 ui/bottom_bar.slint:421 ui/pages/now_playing.slint:174 ui/pages/settings.slint:383
+#: src/pages/settings/search.rs:713 ui/bottom_bar.slint:421 ui/pages/now_playing.slint:177
+#: src/pages/settings/search.rs:713 ui/bottom_bar.slint:421 ui/pages/now_playing.slint:177 ui/pages/settings.slint:383
+#: src/pages/settings/search.rs:713 ui/bottom_bar.slint:421 ui/pages/now_playing.slint:177 ui/pages/settings.slint:383
 msgid "Lyrics"
 msgstr ""
 
@@ -3241,7 +3241,7 @@ msgstr ""
 msgid "Pin"
 msgstr ""
 
-#: ui/app.slint:961
+#: ui/app.slint:1037
 msgid "Close Up next"
 msgstr ""
 
@@ -3274,11 +3274,11 @@ msgstr ""
 msgid "Hide lyrics"
 msgstr ""
 
-#: ui/bottom_bar.slint:435 ui/pages/now_playing.slint:346
+#: ui/bottom_bar.slint:435 ui/pages/now_playing.slint:349
 msgid "No lyrics"
 msgstr ""
 
-#: ui/bottom_bar.slint:435 ui/pages/now_playing.slint:346
+#: ui/bottom_bar.slint:435 ui/pages/now_playing.slint:349
 msgid "Retry lyrics"
 msgstr ""
 
@@ -3307,11 +3307,11 @@ msgstr ""
 msgid "Playback speed, {}"
 msgstr ""
 
-#: ui/bottom_bar.slint:651 ui/bottom_bar.slint:1328
+#: ui/bottom_bar.slint:651 ui/bottom_bar.slint:1344
 msgid "Mute"
 msgstr ""
 
-#: ui/bottom_bar.slint:651 ui/bottom_bar.slint:1328
+#: ui/bottom_bar.slint:651 ui/bottom_bar.slint:1344
 msgid "Unmute"
 msgstr ""
 
@@ -3319,52 +3319,52 @@ msgstr ""
 msgid "↑ ↓"
 msgstr ""
 
-#: ui/bottom_bar.slint:999 ui/pages/home/hero.slint:778
+#: ui/bottom_bar.slint:1015 ui/pages/home/hero.slint:778
 msgid "Now playing: {}"
 msgstr ""
 
-#: ui/bottom_bar.slint:1083 ui/queue_panel.slint:271
+#: ui/bottom_bar.slint:1099 ui/queue_panel.slint:271
 msgid "Shuffle on"
 msgstr ""
 
-#: ui/bottom_bar.slint:1083 ui/queue_panel.slint:271
+#: ui/bottom_bar.slint:1099 ui/queue_panel.slint:271
 msgid "Shuffle off"
 msgstr ""
 
-#: ui/bottom_bar.slint:1085
+#: ui/bottom_bar.slint:1101
 msgid "Ctrl+S"
 msgstr ""
 
-#: ui/bottom_bar.slint:1099 ui/queue_panel.slint:279
+#: ui/bottom_bar.slint:1115 ui/queue_panel.slint:279
 msgid "Repeat one"
 msgstr ""
 
-#: ui/bottom_bar.slint:1099 ui/queue_panel.slint:279
+#: ui/bottom_bar.slint:1115 ui/queue_panel.slint:279
 msgid "Repeat all"
 msgstr ""
 
-#: ui/bottom_bar.slint:1099 ui/queue_panel.slint:279
+#: ui/bottom_bar.slint:1115 ui/queue_panel.slint:279
 msgid "Repeat off"
 msgstr ""
 
-#: ui/bottom_bar.slint:1101
+#: ui/bottom_bar.slint:1117
 msgid "Ctrl+R"
 msgstr ""
 
-#: ui/bottom_bar.slint:1128
+#: ui/bottom_bar.slint:1144
 msgid "Ctrl+←"
 msgstr ""
 
-#: ui/bottom_bar.slint:1142
+#: ui/bottom_bar.slint:1158
 msgid "Ctrl+→"
 msgstr ""
 
-#: ui/bottom_bar.slint:1357 ui/pages/home/hero.slint:1069
-#: ui/bottom_bar.slint:1357 ui/pages/home/hero.slint:1069 ui/pages/now_playing.slint:174
+#: ui/bottom_bar.slint:1373 ui/pages/home/hero.slint:1069
+#: ui/bottom_bar.slint:1373 ui/pages/home/hero.slint:1069 ui/pages/now_playing.slint:177
 msgid "Up next"
 msgstr ""
 
-#: ui/bottom_bar.slint:1362
+#: ui/bottom_bar.slint:1378
 msgid "Shuffle or repeat is on"
 msgstr ""
 
@@ -3428,8 +3428,8 @@ msgstr ""
 msgid "Playlist menu"
 msgstr ""
 
-#: ui/item_menu_layer.slint:152 ui/pages/content.slint:576
-#: ui/item_menu_layer.slint:152 ui/pages/content.slint:576
+#: ui/item_menu_layer.slint:152 ui/pages/content.slint:578
+#: ui/item_menu_layer.slint:152 ui/pages/content.slint:578
 msgid "Shuffle"
 msgstr ""
 
@@ -3509,11 +3509,11 @@ msgstr ""
 msgid "Lines half a second later"
 msgstr ""
 
-#: ui/lyrics_menu.slint:421 ui/pages/now_playing.slint:1299
+#: ui/lyrics_menu.slint:421 ui/pages/now_playing.slint:1315
 msgid "Exit immersive mode"
 msgstr ""
 
-#: ui/lyrics_menu.slint:421 ui/pages/now_playing.slint:1299
+#: ui/lyrics_menu.slint:421 ui/pages/now_playing.slint:1315
 msgid "Immersive mode"
 msgstr ""
 
@@ -3615,7 +3615,7 @@ msgid "Keeps the mini player open and above other windows"
 msgstr ""
 
 #: ui/mini_player.slint:231 ui/not_for_me.slint:33 ui/pages/content.slint:383
-#: ui/mini_player.slint:231 ui/not_for_me.slint:33 ui/pages/content.slint:383 ui/parts/rows.slint:226 ui/song_menu.slint:294
+#: ui/mini_player.slint:231 ui/not_for_me.slint:33 ui/pages/content.slint:383 ui/parts/rows.slint:227 ui/song_menu.slint:294
 msgid "Remove like"
 msgstr ""
 
@@ -3765,8 +3765,8 @@ msgid "Radio"
 msgstr ""
 
 #: ui/pages/artist.slint:181 ui/pages/content.slint:394
-#: ui/pages/artist.slint:181 ui/pages/content.slint:394 ui/pages/now_playing.slint:1142
-#: ui/pages/artist.slint:181 ui/pages/content.slint:394 ui/pages/now_playing.slint:1142 ui/parts/rows.slint:86 ui/parts/rows.slint:239
+#: ui/pages/artist.slint:181 ui/pages/content.slint:394 ui/pages/now_playing.slint:1158
+#: ui/pages/artist.slint:181 ui/pages/content.slint:394 ui/pages/now_playing.slint:1158 ui/parts/rows.slint:87 ui/parts/rows.slint:240
 msgid "More"
 msgstr ""
 
@@ -3795,8 +3795,8 @@ msgid "Go to Explore"
 msgstr ""
 
 #: ui/pages/content.slint:320 ui/pages/content.slint:415
-#: ui/pages/content.slint:320 ui/pages/content.slint:415 ui/parts/rows.slint:109 ui/parts/rows.slint:178
-#: ui/pages/content.slint:320 ui/pages/content.slint:415 ui/parts/rows.slint:109 ui/parts/rows.slint:178
+#: ui/pages/content.slint:320 ui/pages/content.slint:415 ui/parts/rows.slint:110 ui/parts/rows.slint:179
+#: ui/pages/content.slint:320 ui/pages/content.slint:415 ui/parts/rows.slint:110 ui/parts/rows.slint:179
 msgid "YouTube won't play this song in featherplay right now"
 msgstr ""
 
@@ -3904,7 +3904,7 @@ msgstr ""
 msgid "Plays on your other devices count too."
 msgstr ""
 
-#: ui/pages/home.slint:406 ui/parts/covers.slint:210 ui/parts/rows.slint:202
+#: ui/pages/home.slint:406 ui/parts/covers.slint:210 ui/parts/rows.slint:203
 msgid "Pause {}"
 msgstr ""
 
@@ -4114,59 +4114,59 @@ msgstr ""
 msgid "Not synced to the song"
 msgstr ""
 
-#: ui/pages/now_playing.slint:174
+#: ui/pages/now_playing.slint:177
 msgid "Related"
 msgstr ""
 
-#: ui/pages/now_playing.slint:203
+#: ui/pages/now_playing.slint:206
 msgid "Similar to {}"
 msgstr ""
 
-#: ui/pages/now_playing.slint:223
+#: ui/pages/now_playing.slint:226
 msgid "Nothing related found"
 msgstr ""
 
-#: ui/pages/now_playing.slint:492
+#: ui/pages/now_playing.slint:495
 msgid ""
 "No timing by the word for this song from Lyrictified or Unison, so its lines "
 "light up whole."
 msgstr ""
 
-#: ui/pages/now_playing.slint:498 ui/pages/now_playing.slint:515
-#: ui/pages/now_playing.slint:498 ui/pages/now_playing.slint:515
+#: ui/pages/now_playing.slint:501 ui/pages/now_playing.slint:518
+#: ui/pages/now_playing.slint:501 ui/pages/now_playing.slint:518
 msgid "Timed by line"
 msgstr ""
 
-#: ui/pages/now_playing.slint:566
+#: ui/pages/now_playing.slint:569
 msgid "Playing from {}"
 msgstr ""
 
-#: ui/pages/now_playing.slint:577 ui/queue_panel.slint:245
+#: ui/pages/now_playing.slint:580 ui/queue_panel.slint:245
 msgid "Playing from"
 msgstr ""
 
-#: ui/pages/now_playing.slint:959 ui/shortcuts.slint:57 ui/shortcuts.slint:71
-#: ui/pages/now_playing.slint:959 ui/shortcuts.slint:57 ui/shortcuts.slint:71 ui/top_bar.slint:771
+#: ui/pages/now_playing.slint:975 ui/shortcuts.slint:57 ui/shortcuts.slint:71
+#: ui/pages/now_playing.slint:975 ui/shortcuts.slint:57 ui/shortcuts.slint:71 ui/top_bar.slint:771
 msgid "Back"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1278
+#: ui/pages/now_playing.slint:1294
 msgid "· This song is already in English"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1278
+#: ui/pages/now_playing.slint:1294
 msgid "· An English line under each line"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1288
+#: ui/pages/now_playing.slint:1304
 msgid "· The lines in Latin letters"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1300
+#: ui/pages/now_playing.slint:1316
 msgid "· Esc"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1300
+#: ui/pages/now_playing.slint:1316
 msgid "· Full screen, just the song and lyrics"
 msgstr ""
 
@@ -5148,7 +5148,7 @@ msgstr ""
 msgid "Remove from queue"
 msgstr ""
 
-#: ui/queue_panel.slint:329
+#: ui/queue_panel.slint:330
 msgid "Nothing up next"
 msgstr ""
 
