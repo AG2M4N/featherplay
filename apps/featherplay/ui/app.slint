@@ -239,22 +239,18 @@ export component AppWindow inherits Window {
     property <bool> fold: root.width - Theme.sidebar-w - root.panel-w < Theme.page-min-w && root.panel-in && root.panel-shown;
     property <bool> forced: !root.wide || root.fold;
     // The page's room beside the sidebar: the rail's where it's forced or the user folded the
-    // sidebar (issue #19), and while an unfolding slide runs (`side-opening`).
+    // sidebar (issue #19).
     property <bool> rail: root.forced || Frame.sidebar-collapsed;
     property <length> side-w: root.full-page || root.drawer ? 0px : (root.rail ? Theme.rail-w : Theme.sidebar-w);
-    // The toggle's slide, the Up next panel's way: the page is laid out once, never on a frame
-    // of it, and only the sidebar's column repaints. Collapsing, the page moves at once and
-    // the sidebar narrows over it, uncovering it (40-280 ms), its labels gone by 90 ms;
-    // expanding, the sidebar widens over the page (0-240 ms), which moves as it arrives, and
-    // the labels come in over 160-300 ms. Only from a click with motion on (`side-sliding`):
-    // from the keys, with Windows' animations off and as the window resizes, it's at once.
+    // The toggle's slide (a click or Ctrl+B): the page is laid out once, at its new width at
+    // the slide's start, and then glides with the sidebar's edge (`glide-x`), so its frames
+    // repaint it but never lay it out again. Folding, the labels are gone by 90 ms and the
+    // edge moves left over 40-280 ms; unfolding, it moves right over 0-240 ms and the labels
+    // come in over 160-300 ms. With Windows' animations off and as the window resizes, it's
+    // at once (`side-sliding` unset).
     property <bool> side-sliding;
-    // Unfolding by a click: the sidebar slides to full while `Frame.sidebar-collapsed`, which
-    // the page reads, stays set until it has arrived. Nothing the page reads changes at the
-    // click, so its first frames repaint only the sidebar (`tests/app/first_frames.rs`).
-    property <bool> side-opening;
     // The sidebar folded, as the user sees it.
-    property <bool> chosen-rail: Frame.sidebar-collapsed && !root.side-opening;
+    property <bool> chosen-rail: Frame.sidebar-collapsed;
     // How far the sidebar is toward the rail (0 full, 1 the rail), and its labels' opacity.
     // Open over the forced rail, the sidebar is full again.
     property <bool> k-rail: (root.forced && !root.over-open) || root.chosen-rail;
@@ -277,13 +273,11 @@ export component AppWindow inherits Window {
         delay: root.side-sliding && !root.k-rail ? 160ms : 0ms;
         easing: Curves.ease-out;
     }
-    changed k-eased => {
-        if root.k-eased <= 0 && root.side-opening {
-            root.side-opening = false;
-            Frame.sidebar-collapsed = false;
-        }
-        root.slid();
-    }
+    // How far the page (and the row's part above it) is from its place while a fold slides:
+    // the sidebar's edge less where it ends. Read only while a slide runs (as `side-k`), so a
+    // resize marks nothing on the page through it.
+    property <length> glide-x: root.side-sliding && !root.forced && !root.full-page && !root.drawer ? (Theme.sidebar-w - Theme.rail-w) * ((root.k-rail ? 1 : 0) - root.k-eased) : 0px;
+    changed k-eased => { root.slid(); }
     changed o-eased => { root.slid(); }
     function slid() {
         if root.k-eased == (root.k-rail ? 1 : 0) && root.o-eased == (root.k-rail ? 0 : 1) {
@@ -292,6 +286,8 @@ export component AppWindow inherits Window {
     }
     // The toggle (the sidebar toggle, the menu button, Ctrl+B): where the rail is forced, the
     // drawer opens or closes; elsewhere the sidebar folds or unfolds, and the choice is saved.
+    // From the keys too the sidebar slides, as from a click; only the drawer below
+    // `drawer-below` comes and goes at once from them.
     function toggle-sidebar(by-key: bool) {
         if root.forced {
             if root.drawer-shown {
@@ -299,14 +295,14 @@ export component AppWindow inherits Window {
             } else {
                 root.open-drawer(by-key);
             }
+            root.side-sliding = !root.drawer && Theme.moving;
             return;
         }
         let collapse = !root.chosen-rail;
-        root.side-sliding = !by-key && Theme.moving;
-        root.side-opening = !collapse && root.side-sliding;
-        if collapse || !root.side-opening {
-            Frame.sidebar-collapsed = collapse;
-        }
+        // The search field glides from where it is now (`TopBar.hold-field`).
+        top-bar.hold-field();
+        root.side-sliding = Theme.moving;
+        Frame.sidebar-collapsed = collapse;
         Frame.sidebar-toggled(collapse);
     }
     // The player bar floats over the bottom of everything (`Theme.bar-inset` in from the
@@ -487,7 +483,8 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
-            // The sidebar folded or unfolded, at once; where the rail is forced, the drawer.
+            // The sidebar folded or unfolded, sliding as from a click; where the rail is forced,
+            // the full sidebar over it, or below `drawer-below` the drawer, at once.
             // Not on Now playing (no sidebar there), nor under a menu or a dialog. A held key
             // acts once.
             if e.modifiers.control && !e.modifiers.alt && !e.modifiers.shift && !e.modifiers.meta && (e.text == "b" || e.text == "B") {
@@ -671,9 +668,11 @@ export component AppWindow inherits Window {
             reject
         }
 
-        // The page, with its layer on a system backdrop.
+        // The page, with its layer on a system backdrop. While a fold slides it glides at its
+        // new width (`glide-x`); the window's ground fills the strip it leaves at its right edge
+        // as it unfolds.
         page-box := Rectangle {
-            x: root.side-w;
+            x: root.side-w + root.glide-x;
             y: 0;
             width: root.page-width;
             height: root.height;
@@ -806,6 +805,7 @@ export component AppWindow inherits Window {
             width: root.width;
             side-w: root.side-w;
             page-w: root.page-width;
+            glide-x: root.glide-x;
             visible: (!root.full-page || Frame.own-bar) && !Immersive.active;
             stage: root.full-page;
             clear: root.under-top || root.no-top;

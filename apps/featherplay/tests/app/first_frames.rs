@@ -97,53 +97,106 @@ fn up_next_slides_repaint_only_its_strip() {
     }
 }
 
-/// The sidebar folding and unfolding from its toggle slides only the sidebar's column (and
-/// the row's part above it): the page moves once, at the slide's start folding and at its
-/// end unfolding, so at most one frame each way repaints the whole window. The frame after
-/// that one and the playing marks' ticks repaint more (measured 2026-11-28: 73 % and 23 %),
-/// so the slide is judged by its typical frame, 9 % (the full sidebar's column at 150 %).
-#[test]
-fn the_sidebars_slide_repaints_only_its_column() {
-    let scene = playing_4k();
-    show(&scene, "home");
-    for label in ["Collapse", "Expand"] {
-        crate::support::label::act(&scene, "Sidebar");
-        let frames: Vec<Frame1> = (0..100).map(|_| step(&scene)).collect();
-        let whole = frames
+/// The sidebar folding and unfolding, from its toggle or Ctrl+B: the page is laid out once, at
+/// its new width, as the slide starts, then glides with the sidebar's edge. So its frames
+/// repaint it (measured 2026-11-28 at 4K: 88 to 94 % of the window, the row at the top
+/// spanning it), but none lays it out again: its width holds, and an element on it keeps its
+/// size and moves only one way, as the search field above it does. The frames after the
+/// slide repaint nothing again.
+fn glides_without_relayout(scene: &Scene, how: &str, toggle: impl Fn()) {
+    use crate::support::label;
+    let ui = &scene.ui;
+    // An element on the page, past the sidebar's full width and below the top row.
+    let end = ui.get_page_x() + ui.get_page_width() - 300.0;
+    let on_page = label::shown_where(scene, |item, _| {
+        let r = label::rect(item);
+        r.min_x() > 400.0 && r.max_x() < end && r.min_y() > 200.0 && r.width() > 20.0
+    })
+    .into_iter()
+    .next()
+    .expect("an element on Home");
+    for way in ["folding", "unfolding"] {
+        toggle();
+        let width = ui.get_page_width();
+        let mut xs = Vec::new();
+        let mut field = Vec::new();
+        let mut size = None;
+        let frames: Vec<Frame1> = (0..100)
+            .map(|_| {
+                let f = step(scene);
+                let r = label::rect(&on_page);
+                assert_eq!(
+                    ui.get_page_width(),
+                    width,
+                    "{how}, {way}: the page's width moved"
+                );
+                assert_eq!(
+                    *size.get_or_insert(r.size),
+                    r.size,
+                    "{how}, {way}: the element was laid out again"
+                );
+                xs.push(r.min_x());
+                field.push(label::rects(scene, "Search")[0].min_x());
+                f
+            })
+            .collect();
+        let shares: Vec<f64> = frames
             .iter()
-            .filter(|f| f.damaged as f64 >= 0.9 * WINDOW)
-            .count();
-        let mut shares: Vec<f64> = frames
-            .iter()
-            .filter(|f| f.damaged > 0)
             .map(|f| f.damaged as f64 / WINDOW * 100.0)
             .collect();
         let series: Vec<String> = shares.iter().map(|s| format!("{s:.0}")).collect();
         println!(
-            "{label}, % of the window per frame drawn: {}",
+            "{how}, {way}: % of the window per frame: {}",
             series.join(" ")
         );
-        // Unfolding, nothing the page reads changes at the click: its first frame is the
-        // sidebar's alone.
-        if label == "Expand" {
+        let rightwards = way == "unfolding";
+        for (what, xs) in [("page", &xs), ("search field", &field)] {
+            let moved = xs.windows(2).filter(|w| w[0] != w[1]).count();
+            assert!(moved > 5, "{how}, {way}: the {what} didn't glide: {xs:?}");
             assert!(
-                shares[0] < 15.0,
-                "unfolding's first frame repainted {:.1} %",
-                shares[0]
+                xs.windows(2)
+                    .all(|w| (w[1] >= w[0]) == rightwards || w[1] == w[0]),
+                "{how}, {way}: the {what} went back and forth: {xs:?}"
             );
         }
-        shares.sort_by(f64::total_cmp);
-        let typical = shares.get(shares.len() / 2).copied().unwrap_or(0.0);
+        // 300 ms is 72 frames at 240 Hz: after it only the playing marks tick.
+        let after = shares[80..].iter().copied().fold(0.0, f64::max);
         assert!(
-            whole <= 1,
-            "{label}: {whole} frames repainted the whole window"
+            after < 25.0,
+            "{how}, {way}: a frame after the slide repainted {after:.1} %"
         );
-        assert!(shares.len() > 5, "{label}: the sidebar didn't slide");
-        assert!(
-            typical < 15.0,
-            "{label}: its typical frame repainted {typical:.1} %"
-        );
+        idle(scene, 20);
     }
+}
+
+#[test]
+fn the_sidebars_slide_glides_the_page_without_laying_it_out() {
+    let scene = playing_4k();
+    show(&scene, "home");
+    glides_without_relayout(&scene, "the toggle", || {
+        crate::support::label::act(&scene, "Sidebar")
+    });
+}
+
+/// Ctrl+B slides the sidebar as a click does.
+#[test]
+fn ctrl_b_slides_the_sidebar_as_a_click_does() {
+    use slint::SharedString;
+    use slint::platform::{Key, WindowEvent};
+    let scene = playing_4k();
+    show(&scene, "home");
+    scene
+        .ui
+        .window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    glides_without_relayout(&scene, "Ctrl+B", || {
+        let w = scene.ui.window();
+        let (ctrl, b): (SharedString, SharedString) = (Key::Control.into(), "b".into());
+        w.dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
+        w.dispatch_event(WindowEvent::KeyPressed { text: b.clone() });
+        w.dispatch_event(WindowEvent::KeyReleased { text: b });
+        w.dispatch_event(WindowEvent::KeyReleased { text: ctrl });
+    });
 }
 
 /// Settings: its first show in the session (the fonts and glyphs only it uses, then the page),

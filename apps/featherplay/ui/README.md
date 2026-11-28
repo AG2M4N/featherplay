@@ -373,7 +373,9 @@ times, gaps, wheel messages and the UI thread's CPU time inside the paints (`src
   restore lays the page out once instead of replaying the ease (`tests/app/render_surface.rs`
   checks it). Never ease a page's size: every frame would lay the page out and repaint it. The
   Up next panel slides in over the page, which narrows once when the slide ends, and slides
-  away over the page already at its full width (`tests/app/upnext_slide.rs`). Every page lays
+  away over the page already at its full width (`tests/app/upnext_slide.rs`). The sidebar's
+  fold lays the page out once at its new width and glides it with the sidebar's edge by its `x`
+  alone (`tests/app/first_frames.rs`). Every page lays
   out down to `Theme.page-min-w` (540 px) beside it; where making room beside the full
   sidebar would leave less, the sidebar folds to the icon rail while the panel is in, in the
   same relayout, and nothing floats over a darkened page (`tests/app/narrow_panel.rs`).

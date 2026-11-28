@@ -578,12 +578,20 @@ export component TopBar inherits Rectangle {
     // one (the field is narrower then).
     in property <bool> narrow: false;
     in property <bool> forced: false;
-    // The sidebar's width as it eases (`side-w` moves once, at the slide's start or end), how
+    // The sidebar's width as it eases (`side-w` moves once, at the slide's start), how
     // far it is toward the rail (0 full, 1 the rail), and its labels' opacity: the row's part
     // over it, the icon, the name and the toggle's symbol follow them.
     in property <length> strip-w;
     in property <float> k;
     in property <float> o: 1;
+    // While the sidebar folds or unfolds, how far the page is from its place (`side-w`): the
+    // row's part over it glides with it, and the search field from where it was to its place.
+    in property <length> glide-x;
+    // Where the field was as the slide began (`hold-field`).
+    property <length> field-from;
+    public function hold-field() {
+        root.field-from = root.field-x;
+    }
     // The sidebar is full, or open over the rail: the toggle folds it.
     in property <bool> expanded: true;
     // Over a page that runs up under it (album, playlist, artist, Sign in): no ground of its
@@ -648,8 +656,8 @@ export component TopBar inherits Rectangle {
     // The page's part.
     Rectangle {
         visible: !root.stage && (!root.clear || Frame.contrast);
-        x: root.side-w;
-        width: root.width - root.side-w;
+        x: root.side-w + root.glide-x;
+        width: root.width - self.x;
         background: Frame.contrast ? Frame.hc-ground : Theme.ground-fill;
     }
     // The sidebar's part, in its colour, over the page's while the sidebar slides over it.
@@ -789,7 +797,9 @@ export component TopBar inherits Rectangle {
     field := SearchField {
         settings: root.settings;
         visible: !root.stage && root.searchable;
-        x: root.field-x;
+        // The share of the slide still to go, from the page's offset; its width is the one
+        // at its place, so the field moves and is laid out once.
+        x: root.glide-x == 0px ? root.field-x : root.field-x + (root.field-from - root.field-x) * abs(root.glide-x / (Theme.sidebar-w - Theme.rail-w));
         y: root.y-in;
         // Beside a rail the user chose, as wide as beside the full sidebar.
         width: max(0px, min(root.wide || !root.forced ? Theme.top-search-w : Theme.top-search-narrow, root.field-end - root.field-x));
