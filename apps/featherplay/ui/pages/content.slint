@@ -304,7 +304,6 @@ export component SongListRow inherits Rectangle {
     property <bool> refused: Refused.changes >= 0 && Refused.has(root.track.id);
     property <float> alpha: root.refused ? 0.45 : 1.0;
     height: Theme.row-h;
-    border-radius: Theme.r-m;
     HoverIntent {
         hovered: root.hovered && !root.track.playing;
         pressed: ta.pressed || cover-play.pressed;
@@ -314,143 +313,149 @@ export component SongListRow inherits Rectangle {
     // Animated as a private property: a root animating a public one is copied into each use.
     property <brush> ground: root.lifted || root.copy ? transparent : root.track.selected ? Theme.state-on(true, ta.pressed, root.hovered) : root.track.playing && !ta.pressed && !root.hovered ? Theme.playing-row : Theme.state(ta.pressed, root.hovered);
     animate ground { duration: Theme.t-hover; easing: Curves.ease-hover; }
-    background: root.ground;
-    opacity: root.lifted ? 0.35 : 1;
     accessible-role: list-item;
     accessible-label: root.track.title + ", " + root.track.artist;
     accessible-item-selectable: root.pickable;
     accessible-item-selected: root.pickable && root.track.selected;
     accessible-description: root.refused ? @tr("YouTube won't play this song in featherplay right now") : "";
-    // Under the touch area, so the play button inside it draws over the art.
-    Cover {
-        x: 8px;
-        y: (parent.height - self.height) / 2;
-        width: Theme.row-cover;
-        height: Theme.row-cover;
-        radius: Theme.r-s;
-        source: root.track.cover;
-    }
-    ta := TouchArea {
-        mouse-cursor: root.drag-active ? MouseCursor.grabbing : MouseCursor.pointer;
-        double-clicked => { root.activated(); }
-        // As Up next's rows (`QueueRow`): the pointer moved 4 px from the press drags. The
-        // pointer goes in window coordinates: the list may scroll under it, and reuse this
-        // row for another song meanwhile.
-        moved => {
-            if root.pickable && self.pressed && (root.dragged || abs(self.mouse-y - self.pressed-y) > Theme.s1) {
-                root.dragged = true;
-                root.drag(self.absolute-position.y + self.mouse-y, self.pressed-y);
-            }
-        }
-        pointer-event(e) => {
-            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
-                root.menu-requested(root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y, root.absolute-position.y + self.mouse-y);
-            }
-            if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
-                if root.dragged {
-                    root.dragged = false;
-                    root.drop();
-                } else if root.pickable && self.has-hover {
-                    root.picked(e.modifiers.control, e.modifiers.shift);
-                }
-            }
-            if e.kind == PointerEventKind.cancel && root.dragged {
-                root.dragged = false;
-                root.drag-cancelled();
-            }
-        }
-        // Inside the touch area, so hovering the buttons keeps the row hovered. The current
-        // track's cover rests under a deep veil with the playing mark; hovering a cover
-        // shows play (pause on the current track), and clicking it plays as a double-click.
-        cover-play := CoverPlay {
+    // The tile and all on it, dimmed while the row is lifted in a drag. The opacity sits here,
+    // not on the root: Slint copies a component whose root has one into each place it's used,
+    // and this row is used in seven.
+    Rectangle {
+        border-radius: Theme.r-m;
+        background: root.ground;
+        opacity: root.lifted ? 0.35 : 1;
+        // Under the touch area, so the play button inside it draws over the art.
+        Cover {
             x: 8px;
             y: (parent.height - self.height) / 2;
             width: Theme.row-cover;
             height: Theme.row-cover;
-            current: root.track.playing;
-            title: root.track.title;
-            play => { root.activated(); }
-            right-clicked(x, y) => { root.menu-requested(x, y, y); }
+            radius: Theme.r-s;
+            source: root.track.cover;
         }
-        if root.heart > 0: IconButton {
-            x: root.narrow ? parent.width - 90px : parent.width - 140px + root.duration-w;
-            y: (parent.height - self.height) / 2;
-            icon: Icons.heart;
-            label: root.track.liked ? @tr("Remove like") : @tr("Like");
-            filled: root.track.liked;
-            tint: root.track.liked ? Theme.text1 : Theme.text2;
-            enabled: root.heart-shown;
-            fade: root.heart;
-            clicked => { root.like-clicked(); }
-        }
-        if root.tools > 0: IconButton {
-            x: parent.width - 44px;
-            y: (parent.height - self.height) / 2;
-            icon: Icons.more;
-            label: @tr("More");
-            filled: true;
-            enabled: root.hovered;
-            fade: root.tools;
-            clicked => {
-                root.menu-requested(self.absolute-position.x + self.width - 4px, self.absolute-position.y + self.height, root.absolute-position.y);
+        ta := TouchArea {
+            mouse-cursor: root.drag-active ? MouseCursor.grabbing : MouseCursor.pointer;
+            double-clicked => { root.activated(); }
+            // As Up next's rows (`QueueRow`): the pointer moved 4 px from the press drags. The
+            // pointer goes in window coordinates: the list may scroll under it, and reuse this
+            // row for another song meanwhile.
+            moved => {
+                if root.pickable && self.pressed && (root.dragged || abs(self.mouse-y - self.pressed-y) > Theme.s1) {
+                    root.dragged = true;
+                    root.drag(self.absolute-position.y + self.mouse-y, self.pressed-y);
+                }
+            }
+            pointer-event(e) => {
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                    root.menu-requested(root.absolute-position.x + self.mouse-x, root.absolute-position.y + self.mouse-y, root.absolute-position.y + self.mouse-y);
+                }
+                if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                    if root.dragged {
+                        root.dragged = false;
+                        root.drop();
+                    } else if root.pickable && self.has-hover {
+                        root.picked(e.modifiers.control, e.modifiers.shift);
+                    }
+                }
+                if e.kind == PointerEventKind.cancel && root.dragged {
+                    root.dragged = false;
+                    root.drag-cancelled();
+                }
+            }
+            // Inside the touch area, so hovering the buttons keeps the row hovered. The current
+            // track's cover rests under a deep veil with the playing mark; hovering a cover
+            // shows play (pause on the current track), and clicking it plays as a double-click.
+            cover-play := CoverPlay {
+                x: 8px;
+                y: (parent.height - self.height) / 2;
+                width: Theme.row-cover;
+                height: Theme.row-cover;
+                current: root.track.playing;
+                title: root.track.title;
+                play => { root.activated(); }
+                right-clicked(x, y) => { root.menu-requested(x, y, y); }
+            }
+            if root.heart > 0: IconButton {
+                x: root.narrow ? parent.width - 90px : parent.width - 140px + root.duration-w;
+                y: (parent.height - self.height) / 2;
+                icon: Icons.heart;
+                label: root.track.liked ? @tr("Remove like") : @tr("Like");
+                filled: root.track.liked;
+                tint: root.track.liked ? Theme.text1 : Theme.text2;
+                enabled: root.heart-shown;
+                fade: root.heart;
+                clicked => { root.like-clicked(); }
+            }
+            if root.tools > 0: IconButton {
+                x: parent.width - 44px;
+                y: (parent.height - self.height) / 2;
+                icon: Icons.more;
+                label: @tr("More");
+                filled: true;
+                enabled: root.hovered;
+                fade: root.tools;
+                clicked => {
+                    root.menu-requested(self.absolute-position.x + self.width - 4px, self.absolute-position.y + self.height, root.absolute-position.y);
+                }
             }
         }
-    }
-    VerticalLayout {
-        x: root.text-x;
-        width: parent.width - self.x - root.right-w - root.album-col - (root.album-col > 0 ? 16px : 0px);
-        alignment: center;
-        spacing: 1px;
-        Body {
-            text: root.track.title;
-            font-weight: 600;
-            color: Theme.text1.transparentize(1 - root.alpha);
+        VerticalLayout {
+            x: root.text-x;
+            width: parent.width - self.x - root.right-w - root.album-col - (root.album-col > 0 ? 16px : 0px);
+            alignment: center;
+            spacing: 1px;
+            Body {
+                text: root.track.title;
+                font-weight: 600;
+                color: Theme.text1.transparentize(1 - root.alpha);
+            }
+            Body {
+                property <bool> why: root.refused && root.hovered;
+                text: self.why ? @tr("YouTube won't play this song in featherplay right now") : root.track.artist;
+                font-size: Theme.t-meta;
+                color: self.why ? Theme.text2 : Theme.text2.transparentize(1 - root.alpha);
+            }
         }
-        Body {
-            property <bool> why: root.refused && root.hovered;
-            text: self.why ? @tr("YouTube won't play this song in featherplay right now") : root.track.artist;
-            font-size: Theme.t-meta;
-            color: self.why ? Theme.text2 : Theme.text2.transparentize(1 - root.alpha);
-        }
-    }
-    if root.album-w > 0: Rectangle {
-        x: root.album-x;
-        width: root.album-w;
-        height: parent.height;
-        // The link's width, a property read twice on purpose (the touch area's width and
-        // `enabled`, first there, so a constant after it can't fold the read away). Read once,
-        // Slint 1.19's compiler inlines it into the row's item geometry, which the renderer asks
-        // for on every frame: the album would be measured each frame of a scroll, and its drawn
-        // line broken and its "…" shaped again after each measure.
-        property <length> link-w: min(self.width, album.preferred-width);
-        album := Body {
-            x: 0;
-            width: parent.width;
+        if root.album-w > 0: Rectangle {
+            x: root.album-x;
+            width: root.album-w;
             height: parent.height;
-            text: root.track.album;
-            color: (album-ta.has-hover ? Theme.text1 : Theme.text2).transparentize(1 - root.alpha);
+            // The link's width, a property read twice on purpose (the touch area's width and
+            // `enabled`, first there, so a constant after it can't fold the read away). Read once,
+            // Slint 1.19's compiler inlines it into the row's item geometry, which the renderer asks
+            // for on every frame: the album would be measured each frame of a scroll, and its drawn
+            // line broken and its "…" shaped again after each measure.
+            property <length> link-w: min(self.width, album.preferred-width);
+            album := Body {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.track.album;
+                color: (album-ta.has-hover ? Theme.text1 : Theme.text2).transparentize(1 - root.alpha);
+                vertical-alignment: center;
+            }
+            // Only the text itself is a link.
+            album-ta := TouchArea {
+                x: 0;
+                width: parent.link-w;
+                height: 24px;
+                enabled: parent.link-w > 0 && root.track.album-id != "";
+                mouse-cursor: self.enabled ? pointer : default;
+                clicked => { Nav.open-album(root.track.album-id); }
+            }
+        }
+        Body {
+            x: parent.width - 92px;
+            width: 44px;
+            height: parent.height;
+            // Narrow, the heart takes its place while it shows.
+            visible: !(root.narrow && root.heart-shown) && !root.badged;
+            text: root.track.duration;
+            color: Theme.text2.transparentize(1 - root.alpha);
+            horizontal-alignment: right;
             vertical-alignment: center;
         }
-        // Only the text itself is a link.
-        album-ta := TouchArea {
-            x: 0;
-            width: parent.link-w;
-            height: 24px;
-            enabled: parent.link-w > 0 && root.track.album-id != "";
-            mouse-cursor: self.enabled ? pointer : default;
-            clicked => { Nav.open-album(root.track.album-id); }
-        }
-    }
-    Body {
-        x: parent.width - 92px;
-        width: 44px;
-        height: parent.height;
-        // Narrow, the heart takes its place while it shows.
-        visible: !(root.narrow && root.heart-shown) && !root.badged;
-        text: root.track.duration;
-        color: Theme.text2.transparentize(1 - root.alpha);
-        horizontal-alignment: right;
-        vertical-alignment: center;
     }
 }
 
