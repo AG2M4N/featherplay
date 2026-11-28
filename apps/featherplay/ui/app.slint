@@ -3,7 +3,7 @@
 import "fonts/manrope/Manrope-Variable.ttf";
 
 import { Theme, Curves, Icons } from "theme.slint";
-import { Nav, PageKind, Frame } from "nav.slint";
+import { Nav, PageKind, Frame, PageTop } from "nav.slint";
 import { Mark, Bands, Icon } from "parts.slint";
 import { Player } from "player.slint";
 import { Probe, ProbeRegion } from "probe.slint";
@@ -375,6 +375,10 @@ export component AppWindow inherits Window {
     out property <[length]> caption-hits: root.overlay-open ? [0px, root.width] : top-bar.hits;
     property <bool> under-top: Nav.page == PageKind.album || Nav.page == PageKind.playlist || Nav.page == PageKind.artist;
     property <length> top-h: root.full-page || root.under-top || root.no-top ? 0px : Theme.top-bar-h;
+    // How far a backdrop's fade under the row has come in (see the page's `Bands`), on the
+    // pages that scroll whole under it (`PageTop`); the others scroll below a fixed head.
+    property <bool> top-scrolls: Nav.page == PageKind.home || Nav.page == PageKind.settings || Nav.page == PageKind.stats || Nav.page == PageKind.about;
+    property <float> top-k: root.top-scrolls ? clamp(PageTop.scrolled / Theme.s4, 0, 1) : 0;
 
     // Page enter: a new page (another kind, or another album, playlist or artist) rises
     // `rise` over `t-page`, from a click or a key alike. It doesn't fade: a fade would draw
@@ -834,14 +838,32 @@ export component AppWindow inherits Window {
                     bottom: Theme.ground;
                 }
                 // Content scrolling up under the bar fades out rather than being cut. At rest the
-                // pages' top padding is blank ground, so the fade is invisible. Cut on a backdrop.
+                // pages' top padding is blank ground, so the fade is invisible. On a backdrop it
+                // fades into the page's layer from its 1 px top edge (content scrolls over that
+                // edge, so the edge is drawn again over the fade), clear of the layer's rounded
+                // corners, in the layer's colour over the material's plain one (`solid-ground`).
+                // The real material may be tinted by the wallpaper where the plain colour isn't,
+                // so there the fade shows only once content lies under it: it comes in over the
+                // first `s4` of a scroll (`PageTop`). Solid bands, not a layer: fading the
+                // content itself would draw the page through one on every frame of a scroll.
                 Bands {
-                    visible: !root.full-page && !root.under-top && !root.no-top && !Theme.see-through;
+                    visible: !root.full-page && !root.under-top && !root.no-top;
+                    x: Theme.see-through ? Theme.page-layer-r : 0px;
                     y: Theme.top-bar-h;
+                    width: parent.width - (Theme.see-through ? Theme.page-layer-r + (page-box.inside ? Theme.page-layer-r : 0px) : 0px);
                     height: Theme.s4;
                     count: 16;
-                    top: Theme.ground;
-                    bottom: Theme.ground.transparentize(100%);
+                    top: Theme.see-through ? Theme.solid-ground.transparentize(1 - root.top-k) : Theme.ground;
+                    bottom: self.top.transparentize(100%);
+                }
+                Rectangle {
+                    visible: !root.full-page && !root.under-top && !root.no-top && Theme.see-through && root.top-k > 0;
+                    x: Theme.page-layer-r;
+                    y: Theme.top-bar-h;
+                    width: parent.width - Theme.page-layer-r - (page-box.inside ? Theme.page-layer-r : 0px);
+                    height: 1px;
+                    background: Theme.solid-ground.transparentize(1 - root.top-k);
+                    Rectangle { background: Theme.page-layer-edge.transparentize(1 - root.top-k); }
                 }
             }
         }

@@ -19,7 +19,7 @@
 // `HomeData` is in `home/data.slint`; this file lays out the page and its shelves.
 import { ListView } from "../list_view.slint";
 import { Theme, Curves, Icons } from "../theme.slint";
-import { Frame } from "../nav.slint";
+import { Frame, PageTop } from "../nav.slint";
 import { CardItem, ItemKind, Body, Display, Card, Cover, Icon, Pill, PlayingMark, SongRow, Rail, RowsShown, SongList, PageIntent } from "../parts.slint";
 import { Skeleton, SkeletonBlock, SkeletonCard, ErrorState, EmptyState, Open } from "content.slint";
 import { SongMenu } from "../song_menu.slint";
@@ -980,7 +980,11 @@ export component HomePage inherits Rectangle {
     init => {
         HomeData.sync-rows(root.rows);
         HomeData.band-in-sight = root.band-in-sight;
+        PageTop.scrolled = root.scrolled;
     }
+    // How far the page has scrolled under the row at the window's top (`PageTop`).
+    property <length> scrolled: -list.content-y;
+    changed scrolled => { PageTop.scrolled = root.scrolled; }
     changed rows => { HomeData.sync-rows(root.rows); }
     // The card's bottom (row 0's top padding, then the card) below the view's top. Coming
     // into view, a field it lacks is made in that frame.

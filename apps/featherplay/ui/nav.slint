@@ -30,6 +30,14 @@ export global Nav {
     callback toggle-now-playing();
 }
 
+// How far the shown page has scrolled up under the row at the window's top: a backdrop's fade
+// there shows only once content lies under it (app.slint). The pages that scroll whole (Home,
+// Settings, Stats, About) write it as they're made and as they scroll; the others scroll below
+// a fixed head.
+export global PageTop {
+    in-out property <length> scrolled;
+}
+
 // Frame state shared by the sidebar, the bar and the panel.
 export global Frame {
     // The Up next panel (filled by `src/queue_panel.rs`). Toggled by the bar's queue button.

@@ -8,7 +8,7 @@
 // rows (`SettingsSearch`): only the sections with rows found stay, the index lists them with
 // their counts, and with none found the page says so. After the results (or the empty state)
 // a link searches music for the text instead.
-import { Nav } from "../nav.slint";
+import { Nav, PageTop } from "../nav.slint";
 import { Theme, Icons } from "../theme.slint";
 import { Body, PageTitle, TextLink } from "../parts.slint";
 import { EmptyState } from "content.slint";
@@ -202,6 +202,7 @@ export component SettingsPage inherits Rectangle {
     property <length> step: 300px;
     property <length> seen: 0px;
     changed scrolled => {
+        PageTop.scrolled = root.scrolled;
         if abs(root.scrolled - root.seen) > root.step {
             root.seen = root.scrolled;
         }
@@ -227,6 +228,7 @@ export component SettingsPage inherits Rectangle {
     property <int> revealed;
     property <int> scrolled-for;
     init => {
+        PageTop.scrolled = root.scrolled;
         if !SettingsSearch.lit-on {
             root.revealed = SettingsSearch.lit-asks;
         }

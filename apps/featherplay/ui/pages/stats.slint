@@ -7,7 +7,7 @@
 // Data comes from `src/pages/stats.rs`.
 import { Theme, Curves, Icons } from "../theme.slint";
 import { TrackRow, CardItem, ItemKind, Body, Display, PageTitle, ShelfTitle, Cover, CoverPlay, IconButton, Card, HoverIntent, TextLink, Icon, Pill } from "../parts.slint";
-import { Nav, PageKind } from "../nav.slint";
+import { Nav, PageKind, PageTop } from "../nav.slint";
 import { SongMenu } from "../song_menu.slint";
 import { BarTip } from "../bar_tip.slint";
 import { Chips, GhostRow } from "content.slint";
@@ -523,6 +523,10 @@ export component StatsPage inherits Rectangle {
     property <bool> all-songs: false;
     property <bool> full: !StatsData.nothing && StatsData.empty-line == "";
 
+    // How far the page has scrolled under the row at the window's top (`PageTop`).
+    property <length> scrolled: -flick.content-y;
+    init => { PageTop.scrolled = root.scrolled; }
+    changed scrolled => { PageTop.scrolled = root.scrolled; }
     flick := Flickable {
         width: parent.width;
         height: parent.height;
