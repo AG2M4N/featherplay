@@ -37,9 +37,9 @@ pub fn private_bytes() -> u64 {
 #[inline]
 pub fn tune_allocator() {}
 
-/// Hands the heaps' free pages back to Windows. What was just let go is mostly free blocks
-/// inside the heaps (a cover is under the heap's 512 KB threshold for a block of its own), and
-/// a heap keeps free pages committed, so they'd still count as private memory.
+/// Hands the heaps' free pages back to Windows: what Skia, DirectWrite and the drivers let go
+/// of (the app's own allocations are mimalloc's, which the app collects first). A heap keeps
+/// the free pages of its small blocks committed, so they'd still count as private memory.
 ///
 /// First the low-fragmentation heap's caches (`HeapOptimizeResources`): the small blocks freed
 /// sit there, committed, where `HeapCompact` doesn't reach. How much varied from run to run,
