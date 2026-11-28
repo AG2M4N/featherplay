@@ -55,6 +55,7 @@ mod first_frames;
 mod frame;
 mod glyph_fallback;
 mod gpu_frames;
+mod gpu_memory;
 mod grid_cover;
 mod home_band;
 mod home_cards_made;

@@ -554,6 +554,19 @@ Change 41 lets go of Skia's spare GPU textures (2026-11-28):
     measure: dedicated GPU memory (PDH) 20 s after a resize, a maximise and a move to another
     scale, playing; frame pacing on a page's first open after 15 s elsewhere.
 
+Change 42 lets a hidden GPU window's memory go at once (2026-11-28):
+
+42. `wgpu_30_surface.rs` (`release_buffer`), marked `featherplay patch (GPU, change 42)`: the
+    first zero size of a window that shows nothing (change 5) let go of the kept frame
+    (change 39) but nothing freed it, nor Skia's textures nothing uses (the layers Slint has
+    just let go of; change 41 runs only in frames): Skia and wgpu free what a frame used at a
+    later submission, and a hidden window submits nothing. Now `free_gpu_resources` (a
+    cover's texture, which the covers kept for a quick restore hold, stays), a synced
+    submission and a wgpu poll. Offscreen at 2970x1836 on Home, on the GPU:
+    hidden, private bytes 300 to 292 MB before, to 207 MB after (the D3D12 driver gives the
+    memory back a few seconds late). A quick restore uploads its glyphs again (a few ms).
+    Test: `apps/featherplay/tests/app/gpu_memory.rs` (`--features gpu`).
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -613,6 +626,7 @@ featherplay uses.
 | 39 the GPU's kept frame | Windows | By the `gpu` feature, as 29 | The window's wgpu surface; `frame_damage` and `covered_area` are neutral and do nothing without it. |
 | 40 covers kept once on the GPU | Neutral | No | A cover is a `Cover` only while the app says its window draws on the GPU; without a GPU backend it has no texture and draws as `Image::from_rgba8`. |
 | 41 Skia's spare GPU textures let go of | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
+| 42 a hidden GPU window's memory freed | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
 
 ## Why
 

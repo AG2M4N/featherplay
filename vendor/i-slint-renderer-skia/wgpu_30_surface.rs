@@ -993,8 +993,16 @@ impl crate::Surface for WGPUSurface {
     }
 
     // featherplay patch (GPU, change 39): the kept frame goes with a window that shows nothing.
+    // featherplay patch (GPU, change 42): and so does everything Skia holds that nothing uses
+    // (the layers Slint has just let go of, uploads it can make again, the glyph atlas; a
+    // cover's texture stays), freed now: Skia and wgpu let go of what a frame used only at a
+    // later submission, and a window that shows nothing submits nothing.
     fn release_buffer(&self) {
         self.kept.take();
+        let gr_context = &mut self.gr_context.borrow_mut();
+        gr_context.free_gpu_resources();
+        let _ = gr_context.flush_submit_and_sync_cpu();
+        let _ = self.wgpu.device.poll(wgpu::PollType::wait_indefinitely());
     }
 
     // featherplay patch (GPU, change 39): counts the frames in a row that changed most of the
