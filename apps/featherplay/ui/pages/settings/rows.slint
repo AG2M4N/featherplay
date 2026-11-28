@@ -243,30 +243,47 @@ export component Group inherits Rectangle {
     // The search finds some of its rows. A section of two groups (Window and Home) says
     // which group's they are.
     in property <bool> found: !SettingsSearch.active || SettingsSearch.counts[root.section] > 0;
+    // Far out of the page's view (`SettingsPage.away`): it clips, so the renderer skips it
+    // and all its rows in each frame of a scroll rather than walking them twice (the damage
+    // and the drawing). The clip takes in all the group draws, its cards' reach past the
+    // column and the Discord card's shadow too, so it hides nothing even in view.
+    in property <bool> away;
+    property <length> overhang: 40px;
     property <bool> hidden: !root.found;
     min-width: lay.min-width;
     min-height: root.hidden ? 0px : lay.min-height;
     preferred-height: root.hidden ? 0px : lay.preferred-height;
     vertical-stretch: 0;
     visible: !root.hidden;
-    lay := VerticalLayout {
-        padding-top: Rows.gap;
-        spacing: Theme.s3;
-        GroupTitle {
-            text: root.title;
-        }
-        Rectangle {
-            min-width: max(0px, topics.min-width - root.extend);
-            min-height: topics.min-height;
-            preferred-height: topics.preferred-height;
+    Rectangle {
+        x: -root.overhang;
+        y: -root.overhang;
+        width: root.width + root.extend + 2 * root.overhang;
+        height: root.height + 2 * root.overhang;
+        clip: root.away;
+        lay := VerticalLayout {
+            x: root.overhang;
+            y: root.overhang;
+            width: root.width;
+            height: root.height;
+            padding-top: Rows.gap;
+            spacing: Theme.s3;
+            GroupTitle {
+                text: root.title;
+            }
             Rectangle {
-                x: 0;
-                width: parent.width + root.extend;
-                height: parent.height;
-                accessible-role: groupbox;
-                accessible-label: root.title;
-                topics := VerticalLayout {
-                    @children
+                min-width: max(0px, topics.min-width - root.extend);
+                min-height: topics.min-height;
+                preferred-height: topics.preferred-height;
+                Rectangle {
+                    x: 0;
+                    width: parent.width + root.extend;
+                    height: parent.height;
+                    accessible-role: groupbox;
+                    accessible-label: root.title;
+                    topics := VerticalLayout {
+                        @children
+                    }
                 }
             }
         }

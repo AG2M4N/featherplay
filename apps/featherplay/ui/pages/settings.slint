@@ -188,6 +188,27 @@ export component SettingsPage inherits Rectangle {
         : root.passed(3) ? 3
         : root.passed(2) ? 2
         : root.passed(1) ? 1 : root.first-shown;
+    // The sections far out of view clip (`Group.away`), so a frame of a scroll skips them
+    // and their rows: with every row of every section walked twice a frame (the damage and
+    // the drawing), a frame of Settings cost about twice another page's. A section is away
+    // while it's more than `reach` past the view as it was at `seen`, which follows the view
+    // in steps of `step`: the sections' `away` changes every few hundred pixels of a scroll,
+    // not with each frame of it (each change has the renderer walk them all again, as every
+    // frame did). Only far out: a clip under the page's Flickable around a control under the
+    // player bar would keep Tab from it. The step comes after the frame that scrolled
+    // (`changed`), which a section's clip doesn't mind (it takes in all the section draws).
+    property <length> reach: 400px;
+    property <length> step: 300px;
+    property <length> seen: 0px;
+    changed scrolled => {
+        if abs(root.scrolled - root.seen) > root.step {
+            root.seen = root.scrolled;
+        }
+    }
+    pure function away(top: length, h: length) -> bool {
+        return col.y + top + h < root.seen - root.reach
+            || col.y + top > root.seen + flick.height + root.reach;
+    }
     // Brings section `i`'s title near the top (as far as the page scrolls).
     function go-to(i: int) {
         flick.content-y = -min(max(0px, root.tops[i] - Theme.s5), root.max-scroll);
@@ -277,16 +298,22 @@ export component SettingsPage inherits Rectangle {
                 }
             }
 
-            playback-section := PlaybackSection { }
+            playback-section := PlaybackSection {
+                away: root.away(self.y, self.height);
+            }
 
-            sound-section := SoundSection { }
+            sound-section := SoundSection {
+                away: root.away(self.y, self.height);
+            }
 
             lyrics-section := LyricsSection {
                 made: root.made-early;
+                away: root.away(self.y, self.height);
             }
 
             scrobbling-section := ScrobblingSection {
                 made: root.made-early;
+                away: root.away(self.y, self.height);
             }
 
             discord-section := DiscordSection {
@@ -298,20 +325,26 @@ export component SettingsPage inherits Rectangle {
                 view-h: root.view-h;
                 scrolled: root.scrolled;
                 discord-top: root.discord-top;
+                away: root.away(self.y, self.height);
             }
 
-            local-api-section := LocalApiSection { }
+            local-api-section := LocalApiSection {
+                away: root.away(self.y, self.height);
+            }
 
             window-section := WindowSection {
                 made: root.made;
+                away: root.away(self.y, self.height);
             }
 
             home-section := HomeSection {
                 made: root.made;
+                away: root.away(self.y, self.height);
             }
 
             account-section := AccountSection {
                 made: root.made;
+                away: root.away(self.y, self.height);
             }
 
             // After the results: music is a click away.
