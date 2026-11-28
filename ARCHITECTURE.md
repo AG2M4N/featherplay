@@ -319,6 +319,7 @@ after another on `featherplay-writes`, so the newer copy lands last.
 | `{cache}/silences.json` | Silences found by skip silence | `crates/store/src/silence_cache.rs` |
 | `{cache}/client-version.txt` | The client version of the last session | `crates/store/src/session.rs` |
 | `{cache}/quick-search.json` | The quick search's last five picks | `apps/featherplay/src/quick_search.rs` |
+| `{cache}/shaders/shaders.dxbc` | Windows, GPU renderer: the shaders FXC compiled for Skia (DXBC), keyed by a hash of their source and options, at most 8 MB; another FXC version starts it over | `crates/platform/src/windows/shader_cache.rs` |
 | `{cache}/sidecars/` | yt-dlp and Deno (`FEATHERPLAY_SIDECARS_DIR` overrides this in dev builds) | `crates/streams/src/sidecars.rs` |
 | `{cache}/resolver/` | The native resolver's `state.json` and preprocessed players (`players/`) | `crates/streams/src/native.rs` |
 | `{cache}/yt-dlp-cache/`, `{cache}/deno-dir/` | The helpers' own caches | `crates/streams/src/ytdlp.rs`, `crates/streams/src/sidecars.rs` |

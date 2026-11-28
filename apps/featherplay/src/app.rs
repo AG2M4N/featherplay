@@ -912,6 +912,9 @@ pub fn run(opts: Options, app: AppOptions) -> ExitCode {
     // Before any other thread starts.
     featherplay_platform::memory::tune_allocator();
     let paths = Paths::resolve();
+    // Before the GPU's thread compiles its first shader (`renderer_name`).
+    #[cfg(all(windows, feature = "gpu"))]
+    featherplay_platform::shader_cache::set_dir(paths.cache.join("shaders"));
     // The controller loads them too. The UI thread reads them once, here: the renderer, the
     // hotkeys, and the language before the controller shows any string; the window's part
     // follows in `settings::init`, from this copy.

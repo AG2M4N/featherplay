@@ -42,9 +42,12 @@ tray-icon = { workspace = true }
 webview2-com = { workspace = true }
 # `credentials`: the Credential Manager store.
 windows-native-keyring-store = { workspace = true }
+# `shader_cache`: the keys and sums of the shaders it keeps.
+sha2 = { workspace = true }
 windows = { workspace = true, features = [
     "Media",
     "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Networking_WinHttp",
