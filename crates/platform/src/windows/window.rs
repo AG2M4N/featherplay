@@ -121,6 +121,7 @@ pub fn opaque(h: Handle) -> Result<(), String> {
 
 // Declared here rather than turning on the `windows` crate's `Win32_UI_Controls` for MARGINS.
 #[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Margins {
     left: i32,
     right: i32,
@@ -135,8 +136,8 @@ unsafe extern "system" {
 
 /// Puts `backdrop` under the window, or takes it away (`None`: the window's own ground, as
 /// before). With one, DWM draws the material behind the whole window, the frame extended over
-/// the client area, so the client area's alpha lets it through (the app's own title bar has
-/// taken the caption out of the frame; with Windows' caption, it runs through that too). The
+/// the client area (`glass`), so the client area's alpha lets it through (the app's own title
+/// bar has taken the caption out of the frame; with Windows' caption, it shows there too). The
 /// window stays `opaque`'s otherwise: blur-behind off, so only the frame's material shows
 /// through, never the windows behind. The caption's colour must be Windows' own meanwhile
 /// (`title_bar(.., None)`), or it covers the material. Windows 11 22H2 and later
@@ -145,22 +146,81 @@ pub fn backdrop(h: Handle, backdrop: Option<Backdrop>) -> Result<(), String> {
     use windows::Win32::Graphics::Dwm::{
         DWMSBT_AUTO, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW, DWMWA_SYSTEMBACKDROP_TYPE,
     };
-    let (kind, inset) = match backdrop {
-        None => (DWMSBT_AUTO, 0),
-        Some(Backdrop::Mica) => (DWMSBT_MAINWINDOW, -1),
-        Some(Backdrop::MicaAlt) => (DWMSBT_TABBEDWINDOW, -1),
+    let kind = match backdrop {
+        None => DWMSBT_AUTO,
+        Some(Backdrop::Mica) => DWMSBT_MAINWINDOW,
+        Some(Backdrop::MicaAlt) => DWMSBT_TABBEDWINDOW,
     };
-    let margins = Margins {
-        left: inset,
-        right: inset,
-        top: inset,
-        bottom: inset,
+    let hwnd = h.hwnd();
+    // The frame follows the client area's height from now on (`glass_proc`), or no longer.
+    // SAFETY: a live HWND of this thread; `glass_proc` keeps no data.
+    let followed = unsafe {
+        if backdrop.is_some() {
+            SetWindowSubclass(hwnd, Some(glass_proc), GLASS_SUBCLASS, 0).as_bool()
+        } else {
+            let _ = RemoveWindowSubclass(hwnd, Some(glass_proc), GLASS_SUBCLASS);
+            true
+        }
     };
-    // SAFETY: a live HWND and a MARGINS on the stack.
-    unsafe { DwmExtendFrameIntoClientArea(h.hwnd(), &margins) }
-        .ok()
-        .map_err(|e| e.message())?;
+    if !followed {
+        return Err("SetWindowSubclass failed".into());
+    }
+    extend(hwnd, glass(backdrop.is_some(), client_size(hwnd).1))?;
     set(h, DWMWA_SYSTEMBACKDROP_TYPE, &kind)
+}
+
+/// The frame's margins into a client area `height` pixels tall: none without a backdrop; with
+/// one, the whole client area, measured from the bottom. The top margin stays 0: DWM draws its
+/// own window buttons (`WS_SYSMENU`'s) in the frame's top band, and with the frame extended
+/// all over (-1) that band is the whole client area, so under the app's own title bar they
+/// showed through its see-through row, a few pixels off the app's buttons. A bottom band as
+/// tall as the client area lets the material through the same pixels, and DWM draws no
+/// buttons in it. Windows' own caption, when the app's bar is off, is frame and keeps them.
+fn glass(on: bool, height: u32) -> Margins {
+    Margins {
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: if on {
+            i32::try_from(height).unwrap_or(i32::MAX)
+        } else {
+            0
+        },
+    }
+}
+
+/// Extends the window's frame by `margins` into its client area.
+fn extend(hwnd: HWND, margins: Margins) -> Result<(), String> {
+    // SAFETY: a live HWND and a MARGINS on the stack.
+    unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins) }
+        .ok()
+        .map_err(|e| e.message())
+}
+
+/// The subclass that keeps a backdrop's frame over the whole client area (`backdrop`).
+const GLASS_SUBCLASS: usize = 0xfea7_0012;
+
+/// Extends the frame again to the client area's new height at each WM_SIZE (but a minimise's),
+/// before the window handles it, so a window that grows shows the material in its new rows.
+unsafe extern "system" fn glass_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    if msg == WM_SIZE && wparam.0 as u32 != SIZE_MINIMIZED {
+        let height = ((lparam.0 >> 16) & 0xffff) as u32;
+        if let Err(e) = extend(hwnd, glass(true, height)) {
+            log::warn!("backdrop: {e}");
+        }
+    } else if msg == WM_NCDESTROY {
+        // SAFETY: the window is going; the subclass holds nothing to free.
+        let _ = unsafe { RemoveWindowSubclass(hwnd, Some(glass_proc), GLASS_SUBCLASS) };
+    }
+    // SAFETY: the arguments this subclass was called with.
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
 
 /// Windows' "Transparency effects" (Settings > Personalization > Colors): off, a backdrop shows
@@ -1165,6 +1225,32 @@ pub fn animations_enabled() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_backdrop_extends_the_frame_from_the_bottom_never_the_caption_band() {
+        let none = Margins {
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+        };
+        // Solid: the frame stays out of the client area, as before backdrops.
+        assert_eq!(glass(false, 900), none);
+        // A backdrop: the whole client area, restored or maximised, and no top band, where DWM
+        // would draw its window buttons under the app's.
+        for height in [1, 640, 1392, 2160] {
+            let m = glass(true, height);
+            assert_eq!(
+                m,
+                Margins {
+                    bottom: height as i32,
+                    ..none
+                },
+                "{height}"
+            );
+        }
+        assert_eq!(glass(true, u32::MAX).bottom, i32::MAX);
+    }
 
     #[test]
     fn colorref_is_bgr() {
