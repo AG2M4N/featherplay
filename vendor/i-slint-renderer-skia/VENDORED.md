@@ -609,6 +609,7 @@ featherplay uses.
 | 35 no optional wgpu feature, FXC | Windows | By the `gpu` feature, as 29 | The GPU's device; the compiler option is D3D12's. |
 | 36 no indirect-call validation | Windows | By the `gpu` feature, as 29 | The GPU's device. |
 | 37 no internal MSAA on D3D12 | Windows | `target_family = "windows"` (the D3D12 module), reached by the `gpu` feature | Skia's D3D12 context. |
+| 38 the GPU warm-up | Windows | By the `gpu` feature, as 29 (`prepare_gpu`'s thread) | The GPU's device and Skia's D3D12 context. |
 | 39 the GPU's kept frame | Windows | By the `gpu` feature, as 29 | The window's wgpu surface; `frame_damage` and `covered_area` are neutral and do nothing without it. |
 | 40 covers kept once on the GPU | Neutral | No | A cover is a `Cover` only while the app says its window draws on the GPU; without a GPU backend it has no texture and draws as `Image::from_rgba8`. |
 | 41 Skia's spare GPU textures let go of | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
