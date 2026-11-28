@@ -44,6 +44,12 @@ pub fn set_icon(h: Handle, scale: f32) -> Result<(), String> {
     window::set_icon(h, scale, ico)
 }
 
+/// The window's client area painted `ground`, what shows until the GPU's first frame
+/// (`memory::restored`).
+pub fn fill(h: Handle, ground: Color) -> Result<(), String> {
+    window::fill(h, rgb(ground))
+}
+
 /// The border Windows 11 draws around a rounded popup, in the app's hairline colour rather
 /// than the system's accent-or-grey one. Older versions have no such border.
 pub fn popup_border(h: Handle, colour: Color) -> Result<(), String> {

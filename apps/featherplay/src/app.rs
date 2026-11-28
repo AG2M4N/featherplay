@@ -1188,6 +1188,15 @@ fn run_window(
         let watched = window::when_minimised(handle, move |minimised| {
             let parked = parked.clone();
             let restored = !minimised && was_minimised.replace(minimised);
+            // Back on screen: before its first frame, in this WM_SIZE (`memory::restored`).
+            if restored
+                && let Some(ctx) = parked.upgrade()
+                && !ctx
+                    .window()
+                    .is_some_and(|ui| ui.global::<Frame>().get_hidden())
+            {
+                memory::restored(&ctx, handle);
+            }
             slint::Timer::single_shot(std::time::Duration::ZERO, move || {
                 let Some(ctx) = parked.upgrade() else { return };
                 // In the tray it stays let go until it's shown (`show_window`).

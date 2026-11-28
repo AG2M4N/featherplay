@@ -269,6 +269,11 @@ pub fn maximise_quietly(_h: Handle, _normal: Option<ScreenRect>) -> Result<(u32,
     Err("made maximised by its attributes on Linux".into())
 }
 
+/// Nothing to do: the window draws in software here, and its surface stays while hidden.
+pub fn fill(_h: Handle, _colour: Rgb) -> Result<(), String> {
+    Ok(())
+}
+
 /// Nothing to do: a window is never shown before it's maximised here (`maximise_quietly`).
 pub fn cloak(_h: Handle, _cloaked: bool) -> Result<(), String> {
     Ok(())

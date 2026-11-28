@@ -13,7 +13,10 @@
 //! surface (a `gpu` build's main window), so a restore soon after draws at once. Then they go
 //! too (`let_go_of_kept`): the covers (`Covers::let_go`; a later restore decodes the shown
 //! page's again, off the UI thread, a few a frame) and the GPU surface with its device, most of
-//! a GPU window's memory.
+//! a GPU window's memory. Back on screen after that, the window would show black until the new
+//! surface's first frame (some 0.25 s at 4K): its device starts on the renderer's thread at the
+//! first sign of the restore (`restoring`), and the window is painted its ground meanwhile
+//! (`restored`).
 //!
 //! While sound plays, the private bytes go to the log once a minute (`tick`, on a timer of its
 //! own that runs only while sound plays, so nothing runs for it while paused).
@@ -25,6 +28,7 @@ use i_slint_core::window::WindowInner;
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::app::Ctx;
+use crate::ui::Theme;
 
 pub(crate) use featherplay_platform::memory::compact_heaps;
 pub use featherplay_platform::memory::private_bytes;
@@ -44,6 +48,11 @@ thread_local! {
     static LOG_TIMER: Timer = Timer::default();
     /// Lets go of what's kept for a quick restore `KEEP_FOR_RESTORE` after the window was hidden.
     static KEEP_TIMER: Timer = Timer::default();
+    /// The GPU surface and its device went while the window was hidden (`let_go_of_kept`),
+    /// and the way back hasn't started making the device again yet (`restoring`).
+    static DEVICE_GONE: Cell<bool> = const { Cell::new(false) };
+    /// The same, and the window back on screen hasn't been painted its ground yet (`restored`).
+    static GROUND_DUE: Cell<bool> = const { Cell::new(false) };
 }
 
 fn mb(bytes: u64) -> f64 {
@@ -58,6 +67,7 @@ pub fn hidden(ctx: &Ctx, hidden: bool) {
     // Nothing on screen to resolve ahead of a click, until it shows again.
     crate::prepare::hidden(ctx, hidden);
     if hidden {
+        gpu_went(false);
         let before = private_bytes();
         ctx.covers.show(None);
         crate::pages::ahead::clear();
@@ -72,6 +82,7 @@ pub fn hidden(ctx: &Ctx, hidden: bool) {
             mb(private_bytes())
         );
     } else {
+        restoring();
         KEEP_TIMER.with(Timer::stop);
         ctx.covers.show(Some(ctx.current_page().kind()));
         if let Some(ui) = ctx.window() {
@@ -111,6 +122,7 @@ fn let_go_of_kept() {
         && let Some(ui) = ctx.window()
     {
         release_drawing(ui.window());
+        gpu_went(true);
     }
     compact_heaps();
     log!(
@@ -118,6 +130,51 @@ fn let_go_of_kept() {
         mb(before),
         mb(private_bytes())
     );
+}
+
+/// The GPU surface and device went while hidden (`true`), or a new hide starts (`false`).
+fn gpu_went(went: bool) {
+    DEVICE_GONE.set(went);
+    GROUND_DUE.set(went);
+}
+
+/// Whether the GPU device went and isn't being made again yet; asked once.
+fn device_due() -> bool {
+    DEVICE_GONE.replace(false)
+}
+
+/// Whether the GPU surface went and the window back on screen isn't painted yet; asked once.
+fn ground_due() -> bool {
+    GROUND_DUE.replace(false)
+}
+
+/// The window is on its way back on screen: a GPU device let go of while it was hidden starts
+/// being made again on the renderer's own thread (`prepare_gpu`), once, while the UI thread
+/// gets on with the restore; the surface `resume_drawing` makes takes it.
+pub fn restoring() {
+    if device_due() {
+        i_slint_renderer_skia::prepare_gpu();
+    }
+}
+
+/// The window is back on screen, restored from the taskbar or the tray (its WM_SIZE), before
+/// its first frame. If its GPU surface went while it was hidden, Windows would show the window
+/// black until the new surface's first frame: it's painted the theme's ground for that, once,
+/// and the device starts (`restoring`). A surface kept draws at once and needs neither.
+pub fn restored(ctx: &Ctx, handle: featherplay_platform::window::Handle) {
+    restoring();
+    if !ground_due() {
+        return;
+    }
+    let Some(ui) = ctx.window() else { return };
+    let started = Instant::now();
+    match crate::chrome::fill(handle, ui.global::<Theme>().get_ground()) {
+        Ok(()) => log!(
+            "window back after its GPU surface went: ground painted in {:.1} ms",
+            started.elapsed().as_secs_f64() * 1000.0
+        ),
+        Err(e) => log!("window back after its GPU surface went: ground: {e}"),
+    }
 }
 
 /// The renderer lets go of its caches and the window's pixel buffer: a zero size, which the
@@ -179,4 +236,23 @@ fn tick(ctx: &Ctx) {
         mb(ctx.covers.cached_bytes() as u64),
         if is_hidden() { ", window hidden" } else { "" }
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_restore_after_the_gpu_went_makes_its_device_and_paints_the_ground_once() {
+        gpu_went(true);
+        assert!(device_due(), "the device is made again");
+        assert!(!device_due(), "once");
+        assert!(ground_due(), "the ground is painted");
+        assert!(!ground_due(), "once");
+        // Hidden again before a restore asked: a new hide owes nothing until its own letting go.
+        gpu_went(true);
+        gpu_went(false);
+        assert!(!device_due());
+        assert!(!ground_due());
+    }
 }

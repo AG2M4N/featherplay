@@ -1,5 +1,6 @@
 //! Window operations on a window's `Handle` (its HWND here): a title bar in the app's
-//! colours, an opaque surface that's repainted whole when Windows drops it, the window icon,
+//! colours, an opaque surface that's repainted whole when Windows drops it (or painted one
+//! colour until a new GPU surface's first frame), the window icon,
 //! minimising it and bringing it forward, and watching its theme, displays, size, presses and
 //! taskbar button; Windows' animation setting. For the tray's mini player: the work area and
 //! scale of the screen under a point, where the taskbar is, the popup's border, whether a press is what brought it
@@ -907,6 +908,41 @@ fn client_size(hwnd: HWND) -> (u32, u32) {
     let _ = unsafe { GetClientRect(hwnd, &mut r) };
     let side = |a: i32, b: i32| u32::try_from(b - a).unwrap_or(0);
     (side(r.left, r.right), side(r.top, r.bottom))
+}
+
+/// Paints the window's client area `colour` with GDI, into the bitmap Windows shows of it
+/// while no GPU surface covers it: a window back on screen whose surface went while it was
+/// hidden shows this, not black, until its first frame. A GPU surface still there covers it.
+pub fn fill(h: Handle, colour: Rgb) -> Result<(), String> {
+    use windows::Win32::Graphics::Gdi::{
+        CreateSolidBrush, DeleteObject, FillRect, GetDC, ReleaseDC,
+    };
+    let hwnd = h.hwnd();
+    let (width, height) = client_size(hwnd);
+    if width == 0 || height == 0 {
+        return Err("no client area".into());
+    }
+    let rect = RECT {
+        right: width as i32,
+        bottom: height as i32,
+        ..Default::default()
+    };
+    // SAFETY: a live HWND's own DC, released below; the brush is made, used and deleted here.
+    unsafe {
+        let dc = GetDC(Some(hwnd));
+        if dc.is_invalid() {
+            return Err("GetDC failed".into());
+        }
+        let brush = CreateSolidBrush(colorref(colour));
+        let filled = FillRect(dc, &rect, brush) != 0;
+        let _ = DeleteObject(brush.into());
+        ReleaseDC(Some(hwnd), dc);
+        if filled {
+            Ok(())
+        } else {
+            Err("FillRect failed".into())
+        }
+    }
 }
 
 /// Hides the window from the screen while Windows still counts it shown (DWM's cloak), or
