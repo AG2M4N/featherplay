@@ -125,6 +125,9 @@ thread_local! {
 /// anyway (Explorer not running, or slow).
 pub const BUTTON_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
 
+/// The most worker threads the app's tokio runtime has (`run`).
+const WORKERS: usize = 4;
+
 impl Ctx {
     pub fn new(
         ui: &AppWindow,
@@ -929,7 +932,13 @@ pub fn run(opts: Options, app: AppOptions) -> ExitCode {
     if let Err(e) = crate::fonts::add() {
         log!("fallback fonts: {e}");
     }
+    // A few workers do: the loads, resolves and cover fetches wait on the network, and what
+    // blocks (disk, decoding, QuickJS) goes to the blocking pool or threads of its own. The
+    // default, one per logical processor, made 16 here, each with its own glibc arena on Linux.
+    let workers = std::thread::available_parallelism().map_or(WORKERS, |n| n.get().min(WORKERS));
     let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(workers)
+        .thread_name("featherplay-tokio")
         .enable_all()
         .build()
     {
