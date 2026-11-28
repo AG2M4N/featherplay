@@ -123,6 +123,10 @@ impl WGPUSurface {
         // and better energy efficiency. `AutoVsync` falls back to FifoRelaxed and then Fifo, so
         // it is supported everywhere.
         surface_config.present_mode = wgpu::PresentMode::AutoVsync;
+        // featherplay patch (GPU): one frame queued, not two. On D3D12 wgpu makes one buffer
+        // more than the latency (3 buffers at `get_default_config`'s 2), each a window-sized
+        // BGRA image, and a frame reaches the screen a refresh sooner.
+        surface_config.desired_maximum_frame_latency = 1;
 
         let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         surface.configure(device, &surface_config);

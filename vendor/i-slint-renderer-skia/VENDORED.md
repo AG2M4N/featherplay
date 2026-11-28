@@ -1,7 +1,7 @@
 # Vendored: i-slint-renderer-skia 1.19.1
 
-This is the crate as published on crates.io, with twenty-seven changes. They keep the numbers they
-had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 33 came after); 1, 2, 3, 20, 21 and 23
+This is the crate as published on crates.io, with twenty-eight changes. They keep the numbers they
+had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 34 came after); 1, 2, 3, 20, 21 and 23
 went with 1.19 (see the end). The workspace `Cargo.toml` swaps it in with `[patch.crates-io]`.
 
 4. `software_surface.rs`: `PRESENTED_PIXELS`, a process-wide count of the physical pixels the
@@ -370,6 +370,19 @@ Change 33 lets a GPU frame skip the partial renderer (2026-11-27):
     Home with real-length shelves (15 cards) 2.9 to 2.35 ms, its held refreshes 6.7-16 % to
     1.9-5.6 %; the process at rest on Now playing, playing, 0.46 to 0.33 % of the machine.
 
+Change 34 queues one GPU frame, not two (2026-11-28):
+
+34. `wgpu_30_surface.rs`, `init_with_parts` (marked `featherplay patch (GPU)`): the window's
+    surface asks for a frame latency of 1 (`desired_maximum_frame_latency`), not
+    `get_default_config`'s 2. wgpu's D3D12 swapchain has one buffer more than the latency
+    (`wgpu-hal` 30.0.2, `dx12/mod.rs`, `configure`), so 2 buffers instead of 3: one window-sized
+    BGRA image less (9.2 MB at 1920x1200, 32 MB at 3840x2100, by arithmetic) and a frame on the
+    screen a refresh sooner. wgpu waits on the swapchain's latency object before handing out the
+    next image, so a frame that misses its refresh now holds the next one back a whole refresh
+    instead of using the spare buffer; GPU frames are 1.5-2.4 ms at 4K, well inside a 240 Hz
+    refresh. To check: the dedicated GPU memory shown (PDH), and frame pacing at 240 Hz while
+    Now playing plays and Home's wheel glides (the frame log, held and late refreshes).
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -421,6 +434,7 @@ featherplay uses.
 | 30 a frame's own animations recorded | Neutral | No | Property tracking, the same everywhere. |
 | 32 the field's rows in one draw on the GPU | Neutral | No | Taken only on a GPU canvas; software draws as change 24 does. |
 | 33 a GPU frame past the partial renderer | Neutral | No | Taken only on a surface that draws whole frames; software keeps it. |
+| 34 one GPU frame queued | Windows | By the `gpu` feature, as 29 | The window's wgpu surface; software has no swapchain. |
 
 ## Why
 
