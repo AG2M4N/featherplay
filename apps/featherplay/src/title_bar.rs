@@ -97,19 +97,24 @@ pub fn colours(ui: &AppWindow, h: Handle) {
 }
 
 /// The row as the hit test reads it, physical pixels: its controls (`caption-hits`) and the
-/// window buttons at the right.
+/// window buttons at the right. Asked on every pointer move over the window: the controls go
+/// into one allocation of the size they need, rather than a list grown as they come.
 fn bar(ui: &AppWindow) -> TitleBar {
-    let scale = ui.window().scale_factor();
+    let window = ui.window();
+    let scale = window.scale_factor();
     let px = |l: f32| (l * scale).round() as i32;
     let theme = ui.global::<Theme>();
     let hits = ui.get_caption_hits();
-    let controls = (0..hits.row_count() / 2)
-        .filter_map(|i| {
-            let (x, w) = (hits.row_data(2 * i)?, hits.row_data(2 * i + 1)?);
-            (w > 0.0).then(|| (px(x), px(x + w)))
-        })
-        .collect();
-    let width = ui.window().size().width as f32 / scale;
+    let pairs = hits.row_count() / 2;
+    let mut controls = Vec::with_capacity(pairs);
+    for i in 0..pairs {
+        if let (Some(x), Some(w)) = (hits.row_data(2 * i), hits.row_data(2 * i + 1))
+            && w > 0.0
+        {
+            controls.push((px(x), px(x + w)));
+        }
+    }
+    let width = window.size().width as f32 / scale;
     let button = theme.get_caption_w();
     TitleBar {
         height: px(theme.get_top_bar_h()),
