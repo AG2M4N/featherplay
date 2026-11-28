@@ -19,54 +19,58 @@ export component PlayButton inherits Rectangle {
     property <bool> on: Player.has-track;
     width: root.size;
     height: root.size;
-    border-radius: Player.playing ? self.height * 0.3 : self.height / 2;
-    background: root.on ? Theme.solid-state(pta.pressed, pta.has-hover) : Theme.selected;
-    transform-scale: pta.pressed ? Theme.press-scale - (Theme.moving ? 0.02 : 0) : 1.0;
     accessible-role: button;
     accessible-label: Player.playing ? @tr("Pause") : @tr("Play");
     // Its shortcut, in both windows.
     accessible-description: @tr("Space");
     accessible-enabled: root.on;
     accessible-action-default => { Player.toggle(); }
-    animate border-radius { duration: Theme.t-morph; easing: Curves.morph; }
-    animate background { duration: Theme.t-hover; }
-    animate transform-scale {
-        duration: pta.pressed ? Theme.t-press : Theme.t-release;
-        easing: pta.pressed ? Curves.ease-out : Curves.release;
-    }
-    pta := TouchArea {
-        enabled: root.on;
-        mouse-cursor: pointer;
-        clicked => {
-            Player.toggle();
-            root.clicked();
+    // The disc, the root's size: its shape, ground and press animate here rather than on the
+    // root, so it stays one shared component (see IconButton).
+    Rectangle {
+        border-radius: Player.playing ? self.height * 0.3 : self.height / 2;
+        background: root.on ? Theme.solid-state(pta.pressed, pta.has-hover) : Theme.selected;
+        transform-scale: pta.pressed ? Theme.press-scale - (Theme.moving ? 0.02 : 0) : 1.0;
+        animate border-radius { duration: Theme.t-morph; easing: Curves.morph; }
+        animate background { duration: Theme.t-hover; }
+        animate transform-scale {
+            duration: pta.pressed ? Theme.t-press : Theme.t-release;
+            easing: pta.pressed ? Curves.ease-out : Curves.release;
         }
-    }
-    // Play turns into pause as the shape changes: both glyphs stay, one shrinking and
-    // turning away as the other turns in.
-    Icon {
-        width: root.glyph;
-        height: root.glyph;
-        commands: Icons.play;
-        fill: root.on ? Theme.on-solid : Theme.text3;
-        stroke: transparent;
-        opacity: Player.playing ? 0 : 1;
-        transform-scale: Player.playing && Theme.moving ? 0.6 : 1.0;
-        transform-rotation: Player.playing && Theme.moving ? 90deg : 0deg;
-        animate opacity { duration: Theme.t-fast; easing: Curves.ease-out; }
-        animate transform-scale, transform-rotation { duration: Theme.t-morph; easing: Curves.morph; }
-    }
-    Icon {
-        width: root.glyph;
-        height: root.glyph;
-        commands: Icons.pause;
-        fill: root.on ? Theme.on-solid : Theme.text3;
-        stroke: transparent;
-        opacity: Player.playing ? 1 : 0;
-        transform-scale: Player.playing || !Theme.moving ? 1.0 : 0.6;
-        transform-rotation: Player.playing || !Theme.moving ? 0deg : -90deg;
-        animate opacity { duration: Theme.t-fast; easing: Curves.ease-out; }
-        animate transform-scale, transform-rotation { duration: Theme.t-morph; easing: Curves.morph; }
+        pta := TouchArea {
+            enabled: root.on;
+            mouse-cursor: pointer;
+            clicked => {
+                Player.toggle();
+                root.clicked();
+            }
+        }
+        // Play turns into pause as the shape changes: both glyphs stay, one shrinking and
+        // turning away as the other turns in.
+        Icon {
+            width: root.glyph;
+            height: root.glyph;
+            commands: Icons.play;
+            fill: root.on ? Theme.on-solid : Theme.text3;
+            stroke: transparent;
+            opacity: Player.playing ? 0 : 1;
+            transform-scale: Player.playing && Theme.moving ? 0.6 : 1.0;
+            transform-rotation: Player.playing && Theme.moving ? 90deg : 0deg;
+            animate opacity { duration: Theme.t-fast; easing: Curves.ease-out; }
+            animate transform-scale, transform-rotation { duration: Theme.t-morph; easing: Curves.morph; }
+        }
+        Icon {
+            width: root.glyph;
+            height: root.glyph;
+            commands: Icons.pause;
+            fill: root.on ? Theme.on-solid : Theme.text3;
+            stroke: transparent;
+            opacity: Player.playing ? 1 : 0;
+            transform-scale: Player.playing || !Theme.moving ? 1.0 : 0.6;
+            transform-rotation: Player.playing || !Theme.moving ? 0deg : -90deg;
+            animate opacity { duration: Theme.t-fast; easing: Curves.ease-out; }
+            animate transform-scale, transform-rotation { duration: Theme.t-morph; easing: Curves.morph; }
+        }
     }
 }
 
