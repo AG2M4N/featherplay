@@ -5,12 +5,12 @@
 // sentences on top. One ink for the charts (text1 at about 22 %, the hovered bar text1), no
 // accent. No skeleton: the page shows what it has, and a short line when there's nothing.
 // Data comes from `src/pages/stats.rs`.
-import { Theme, Icons } from "../theme.slint";
-import { TrackRow, CardItem, ItemKind, Body, Display, PageTitle, ShelfTitle, Cover, CoverPlay, IconButton, Card, HoverIntent, TextLink } from "../parts.slint";
-import { Nav } from "../nav.slint";
+import { Theme, Curves, Icons } from "../theme.slint";
+import { TrackRow, CardItem, ItemKind, Body, Display, PageTitle, ShelfTitle, Cover, CoverPlay, IconButton, Card, HoverIntent, TextLink, Icon, Pill } from "../parts.slint";
+import { Nav, PageKind } from "../nav.slint";
 import { SongMenu } from "../song_menu.slint";
 import { BarTip } from "../bar_tip.slint";
-import { Chips } from "content.slint";
+import { Chips, GhostRow } from "content.slint";
 
 // One bar: its tip's name and value, its height (0 to 1), a slot still to come (a dot),
 // and the label under it ("" for none).
@@ -22,8 +22,10 @@ export struct StatBar {
     axis: string,
 }
 
+// "38" and " h 20 min": the number, and the unit after it set smaller ("" for none).
 export struct StatFigure {
     value: string,
+    unit: string,
     label: string,
 }
 
@@ -173,9 +175,14 @@ component StatRow inherits Rectangle {
     callback activated();
     callback menu-requested(length, length, length);
     property <bool> narrow: root.width < 520px;
+    // As `SongListRow`: the tile eases with the hover, the ⋯ fades in and out with it.
+    property <brush> ground: root.track.playing && !ta.pressed && !ta.has-hover ? Theme.playing-row : Theme.state(ta.pressed, ta.has-hover);
+    animate ground { duration: Theme.t-hover; easing: Curves.ease-hover; }
+    property <float> tools: ta.has-hover ? 1 : 0;
+    animate tools { duration: Theme.t-hover; easing: Curves.ease-hover; }
     height: Theme.row-h;
     border-radius: Theme.r-m;
-    background: root.track.playing && !ta.has-hover ? Theme.playing-row : Theme.state(ta.pressed, ta.has-hover);
+    background: root.ground;
     accessible-role: list-item;
     accessible-label: root.track.title + ", " + root.track.artist + ", " + root.counts.plays;
     HoverIntent {
@@ -219,12 +226,14 @@ component StatRow inherits Rectangle {
             play => { root.activated(); }
             right-clicked(x, y) => { root.menu-requested(x, y, y); }
         }
-        if ta.has-hover: IconButton {
+        if root.tools > 0: IconButton {
             x: parent.width - 44px;
             y: (parent.height - self.height) / 2;
             icon: Icons.more;
             label: @tr("More");
             filled: true;
+            enabled: ta.has-hover;
+            fade: root.tools;
             clicked => {
                 root.menu-requested(self.absolute-position.x + self.width - 4px, self.absolute-position.y + self.height, root.absolute-position.y);
             }
@@ -232,7 +241,7 @@ component StatRow inherits Rectangle {
     }
     VerticalLayout {
         x: 88px;
-        width: parent.width - self.x - (root.narrow ? 100px : 220px);
+        width: parent.width - self.x - (root.narrow ? 120px : 252px);
         alignment: center;
         spacing: 1px;
         Body {
@@ -245,9 +254,10 @@ component StatRow inherits Rectangle {
             color: Theme.text2;
         }
     }
+    // Plays, then the time ("16 h 34 min"), its right edge under the ⋯ that takes its place.
     Body {
         visible: !root.narrow;
-        x: parent.width - 204px;
+        x: parent.width - 236px;
         width: 100px;
         height: parent.height;
         vertical-alignment: center;
@@ -256,14 +266,13 @@ component StatRow inherits Rectangle {
         color: Theme.text2;
     }
     Body {
-        x: parent.width - 96px;
-        width: 44px + 36px;
+        x: parent.width - 120px;
+        width: 96px;
         height: parent.height;
         vertical-alignment: center;
         horizontal-alignment: right;
         text: root.narrow ? root.counts.plays : root.counts.time;
-        color: Theme.text2;
-        visible: !ta.has-hover;
+        color: Theme.text2.transparentize(root.tools);
     }
 }
 
@@ -294,23 +303,37 @@ component Tiles inherits Rectangle {
 }
 
 component Figures inherits Rectangle {
-    property <int> cols: root.width >= 700px ? 4 : 2;
+    // Four across, or two by two when narrow; three (no "Songs new to you") stay one row.
+    property <int> cols: root.width >= 700px ? 4 : StatsData.figures.length == 3 && root.width >= 540px ? 3 : 2;
     property <length> cw: min(root.width / root.cols, 240px);
-    height: (root.cols == 4 ? 1 : 2) * 92px - 16px;
+    height: ceil(StatsData.figures.length / root.cols) * 92px - 16px;
     for f[i] in StatsData.figures: Rectangle {
         x: Math.mod(i, root.cols) * root.cw;
         y: floor(i / root.cols) * 92px;
         width: root.cw - Theme.s4;
         height: 76px;
         accessible-role: text;
-        accessible-label: f.label + ": " + f.value;
-        Display {
+        accessible-label: f.label + ": " + f.value + f.unit;
+        n := Display {
             x: 0;
             y: 0;
-            width: parent.width;
+            width: min(self.preferred-width, parent.width);
             height: 40px;
             text: f.value;
             font-size: Theme.t-display-m;
+            vertical-alignment: top;
+            accessible-role: none;
+        }
+        // On the number's baseline: Manrope's ascent is 1.066 em, 34 px at 32, 21 at 20.
+        Display {
+            x: n.width;
+            y: 13px;
+            width: parent.width - self.x;
+            height: 28px;
+            text: f.unit;
+            font-size: Theme.t-display-xs;
+            font-weight: 600;
+            vertical-alignment: top;
             accessible-role: none;
         }
         Body {
@@ -577,34 +600,67 @@ export component StatsPage inherits Rectangle {
                 }
             }
 
+            // Nothing kept yet: the gate's shape (house rule 6, `AccountGate`) at its y, with
+            // Go to Home and, when ListenBrainz is connected, a way to bring its listens in.
             VerticalLayout {
                 visible: StatsData.nothing;
                 height: StatsData.nothing ? self.preferred-height : 0px;
-                padding-top: Theme.s7;
-                VerticalLayout {
-                    spacing: Theme.s2;
-                    Body {
-                        text: @tr("Nothing played yet");
-                        font-size: Theme.t-body-l;
-                        font-weight: 600;
-                    }
-                    Body {
-                        text: @tr("Your stats are made from what you play here, and kept on this PC. Nothing is sent.");
-                        color: Theme.text2;
-                        wrap: word-wrap;
-                        overflow: clip;
-                    }
-                }
+                padding-top: Theme.s6;
                 HorizontalLayout {
-                    visible: StatsData.can-bring-in;
-                    height: StatsData.can-bring-in ? self.preferred-height : 0px;
                     alignment: start;
-                    padding-top: 2 * Theme.s2;
-                    TextLink {
-                        text: @tr("Bring in past listens from ListenBrainz");
-                        clicked => { StatsData.bring-in(); }
+                    Rectangle {
+                        width: 56px;
+                        height: 56px;
+                        border-radius: Theme.r-l;
+                        background: Theme.panel;
+                        border-width: 1px;
+                        border-color: Theme.card-edge;
+                        Icon {
+                            width: 26px;
+                            height: 26px;
+                            commands: Icons.stats;
+                            stroke: Theme.text2;
+                        }
                     }
                 }
+                Rectangle { height: Theme.s4; }
+                Display {
+                    text: @tr("Nothing played yet");
+                    font-size: Theme.t-display-xs;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: Theme.s2; }
+                Body {
+                    max-width: 520px;
+                    text: @tr("Your stats are made from what you play here and kept on this PC. Nothing is sent.");
+                    color: Theme.text2;
+                    wrap: word-wrap;
+                    overflow: clip;
+                }
+                Rectangle { height: Theme.s5; }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.s4;
+                    Pill {
+                        label: @tr("Go to Home");
+                        solid: true;
+                        clicked => { Nav.go(PageKind.home); }
+                    }
+                    VerticalLayout {
+                        visible: StatsData.can-bring-in;
+                        width: StatsData.can-bring-in ? self.preferred-width : 0px;
+                        alignment: center;
+                        TextLink {
+                            text: @tr("Bring in past listens from ListenBrainz");
+                            clicked => { StatsData.bring-in(); }
+                        }
+                    }
+                }
+                Rectangle { height: Theme.s6; }
+                // Each row a step fainter, down into the ground.
+                GhostRow { title-w: 220px; line-w: 140px; fade: 0.85; }
+                GhostRow { title-w: 180px; line-w: 140px; fade: 0.5; }
+                GhostRow { title-w: 250px; line-w: 100px; fade: 0.3; }
             }
             VerticalLayout {
                 property <bool> shown: !StatsData.nothing && StatsData.empty-line != "";
@@ -620,7 +676,7 @@ export component StatsPage inherits Rectangle {
             }
 
             if root.full: VerticalLayout {
-                padding-top: Theme.s7;
+                padding-top: Theme.s6;
                 VerticalLayout {
                     property <bool> shown: StatsData.year-lines.length > 0;
                     visible: self.shown;
@@ -651,27 +707,17 @@ export component StatsPage inherits Rectangle {
                         height: 32px;
                         ShelfTitle {
                             x: 0;
-                            width: parent.width - more.width;
+                            width: parent.width - (more.any ? more.width + Theme.s4 : 0px);
                             text: @tr("Top songs");
                         }
-                        more := Rectangle {
+                        // A link, as the shelves' "Show all".
+                        more := TextLink {
                             property <bool> any: StatsData.songs.length > 5;
                             x: parent.width - self.width;
-                            width: self.any ? more-text.preferred-width : 0px;
+                            y: (parent.height - self.height) / 2;
                             visible: self.any;
-                            accessible-role: button;
-                            accessible-label: more-text.text;
-                            accessible-action-default => { root.all-songs = !root.all-songs; }
-                            more-text := Body {
-                                text: root.all-songs ? @tr("Show fewer") : @tr("Show all {}", StatsData.songs.length);
-                                font-weight: 600;
-                                vertical-alignment: center;
-                                accessible-role: none;
-                            }
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.all-songs = !root.all-songs; }
-                            }
+                            text: root.all-songs ? @tr("Show fewer") : @tr("Show all {}", StatsData.songs.length);
+                            clicked => { root.all-songs = !root.all-songs; }
                         }
                     }
                     Rectangle {
@@ -721,7 +767,7 @@ export component StatsPage inherits Rectangle {
             VerticalLayout {
                 visible: StatsData.note != "";
                 height: StatsData.note != "" ? self.preferred-height : 0px;
-                padding-top: Theme.s7;
+                padding-top: root.full ? Theme.s4 : Theme.s7;
                 Body {
                     text: StatsData.note;
                     font-size: Theme.t-meta;

@@ -149,7 +149,7 @@ export component EmptyState inherits Rectangle {
 
 // A faint, still row of what a gated page will list: a cover and two lines, at `fade` of
 // the skeleton's ink (through the colours, not `opacity`, which would draw it in a layer).
-component GhostRow inherits Rectangle {
+export component GhostRow inherits Rectangle {
     in property <length> title-w;
     in property <length> line-w;
     in property <float> fade: 1.0;

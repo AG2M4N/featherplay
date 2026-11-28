@@ -58,12 +58,26 @@ fn the_period_chips_change_what_is_counted() {
     );
 }
 
-/// With nothing recorded, the page is its title and a line: no chips.
+/// With nothing recorded, the page is its title and the empty state: no chips.
 #[test]
 fn nothing_played_is_a_line_of_text() {
     let scene = stats_page();
     assert!(label::shows(&scene, "Nothing played yet"));
+    assert!(label::shows(&scene, "Go to Home"));
     assert!(!label::shows(&scene, "Month"), "no chips");
+}
+
+/// A period without a song new to you leaves that figure out rather than show a 0.
+#[test]
+fn no_songs_new_to_you_leaves_the_figure_out() {
+    let dir = stats::dir(&Paths::resolve());
+    stats::append(&dir, &play("old", 400 * 86_400)).expect("a play last year");
+    stats::append(&dir, &play("old", 60)).expect("the same song now");
+    let scene = stats_page();
+    assert!(label::shows(&scene, "Plays: 1"), "this month's play");
+    assert!(!label::shows(&scene, "Songs new to you: 0"));
+    label::press(&scene, "All time");
+    assert!(label::shows(&scene, "Songs new to you: 1"));
 }
 
 /// The Stats page over one play of the recorded artist, credited as `credit`, with the

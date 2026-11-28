@@ -776,13 +776,13 @@ msgid "Diagnostics copied"
 msgstr "[Diagnostics copied]"
 
 #. Two or more say how many.
-#: src/pages/content.rs:439 src/pages/stats.rs:693 ui/pages/playlist.slint:359
+#: src/pages/content.rs:439 ui/pages/playlist.slint:359
 msgid "{n} song"
 msgid_plural "{n} songs"
 msgstr[0] "[{n} song]"
 msgstr[1] "[{n} songs]"
 
-#: src/pages/content.rs:451 src/pages/stats.rs:748
+#: src/pages/content.rs:451
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] "[{n} hour]"
@@ -2508,417 +2508,434 @@ msgid "The listens couldn't be brought in. Try again later."
 msgstr "[The listens couldn't be brought in. Try again later.]"
 
 #: src/pages/stats.rs:236
-msgid "{n} listen brought in, the latest from {}."
-msgid_plural "{n} listens brought in, the latest from {}."
-msgstr[0] "[{n} listen brought in, the latest from {}.]"
-msgstr[1] "[{n} listens brought in, the latest from {}.]"
+msgid "{} listen brought in, the latest from {}."
+msgid_plural "{} listens brought in, the latest from {}."
+msgstr[0] "[{} listen brought in, the latest from {}.]"
+msgstr[1] "[{} listens brought in, the latest from {}.]"
 
-#: src/pages/stats.rs:264
+#: src/pages/stats.rs:265
 msgid "The listens couldn't be taken out"
 msgstr "[The listens couldn't be taken out]"
 
-#: src/pages/stats.rs:305
-msgid "Played {n} time"
-msgid_plural "Played {n} times"
-msgstr[0] "[Played {n} time]"
-msgstr[1] "[Played {n} times]"
-
 #: src/pages/stats.rs:306
+msgid "Played {} time"
+msgid_plural "Played {} times"
+msgstr[0] "[Played {} time]"
+msgstr[1] "[Played {} times]"
+
+#: src/pages/stats.rs:310
 msgid "first on {}"
 msgstr "[first on {}]"
 
-#: src/pages/stats.rs:340
+#: src/pages/stats.rs:344
 msgid "{} from you · first heard {}"
 msgstr "[{} from you · first heard {}]"
 
-#: src/pages/stats.rs:379
+#: src/pages/stats.rs:383
 msgid "Nothing played yet in this period."
 msgstr "[Nothing played yet in this period.]"
 
-#: src/pages/stats.rs:381
+#: src/pages/stats.rs:385
 msgid "Nothing played in this period."
 msgstr "[Nothing played in this period.]"
 
-#: src/pages/stats.rs:387
-msgid "Includes {n} listen brought in from ListenBrainz."
-msgid_plural "Includes {n} listens brought in from ListenBrainz."
-msgstr[0] "[Includes {n} listen brought in from ListenBrainz.]"
-msgstr[1] "[Includes {n} listens brought in from ListenBrainz.]"
+#: src/pages/stats.rs:391
+msgid "Includes {} listen brought in from ListenBrainz."
+msgid_plural "Includes {} listens brought in from ListenBrainz."
+msgstr[0] "[Includes {} listen brought in from ListenBrainz.]"
+msgstr[1] "[Includes {} listens brought in from ListenBrainz.]"
 
-#: src/pages/stats.rs:401
+#: src/pages/stats.rs:407
 msgid "Listened"
 msgstr "[Listened]"
 
-#: src/pages/stats.rs:402
+#: src/pages/stats.rs:408
 msgid "Plays"
 msgstr "[Plays]"
 
-#: src/pages/stats.rs:403 ui/pages/library.slint:51 ui/pages/search.slint:60
-#: src/pages/stats.rs:403 ui/pages/library.slint:51 ui/pages/search.slint:60
+#: src/pages/stats.rs:409 ui/pages/library.slint:51 ui/pages/search.slint:60
+#: src/pages/stats.rs:409 ui/pages/library.slint:51 ui/pages/search.slint:60
 msgid "Artists"
 msgstr "[Artists]"
 
-#: src/pages/stats.rs:404
+#: src/pages/stats.rs:412
 msgid "Songs new to you"
 msgstr "[Songs new to you]"
 
-#: src/pages/stats.rs:416
+#: src/pages/stats.rs:428
 msgid "{} a day on average"
 msgstr "[{} a day on average]"
 
-#: src/pages/stats.rs:438 src/pages/stats.rs:753 src/pages/stats.rs:879
-#: src/pages/stats.rs:438 src/pages/stats.rs:753 src/pages/stats.rs:879
-msgid "{} min"
-msgstr "[{} min]"
-
-#: src/pages/stats.rs:640
+#: src/pages/stats.rs:652
 msgid "Most on {}"
 msgstr "[Most on {}]"
 
-#: src/pages/stats.rs:650
+#: src/pages/stats.rs:662
 msgid "Mostly in the morning, {} to {}"
 msgstr "[Mostly in the morning, {} to {}]"
 
-#: src/pages/stats.rs:651
+#: src/pages/stats.rs:663
 msgid "Mostly in the afternoon, {} to {}"
 msgstr "[Mostly in the afternoon, {} to {}]"
 
-#: src/pages/stats.rs:652
+#: src/pages/stats.rs:664
 msgid "Mostly in the evening, {} to {}"
 msgstr "[Mostly in the evening, {} to {}]"
 
-#: src/pages/stats.rs:653
+#: src/pages/stats.rs:665
 msgid "Mostly at night, {} to {}"
 msgstr "[Mostly at night, {} to {}]"
 
-#: src/pages/stats.rs:671
+#: src/pages/stats.rs:683
 msgid "You've played something every day since {}."
 msgstr "[You've played something every day since {}.]"
 
-#: src/pages/stats.rs:673
+#: src/pages/stats.rs:685
 msgid "From {} to {}."
 msgstr "[From {} to {}.]"
 
-#: src/pages/stats.rs:676
+#: src/pages/stats.rs:688
 msgid "Days in a row"
 msgstr "[Days in a row]"
 
-#: src/pages/stats.rs:678
-msgid "{n} day"
-msgid_plural "{n} days"
-msgstr[0] "[{n} day]"
-msgstr[1] "[{n} days]"
+#: src/pages/stats.rs:690
+msgid "{} day"
+msgid_plural "{} days"
+msgstr[0] "[{} day]"
+msgstr[1] "[{} days]"
 
-#: src/pages/stats.rs:683
+#: src/pages/stats.rs:695
 msgid "Busiest day"
 msgstr "[Busiest day]"
 
-#: src/pages/stats.rs:690
+#: src/pages/stats.rs:702
 msgid "New to you"
 msgstr "[New to you]"
 
-#: src/pages/stats.rs:691
+#: src/pages/stats.rs:703
 msgid "Songs and artists you played for the first time."
 msgstr "[Songs and artists you played for the first time.]"
 
-#: src/pages/stats.rs:694
-msgid "{n} artist"
-msgid_plural "{n} artists"
-msgstr[0] "[{n} artist]"
-msgstr[1] "[{n} artists]"
+#: src/pages/stats.rs:705
+msgid "{} song"
+msgid_plural "{} songs"
+msgstr[0] "[{} song]"
+msgstr[1] "[{} songs]"
 
-#: src/pages/stats.rs:701
+#: src/pages/stats.rs:706
+msgid "{} artist"
+msgid_plural "{} artists"
+msgstr[0] "[{} artist]"
+msgstr[1] "[{} artists]"
+
+#: src/pages/stats.rs:716
 msgid "First song of the week"
 msgstr "[First song of the week]"
 
-#: src/pages/stats.rs:702
+#: src/pages/stats.rs:717
 msgid "First song of the month"
 msgstr "[First song of the month]"
 
-#: src/pages/stats.rs:703
+#: src/pages/stats.rs:718
 msgid "First song of the year"
 msgstr "[First song of the year]"
 
-#: src/pages/stats.rs:704
+#: src/pages/stats.rs:719
 msgid "The first song kept"
 msgstr "[The first song kept]"
 
-#: src/pages/stats.rs:714
+#: src/pages/stats.rs:729
 msgid "{}, {} at {}"
 msgstr "[{}, {} at {}]"
 
-#: src/pages/stats.rs:743
+#: src/pages/stats.rs:758
 msgid "Your {}"
 msgstr "[Your {}]"
 
-#: src/pages/stats.rs:746 src/pages/stats.rs:751
+#: src/pages/stats.rs:761 src/pages/stats.rs:766
 msgid "You listened for {}."
 msgstr "[You listened for {}.]"
 
-#: src/pages/stats.rs:757
+#: src/pages/stats.rs:763
+msgid "{} hour"
+msgid_plural "{} hours"
+msgstr[0] "[{} hour]"
+msgstr[1] "[{} hours]"
+
+#: src/pages/stats.rs:768 src/pages/stats.rs:895 src/pages/stats.rs:903
+#: src/pages/stats.rs:768 src/pages/stats.rs:895 src/pages/stats.rs:903
+msgid "{} min"
+msgstr "[{} min]"
+
+#: src/pages/stats.rs:772
 msgid "{} was with you most: {}."
 msgstr "[{} was with you most: {}.]"
 
-#: src/pages/stats.rs:764
+#: src/pages/stats.rs:779
 msgid "Your song of the year: {}, {}."
 msgstr "[Your song of the year: {}, {}.]"
 
-#: src/pages/stats.rs:781
-msgid "You found {n} artist new to you."
-msgid_plural "You found {n} artists new to you."
-msgstr[0] "[You found {n} artist new to you.]"
-msgstr[1] "[You found {n} artists new to you.]"
+#: src/pages/stats.rs:796
+msgid "You found {} artist new to you."
+msgid_plural "You found {} artists new to you."
+msgstr[0] "[You found {} artist new to you.]"
+msgstr[1] "[You found {} artists new to you.]"
 
-#: src/pages/stats.rs:785
+#: src/pages/stats.rs:801
 msgid "The first was {}, on {}."
 msgstr "[The first was {}, on {}.]"
 
-#: src/pages/stats.rs:796
+#: src/pages/stats.rs:812
 msgid "featherplay began keeping these on {}."
 msgstr "[featherplay began keeping these on {}.]"
 
-#: src/pages/stats.rs:880
+#: src/pages/stats.rs:896
 msgid "{} h {} min"
 msgstr "[{} h {} min]"
 
-#: src/pages/stats.rs:885
-msgid "{n} play"
-msgid_plural "{n} plays"
-msgstr[0] "[{n} play]"
-msgstr[1] "[{n} plays]"
+#: src/pages/stats.rs:911 src/pages/stats.rs:936
+msgctxt "thousands separator"
+msgid ","
+msgstr "[,]"
 
-#: src/pages/stats.rs:901
+#: src/pages/stats.rs:948
+msgid "{} play"
+msgid_plural "{} plays"
+msgstr[0] "[{} play]"
+msgstr[1] "[{} plays]"
+
+#: src/pages/stats.rs:964
 msgid "January"
 msgstr "[January]"
 
-#: src/pages/stats.rs:902
+#: src/pages/stats.rs:965
 msgid "February"
 msgstr "[February]"
 
-#: src/pages/stats.rs:903
+#: src/pages/stats.rs:966
 msgid "March"
 msgstr "[March]"
 
-#: src/pages/stats.rs:904
+#: src/pages/stats.rs:967
 msgid "April"
 msgstr "[April]"
 
-#: src/pages/stats.rs:905
+#: src/pages/stats.rs:968
 msgid "May"
 msgstr "[May]"
 
-#: src/pages/stats.rs:906
+#: src/pages/stats.rs:969
 msgid "June"
 msgstr "[June]"
 
-#: src/pages/stats.rs:907
+#: src/pages/stats.rs:970
 msgid "July"
 msgstr "[July]"
 
-#: src/pages/stats.rs:908
+#: src/pages/stats.rs:971
 msgid "August"
 msgstr "[August]"
 
-#: src/pages/stats.rs:909
+#: src/pages/stats.rs:972
 msgid "September"
 msgstr "[September]"
 
-#: src/pages/stats.rs:910
+#: src/pages/stats.rs:973
 msgid "October"
 msgstr "[October]"
 
-#: src/pages/stats.rs:911
+#: src/pages/stats.rs:974
 msgid "November"
 msgstr "[November]"
 
-#: src/pages/stats.rs:912
+#: src/pages/stats.rs:975
 msgid "December"
 msgstr "[December]"
 
-#: src/pages/stats.rs:918
+#: src/pages/stats.rs:981
 msgctxt "month"
 msgid "Jan"
 msgstr "[Jan]"
 
-#: src/pages/stats.rs:919
+#: src/pages/stats.rs:982
 msgctxt "month"
 msgid "Feb"
 msgstr "[Feb]"
 
-#: src/pages/stats.rs:920
+#: src/pages/stats.rs:983
 msgctxt "month"
 msgid "Mar"
 msgstr "[Mar]"
 
-#: src/pages/stats.rs:921
+#: src/pages/stats.rs:984
 msgctxt "month"
 msgid "Apr"
 msgstr "[Apr]"
 
-#: src/pages/stats.rs:922
+#: src/pages/stats.rs:985
 msgctxt "month"
 msgid "May"
 msgstr "[May]"
 
-#: src/pages/stats.rs:923
+#: src/pages/stats.rs:986
 msgctxt "month"
 msgid "Jun"
 msgstr "[Jun]"
 
-#: src/pages/stats.rs:924
+#: src/pages/stats.rs:987
 msgctxt "month"
 msgid "Jul"
 msgstr "[Jul]"
 
-#: src/pages/stats.rs:925
+#: src/pages/stats.rs:988
 msgctxt "month"
 msgid "Aug"
 msgstr "[Aug]"
 
-#: src/pages/stats.rs:926
+#: src/pages/stats.rs:989
 msgctxt "month"
 msgid "Sep"
 msgstr "[Sep]"
 
-#: src/pages/stats.rs:927
+#: src/pages/stats.rs:990
 msgctxt "month"
 msgid "Oct"
 msgstr "[Oct]"
 
-#: src/pages/stats.rs:928
+#: src/pages/stats.rs:991
 msgctxt "month"
 msgid "Nov"
 msgstr "[Nov]"
 
-#: src/pages/stats.rs:929
+#: src/pages/stats.rs:992
 msgctxt "month"
 msgid "Dec"
 msgstr "[Dec]"
 
-#: src/pages/stats.rs:935 src/pages/stats.rs:940 src/pages/stats.rs:941
+#: src/pages/stats.rs:998 src/pages/stats.rs:1003 src/pages/stats.rs:1004
 msgctxt "month initial"
 msgid "J"
 msgstr "[J]"
 
-#: src/pages/stats.rs:936
+#: src/pages/stats.rs:999
 msgctxt "month initial"
 msgid "F"
 msgstr "[F]"
 
-#: src/pages/stats.rs:937 src/pages/stats.rs:939
+#: src/pages/stats.rs:1000 src/pages/stats.rs:1002
 msgctxt "month initial"
 msgid "M"
 msgstr "[M]"
 
-#: src/pages/stats.rs:938 src/pages/stats.rs:942
+#: src/pages/stats.rs:1001 src/pages/stats.rs:1005
 msgctxt "month initial"
 msgid "A"
 msgstr "[A]"
 
-#: src/pages/stats.rs:943
+#: src/pages/stats.rs:1006
 msgctxt "month initial"
 msgid "S"
 msgstr "[S]"
 
-#: src/pages/stats.rs:944
+#: src/pages/stats.rs:1007
 msgctxt "month initial"
 msgid "O"
 msgstr "[O]"
 
-#: src/pages/stats.rs:945
+#: src/pages/stats.rs:1008
 msgctxt "month initial"
 msgid "N"
 msgstr "[N]"
 
-#: src/pages/stats.rs:946
+#: src/pages/stats.rs:1009
 msgctxt "month initial"
 msgid "D"
 msgstr "[D]"
 
-#: src/pages/stats.rs:952
+#: src/pages/stats.rs:1015
 msgid "Monday"
 msgstr "[Monday]"
 
-#: src/pages/stats.rs:953
+#: src/pages/stats.rs:1016
 msgid "Tuesday"
 msgstr "[Tuesday]"
 
-#: src/pages/stats.rs:954
+#: src/pages/stats.rs:1017
 msgid "Wednesday"
 msgstr "[Wednesday]"
 
-#: src/pages/stats.rs:955
+#: src/pages/stats.rs:1018
 msgid "Thursday"
 msgstr "[Thursday]"
 
-#: src/pages/stats.rs:956
+#: src/pages/stats.rs:1019
 msgid "Friday"
 msgstr "[Friday]"
 
-#: src/pages/stats.rs:957
+#: src/pages/stats.rs:1020
 msgid "Saturday"
 msgstr "[Saturday]"
 
-#: src/pages/stats.rs:958
+#: src/pages/stats.rs:1021
 msgid "Sunday"
 msgstr "[Sunday]"
 
-#: src/pages/stats.rs:964
+#: src/pages/stats.rs:1027
 msgctxt "weekday"
 msgid "Mon"
 msgstr "[Mon]"
 
-#: src/pages/stats.rs:965
+#: src/pages/stats.rs:1028
 msgctxt "weekday"
 msgid "Tue"
 msgstr "[Tue]"
 
-#: src/pages/stats.rs:966
+#: src/pages/stats.rs:1029
 msgctxt "weekday"
 msgid "Wed"
 msgstr "[Wed]"
 
-#: src/pages/stats.rs:967
+#: src/pages/stats.rs:1030
 msgctxt "weekday"
 msgid "Thu"
 msgstr "[Thu]"
 
-#: src/pages/stats.rs:968
+#: src/pages/stats.rs:1031
 msgctxt "weekday"
 msgid "Fri"
 msgstr "[Fri]"
 
-#: src/pages/stats.rs:969
+#: src/pages/stats.rs:1032
 msgctxt "weekday"
 msgid "Sat"
 msgstr "[Sat]"
 
-#: src/pages/stats.rs:970
+#: src/pages/stats.rs:1033
 msgctxt "weekday"
 msgid "Sun"
 msgstr "[Sun]"
 
-#: src/pages/stats.rs:976
+#: src/pages/stats.rs:1039
 msgctxt "weekday initial"
 msgid "M"
 msgstr "[M]"
 
-#: src/pages/stats.rs:977 src/pages/stats.rs:979
+#: src/pages/stats.rs:1040 src/pages/stats.rs:1042
 msgctxt "weekday initial"
 msgid "T"
 msgstr "[T]"
 
-#: src/pages/stats.rs:978
+#: src/pages/stats.rs:1041
 msgctxt "weekday initial"
 msgid "W"
 msgstr "[W]"
 
-#: src/pages/stats.rs:980
+#: src/pages/stats.rs:1043
 msgctxt "weekday initial"
 msgid "F"
 msgstr "[F]"
 
-#: src/pages/stats.rs:981 src/pages/stats.rs:982
+#: src/pages/stats.rs:1044 src/pages/stats.rs:1045
 msgctxt "weekday initial"
 msgid "S"
 msgstr "[S]"
@@ -3760,7 +3777,7 @@ msgstr "[Radio]"
 msgid "More"
 msgstr "[More]"
 
-#: ui/pages/artist.slint:306 ui/pages/stats.slint:655
+#: ui/pages/artist.slint:306 ui/pages/stats.slint:711
 msgid "Top songs"
 msgstr "[Top songs]"
 
@@ -3826,7 +3843,7 @@ msgstr "[{0}. {1}, up]"
 msgid "{0}. {1}, down"
 msgstr "[{0}. {1}, down]"
 
-#: ui/pages/explore.slint:403 ui/pages/stats.slint:694
+#: ui/pages/explore.slint:403 ui/pages/stats.slint:740
 msgid "Top artists"
 msgstr "[Top artists]"
 
@@ -4034,6 +4051,7 @@ msgstr "[Like a song with its heart to keep it here.]"
 msgid "Find music on Home or with Search."
 msgstr "[Find music on Home or with Search.]"
 
+#: ui/pages/library.slint:107 ui/pages/playlist.slint:183
 #: ui/pages/library.slint:107 ui/pages/playlist.slint:183
 msgid "Go to Home"
 msgstr "[Go to Home]"
@@ -4677,8 +4695,8 @@ msgstr "[Change token…]"
 msgid "Remove"
 msgstr "[Remove]"
 
-#: ui/pages/settings/scrobbling.slint:192 ui/pages/stats.slint:521
-#: ui/pages/settings/scrobbling.slint:192 ui/pages/stats.slint:521
+#: ui/pages/settings/scrobbling.slint:192 ui/pages/stats.slint:544
+#: ui/pages/settings/scrobbling.slint:192 ui/pages/stats.slint:544
 msgid "Stats"
 msgstr "[Stats]"
 
@@ -4975,69 +4993,69 @@ msgstr "[featherplay never sees your password. No keyring is running to keep the
 msgid "Continue without signing in"
 msgstr "[Continue without signing in]"
 
-#: ui/pages/stats.slint:336
+#: ui/pages/stats.slint:359
 msgid "By hour"
 msgstr "[By hour]"
 
-#: ui/pages/stats.slint:363
+#: ui/pages/stats.slint:386
 msgid "By day"
 msgstr "[By day]"
 
-#: ui/pages/stats.slint:529
+#: ui/pages/stats.slint:552
 msgid "Week"
 msgstr "[Week]"
 
-#: ui/pages/stats.slint:529
+#: ui/pages/stats.slint:552
 msgid "Month"
 msgstr "[Month]"
 
-#: ui/pages/stats.slint:529
+#: ui/pages/stats.slint:552
 msgid "Year"
 msgstr "[Year]"
 
-#: ui/pages/stats.slint:529
+#: ui/pages/stats.slint:552
 msgid "All time"
 msgstr "[All time]"
 
-#: ui/pages/stats.slint:547
+#: ui/pages/stats.slint:570
 msgid "Earlier"
 msgstr "[Earlier]"
 
-#: ui/pages/stats.slint:567
+#: ui/pages/stats.slint:590
 msgid "Later"
 msgstr "[Later]"
 
-#: ui/pages/stats.slint:587
+#: ui/pages/stats.slint:628
 msgid "Nothing played yet"
 msgstr "[Nothing played yet]"
 
-#: ui/pages/stats.slint:592
+#: ui/pages/stats.slint:635
 msgid ""
-"Your stats are made from what you play here, and kept on this PC. Nothing is "
+"Your stats are made from what you play here and kept on this PC. Nothing is "
 "sent."
-msgstr "[Your stats are made from what you play here, and kept on this PC. Nothing is sent.]"
+msgstr "[Your stats are made from what you play here and kept on this PC. Nothing is sent.]"
 
-#: ui/pages/stats.slint:604
+#: ui/pages/stats.slint:654
 msgid "Bring in past listens from ListenBrainz"
 msgstr "[Bring in past listens from ListenBrainz]"
 
-#: ui/pages/stats.slint:636
+#: ui/pages/stats.slint:692
 msgid "Listening time"
 msgstr "[Listening time]"
 
-#: ui/pages/stats.slint:666
+#: ui/pages/stats.slint:719
 msgid "Show fewer"
 msgstr "[Show fewer]"
 
-#: ui/pages/stats.slint:698
+#: ui/pages/stats.slint:744
 msgid "Top albums"
 msgstr "[Top albums]"
 
-#: ui/pages/stats.slint:705
+#: ui/pages/stats.slint:751
 msgid "When you listen"
 msgstr "[When you listen]"
 
-#: ui/pages/stats.slint:716
+#: ui/pages/stats.slint:762
 msgid "Moments"
 msgstr "[Moments]"
 

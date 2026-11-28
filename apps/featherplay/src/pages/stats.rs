@@ -234,8 +234,9 @@ fn show_brought_in_quietly(ctx: &Rc<Ctx>) {
             data.set_past_brought(n as i32);
             if n > 0 {
                 let line = trn!(
-                    "{n} listen brought in, the latest from {}."
-                        | "{n} listens brought in, the latest from {}." % n,
+                    "{} listen brought in, the latest from {}."
+                        | "{} listens brought in, the latest from {}." % n,
+                    count(n),
                     latest
                         .map(|t| date(t.div_euclid(86_400)))
                         .unwrap_or_default()
@@ -302,7 +303,10 @@ pub fn menu_line(ctx: &Rc<Ctx>, id: String) {
         let line = seen.filter(|s| s.plays > 0).map(|s| {
             format!(
                 "{} · {}",
-                trn!("Played {n} time" | "Played {n} times" % s.plays),
+                trn!(
+                    "Played {} time" | "Played {} times" % s.plays,
+                    count(s.plays)
+                ),
                 tr!("first on {}", date(s.first.div_euclid(86_400)))
             )
         });
@@ -385,8 +389,9 @@ fn show(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
     data.set_note(
         if v.brought_in > 0 {
             trn!(
-                "Includes {n} listen brought in from ListenBrainz."
-                    | "Includes {n} listens brought in from ListenBrainz." % v.brought_in
+                "Includes {} listen brought in from ListenBrainz."
+                    | "Includes {} listens brought in from ListenBrainz." % v.brought_in,
+                count(v.brought_in)
             )
         } else {
             String::new()
@@ -397,18 +402,25 @@ fn show(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
         LIST.set(None);
         return;
     }
-    let figures = [
+    // "0 Songs new to you" reads as a fault: the figure goes when there are none.
+    let mut figures = vec![
         (listened(v.total.heard), tr!("Listened")),
-        (v.total.plays.to_string(), tr!("Plays")),
-        (v.artists_played.to_string(), tr!("Artists")),
-        (v.new_songs.to_string(), tr!("Songs new to you")),
+        (count(v.total.plays), tr!("Plays")),
+        (count(v.artists_played), tr!("Artists")),
     ];
+    if v.new_songs > 0 {
+        figures.push((count(v.new_songs), tr!("Songs new to you")));
+    }
     data.set_figures(ModelRc::new(VecModel::from(
         figures
             .into_iter()
-            .map(|(value, label)| StatFigure {
-                value: value.into(),
-                label: label.into(),
+            .map(|(value, label)| {
+                let (value, unit) = split_unit(&value);
+                StatFigure {
+                    value: value.into(),
+                    unit: unit.into(),
+                    label: label.into(),
+                }
             })
             .collect::<Vec<_>>(),
     )));
@@ -435,7 +447,7 @@ fn show_songs(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
         .iter()
         .map(|t| StatSong {
             plays: plays(t.tally.plays).into(),
-            time: tr!("{} min", t.tally.heard.div_ceil(60)).into(),
+            time: song_time(t.tally.heard).into(),
             named: t.record.id.starts_with(import::NAMED),
         })
         .collect();
@@ -675,7 +687,7 @@ fn show_moments(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
         row(
             tr!("Days in a row").into(),
             line,
-            trn!("{n} day" | "{n} days" % n),
+            trn!("{} day" | "{} days" % n, count(n)),
         );
     }
     if let Some((day, heard)) = v.busiest {
@@ -690,8 +702,11 @@ fn show_moments(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
             tr!("New to you").into(),
             tr!("Songs and artists you played for the first time.").into(),
             content::meta(&[
-                trn!("{n} song" | "{n} songs" % v.new_songs),
-                trn!("{n} artist" | "{n} artists" % v.new_artists),
+                trn!("{} song" | "{} songs" % v.new_songs, count(v.new_songs)),
+                trn!(
+                    "{} artist" | "{} artists" % v.new_artists,
+                    count(v.new_artists)
+                ),
             ]),
         );
     }
@@ -745,7 +760,7 @@ fn show_year(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
     let mut lines = vec![if hours > 0 {
         tr!(
             "You listened for {}.",
-            trn!("{n} hour" | "{n} hours" % hours)
+            trn!("{} hour" | "{} hours" % hours, count(hours))
         )
     } else {
         tr!(
@@ -779,8 +794,9 @@ fn show_year(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
         lines.push(format!(
             "{} {}",
             trn!(
-                "You found {n} artist new to you."
-                    | "You found {n} artists new to you." % v.new_artists
+                "You found {} artist new to you."
+                    | "You found {} artists new to you." % v.new_artists,
+                count(v.new_artists)
             ),
             tr!(
                 "The first was {}, on {}.",
@@ -872,17 +888,64 @@ fn step_label(v: &View) -> String {
     }
 }
 
-/// Time listened: "38 h 20 min", "45 min".
+/// Time listened: "1,204 h 05 min", "38 h 20 min", "45 min".
 pub fn listened(secs: u64) -> String {
     let minutes = secs / 60;
     match (minutes / 60, minutes % 60) {
         (0, m) => tr!("{} min", m),
-        (h, m) => tr!("{} h {} min", h, format!("{m:02}")),
+        (h, m) => tr!("{} h {} min", count(h), format!("{m:02}")),
     }
 }
 
+/// A top song's time: minutes rounded up ("1 min" for a 30 s play), then as `listened`.
+fn song_time(secs: u64) -> String {
+    match secs.div_ceil(60) {
+        m if m < 60 => tr!("{} min", m),
+        m => listened(m * 60),
+    }
+}
+
+/// A figure's number and what follows it ("38", " h 20 min"), the unit set smaller as the
+/// board has it; all of it the number when it doesn't start with one.
+fn split_unit(value: &str) -> (&str, &str) {
+    let sep = tr!("thousands separator" => ",");
+    let mut end = 0;
+    while end < value.len() {
+        let rest = &value[end..];
+        if rest.starts_with(|c: char| c.is_ascii_digit()) {
+            end += 1;
+        } else if end > 0
+            && rest.starts_with(sep)
+            && rest[sep.len()..].starts_with(|c: char| c.is_ascii_digit())
+        {
+            end += sep.len();
+        } else {
+            break;
+        }
+    }
+    if end == 0 {
+        (value, "")
+    } else {
+        value.split_at(end)
+    }
+}
+
+/// `n` with its thousands grouped by the language's separator: "3,456".
+fn count(n: impl Into<u64>) -> String {
+    let digits = n.into().to_string();
+    let sep = tr!("thousands separator" => ",");
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3 * sep.len());
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push_str(sep);
+        }
+        out.push(c);
+    }
+    out
+}
+
 fn plays(n: u32) -> String {
-    trn!("{n} play" | "{n} plays" % n)
+    trn!("{} play" | "{} plays" % n, count(n))
 }
 
 /// "16 November".
@@ -992,5 +1055,28 @@ mod tests {
         assert_eq!(listened(59), "0 min");
         assert_eq!(listened(45 * 60), "45 min");
         assert_eq!(listened(3 * 3600 + 5 * 60), "3 h 05 min");
+        assert_eq!(listened(1204 * 3600), "1,204 h 00 min");
+    }
+
+    #[test]
+    fn counts_group_their_thousands() {
+        assert_eq!(count(7u32), "7");
+        assert_eq!(count(999u32), "999");
+        assert_eq!(count(3456u32), "3,456");
+        assert_eq!(count(1_234_567u64), "1,234,567");
+        assert_eq!(plays(1), "1 play");
+        assert_eq!(plays(2604), "2,604 plays");
+    }
+
+    #[test]
+    fn a_figure_splits_its_number_from_its_unit() {
+        assert_eq!(split_unit("38 h 20 min"), ("38", " h 20 min"));
+        assert_eq!(split_unit("1,204 h 05 min"), ("1,204", " h 05 min"));
+        assert_eq!(split_unit("3,482"), ("3,482", ""));
+        assert_eq!(split_unit("45 min"), ("45", " min"));
+        assert_eq!(split_unit("min 45"), ("min 45", ""));
+        assert_eq!(song_time(30), "1 min");
+        assert_eq!(song_time(59 * 60 + 30), "1 h 00 min");
+        assert_eq!(song_time(994 * 60), "16 h 34 min");
     }
 }
