@@ -567,6 +567,27 @@ Change 42 lets a hidden GPU window's memory go at once (2026-11-28):
     memory back a few seconds late). A quick restore uploads its glyphs again (a few ms).
     Test: `apps/featherplay/tests/app/gpu_memory.rs` (`--features gpu`).
 
+Change 43 draws a GPU frame of several dirty rectangles without a stencil (2026-11-28):
+
+43. `lib.rs` (`render_to_canvas`: `passes`, `MERGE_SHARE`, `GPU_SPLIT_FRAMES`;
+    `gpu_cache_bytes`), `wgpu_30_surface.rs` (`gpu_cache_bytes`), marked `featherplay patch
+    (GPU, change 43)`. A partial frame of two or three dirty rectangles (the playing mark and
+    the bar's clock; a hover and a fade) clipped the canvas to a path of them, which Ganesh
+    draws through a stencil attachment the size of the window, kept in its cache for reuse:
+    21 MB at 2970x1836 for as long as such frames came (Skia's cache 57 MB on Home against 36
+    without). On a GPU canvas:
+    - rectangles whose bounds are at most a quarter larger than their areas together (they
+      overlap or touch: a wheel scroll's page and its scroll bar) become those bounds, one
+      rectangle clip;
+    - others are drawn one at a time, each clipped to its rectangle and with the partial
+      renderer's region set to it, so only what reaches into it is drawn.
+    A software canvas clips to the path as before (a raster clip needs no stencil). The
+    window's rendering notifier runs once. Debug build, RX 9070 XT, 1280x800
+    (`gpu_frames.rs`): a frame of play 3.6-3.8 ms of CPU, a wheel scroll's frame 5.9-6.2 ms,
+    both as before (drawn a rectangle at a time without the merge, the scroll took 7.5-8 ms).
+    A cut through a gradient or a scaled image may round a pixel two levels off where it was
+    one (`gpu_frames.rs` allows two). Test: `gpu_memory.rs`.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -627,6 +648,7 @@ featherplay uses.
 | 40 covers kept once on the GPU | Neutral | No | A cover is a `Cover` only while the app says its window draws on the GPU; without a GPU backend it has no texture and draws as `Image::from_rgba8`. |
 | 41 Skia's spare GPU textures let go of | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
 | 42 a hidden GPU window's memory freed | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
+| 43 a GPU frame's rectangles without a stencil | Neutral | No | Taken only on a GPU canvas; software clips as before. |
 
 ## Why
 

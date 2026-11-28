@@ -457,6 +457,11 @@ pub fn wheel(window: &Window, position: slint::LogicalPosition, notches: f32) {
     }));
 }
 
+/// The bytes Skia's GPU cache holds for `window`; `None` if it doesn't draw on the GPU.
+pub fn gpu_cache_bytes(window: &Window) -> Option<usize> {
+    presenting(window).ok()?.renderer.gpu_cache_bytes()
+}
+
 /// Windows drops what the window showed (its surface is reallocated: minimized and
 /// restored, a display change), while the renderer's own buffer survives.
 pub fn lose_surface(window: &Window) -> Result<(), String> {

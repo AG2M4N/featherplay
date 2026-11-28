@@ -487,6 +487,11 @@ impl WGPUSurface {
         Ok(())
     }
 
+    /// featherplay patch (GPU, change 43): the bytes of the resources Skia's cache holds.
+    pub(crate) fn gpu_cache_bytes(&self) -> usize {
+        self.gr_context.borrow().resource_cache_usage().resource_bytes
+    }
+
     /// featherplay patch (GPU, change 41): lets go of the scratch textures (Skia's spares, for
     /// reuse: none a cover or a cached layer still holds) unused for `UNUSED_FOR_MS`, at most
     /// once every [`CLEAN_UP_EVERY`].

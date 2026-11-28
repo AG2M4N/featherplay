@@ -20,9 +20,10 @@ use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalPosition, Rgba8Pixel, Window};
 
 /// What the window shows is what a whole frame of the scene draws (`take_snapshot`, on the
-/// GPU, past the partial renderer). A pixel may be a level off where a gradient or a scaled
-/// image is cut by the frame's dirty rectangle (Skia crops the draw to the clip, which moves
-/// the coordinates it interpolates); stale or missing paint is far off.
+/// GPU, past the partial renderer). A pixel may be a level or two off where a gradient or a
+/// scaled image is cut by the frame's dirty rectangle (Skia crops the draw to the clip, which
+/// moves the coordinates it interpolates; each rectangle of a frame is its own clip, the
+/// renderer's change 43); stale or missing paint is far off.
 fn shows_a_whole_frame(w: &Window, what: &str) {
     let shown = offscreen::shown(w).expect("shown");
     let whole = w.take_snapshot().expect("snapshot");
@@ -39,10 +40,10 @@ fn shows_a_whole_frame(w: &Window, what: &str) {
             .unwrap_or(0)
     };
     let pairs = || shown.as_slice().iter().zip(whole.as_slice());
-    let rounded = pairs().filter(|(a, b)| off(a, b) == 1).count();
-    let far = pairs().position(|(a, b)| off(a, b) > 1);
+    let rounded = pairs().filter(|(a, b)| (1..=2).contains(&off(a, b))).count();
+    let far = pairs().position(|(a, b)| off(a, b) > 2);
     if let Some(i) = far {
-        let count = pairs().filter(|(a, b)| off(a, b) > 1).count();
+        let count = pairs().filter(|(a, b)| off(a, b) > 2).count();
         let (x, y) = (i as u32 % shown.width(), i as u32 / shown.width());
         let (a, b) = (shown.as_slice()[i], whole.as_slice()[i]);
         panic!(
@@ -50,7 +51,7 @@ fn shows_a_whole_frame(w: &Window, what: &str) {
         );
     }
     if rounded > 0 {
-        println!("{what}: {rounded} pixels a level off a whole frame");
+        println!("{what}: {rounded} pixels a level or two off a whole frame");
     }
 }
 

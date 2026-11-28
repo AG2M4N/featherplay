@@ -1,16 +1,19 @@
 //! On the GPU (a `gpu` build), private memory, the counter the app logs, at 2560x1600 at
 //! 150 % on Home with art on every cover, playing:
-//! - a window that shows nothing lets go of its kept frame and of what Skia holds unused (the
-//!   renderer's change 42).
+//! - a frame of several dirty rectangles draws without a stencil buffer the size of the
+//!   window (the renderer's change 43);
+//! - a window that shows nothing lets go of its kept frame and of what Skia holds unused
+//!   (change 42).
 //!
 //! The D3D12 driver gives freed memory back to Windows a few seconds late, so a drop is
 //! waited for. Skipped with no GPU adapter.
 
 #![cfg(feature = "gpu")]
 
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use crate::support::{fixture_covers, frames, private_mb, scene_at};
+use crate::support::{FRAME_60, fixture_covers, frames, private_mb, scene_at};
 use featherplay::memory;
 use featherplay::offscreen;
 use featherplay::snapshot::Scene;
@@ -43,6 +46,24 @@ fn falls_to(at_most: f64) -> f64 {
         }
         std::thread::sleep(Duration::from_millis(250));
     }
+}
+
+#[test]
+fn frames_of_several_rectangles_draw_without_a_stencil_the_size_of_the_window() {
+    let Some(scene) = scene() else { return };
+    let w = scene.ui.window();
+    frames(w, 120, |_| offscreen::advance(FRAME_60));
+    let split = i_slint_renderer_skia::GPU_SPLIT_FRAMES.load(Ordering::Relaxed);
+    assert!(split > 0, "no frame of several rectangles");
+    // What Skia holds besides the covers: the glyphs, layers and uploads of this Home, 22 MB;
+    // a stencil of the window's size took it to 38 (2026-11-28).
+    let mb = |b: usize| b as f64 / 1048576.0;
+    let held = mb(offscreen::gpu_cache_bytes(w).expect("on the GPU"))
+        - mb(i_slint_renderer_skia::covers_on_gpu_bytes());
+    assert!(
+        held < 1.75 * WINDOW_MB,
+        "Skia holds {held:.1} MB besides the covers (a window's texture is {WINDOW_MB:.1})"
+    );
 }
 
 #[test]

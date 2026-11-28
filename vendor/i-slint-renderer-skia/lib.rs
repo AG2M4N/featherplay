@@ -411,6 +411,14 @@ fn create_default_surface(
 /// featherplay patch (GPU, change 39): the area `region`'s rectangles cover, each part once
 /// (they may overlap; there are at most three).
 #[cfg_attr(not(feature = "wgpu-30"), allow(dead_code))]
+/// featherplay patch (GPU, change 43): the GPU frames drawn a dirty rectangle at a time.
+#[doc(hidden)]
+pub static GPU_SPLIT_FRAMES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// featherplay patch (GPU, change 43): a GPU frame's dirty rectangles whose bounds are at
+/// most this much larger than the rectangles' areas together are drawn as their bounds.
+const MERGE_SHARE: f32 = 1.25;
+
 pub(crate) fn covered_area(region: &DirtyRegion) -> f32 {
     let mut rects = [euclid::Box2D::zero(); DirtyRegion::MAX_COUNT];
     let mut count = 0;
@@ -988,6 +996,20 @@ impl SkiaRenderer {
         }
     }
 
+    /// featherplay patch (GPU, change 43): the bytes of the resources Skia's GPU cache holds
+    /// for this renderer's surface; `None` for a surface that isn't on the GPU. For tests.
+    #[doc(hidden)]
+    pub fn gpu_cache_bytes(&self) -> Option<usize> {
+        #[cfg(feature = "wgpu-30")]
+        if let Some(surface) = self.surface.borrow().as_ref() {
+            return surface
+                .as_any()
+                .downcast_ref::<wgpu_30_surface::WGPUSurface>()
+                .map(wgpu_30_surface::WGPUSurface::gpu_cache_bytes);
+        }
+        None
+    }
+
     /// featherplay patch (change 30): whether this window's last frame evaluated an animation
     /// still running, as far as can be told: an animation evaluated before in the tick, outside
     /// this frame, is read as a plain value and not counted. `Window::has_active_animations`
@@ -1160,8 +1182,10 @@ impl SkiaRenderer {
 
         {
             let mut item_renderer: &mut dyn ItemRenderer = &mut skia_item_renderer;
-            let mut partial_renderer;
+            let mut partial_renderer = None;
             let mut dirty_region_to_visualize = None;
+            // featherplay patch (GPU, change 43): the rectangles drawn one at a time, if any.
+            let mut passes: Vec<(skia_safe::Rect, DirtyRegion)> = Vec::new();
 
             // featherplay patch (change 33, VENDORED.md): a surface that draws every frame whole
             // (the GPU's, buffer age 0) skips the partial renderer: its pass over the tree for
@@ -1185,8 +1209,8 @@ impl SkiaRenderer {
                 None
             };
             if let Some(partial_rendering_state) = partial {
-                partial_renderer =
-                    partial_rendering_state.create_partial_renderer(skia_item_renderer);
+                let partial_renderer = partial_renderer
+                    .insert(partial_rendering_state.create_partial_renderer(skia_item_renderer));
 
                 let mut dirty_region_history = self.dirty_region_history.borrow_mut();
 
@@ -1204,7 +1228,7 @@ impl SkiaRenderer {
                 };
 
                 let dirty_region_for_this_frame = partial_rendering_state.apply_dirty_region(
-                    &mut partial_renderer,
+                    partial_renderer,
                     components,
                     logical_window_size,
                     buffer_dirty_region,
@@ -1214,6 +1238,17 @@ impl SkiaRenderer {
                     surface.frame_damage(
                         covered_area(&dirty_region_for_this_frame) / logical_window_size.area(),
                     );
+                }
+
+                // featherplay patch (GPU, change 43): rectangles that overlap or nearly fill
+                // their bounds are drawn as those bounds, in one pass (see the clip below).
+                let bounds = partial_renderer.dirty_region.bounding_rect();
+                let areas: f32 = partial_renderer.dirty_region.iter().map(|r| r.area()).sum();
+                if gr_context.is_some()
+                    && partial_renderer.dirty_region.iter().count() > 1
+                    && bounds.area() <= areas * MERGE_SHARE
+                {
+                    partial_renderer.dirty_region = bounds.into();
                 }
 
                 if matches!(self.dirty_region_debug_mode, DirtyRegionDebugMode::Log) {
@@ -1232,15 +1267,29 @@ impl SkiaRenderer {
 
                 let visualize =
                     matches!(self.dirty_region_debug_mode, DirtyRegionDebugMode::Visualize);
-                if !visualize && partial_renderer.dirty_region.iter().count() == 1 {
+                let physical = |dirty_rect: euclid::Box2D<f32, i_slint_core::lengths::LogicalPx>| {
+                    to_skia_rect(&(dirty_rect * scale_factor).to_rect().round_out())
+                };
+                let count = partial_renderer.dirty_region.iter().count();
+                if !visualize && count == 1 {
                     let dirty_rect = partial_renderer.dirty_region.iter().next().unwrap();
-                    let physical_rect = (dirty_rect * scale_factor).to_rect().round_out();
-                    skia_canvas.clip_rect(to_skia_rect(&physical_rect), None, false);
+                    skia_canvas.clip_rect(physical(dirty_rect), None, false);
+                } else if !visualize && count > 1 && gr_context.is_some() {
+                    // featherplay patch (GPU, change 43): on the GPU a clip of several
+                    // rectangles is a path, which Ganesh draws through a stencil buffer the
+                    // size of the window (21 MB at 2970x1836, kept for reuse). Each rectangle
+                    // is drawn on its own instead, clipped to it (a rectangle clip needs none),
+                    // and only what reaches into it is drawn.
+                    passes = partial_renderer
+                        .dirty_region
+                        .iter()
+                        .map(|r| (physical(r), DirtyRegion::from(r.to_rect())))
+                        .collect();
+                    GPU_SPLIT_FRAMES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 } else {
                     let mut clip_path_builder = skia_safe::PathBuilder::new();
                     for dirty_rect in partial_renderer.dirty_region.iter() {
-                        let physical_rect = (dirty_rect * scale_factor).to_rect().round_out();
-                        clip_path_builder.add_rect(to_skia_rect(&physical_rect), None, None);
+                        clip_path_builder.add_rect(physical(dirty_rect), None, None);
                     }
                     let clip_path = clip_path_builder.detach();
                     skia_canvas.clip_path(&clip_path, None, false);
@@ -1249,63 +1298,79 @@ impl SkiaRenderer {
                     }
                 }
 
-                item_renderer = &mut partial_renderer;
+                item_renderer = partial_renderer;
             }
 
-            if let Some(window_item_rc) = window_inner.window_item_rc() {
-                let window_item =
-                    window_item_rc.downcast::<i_slint_core::items::WindowItem>().unwrap();
-                let background = window_item.as_pin_ref().background();
-                if let Brush::SolidColor(clear_color) = background {
-                    skia_canvas.clear(itemrenderer::to_skia_color(&clear_color));
-                } else {
-                    // The gradient blends over what the target holds, which may be undefined.
-                    if !background.is_opaque() {
-                        skia_canvas.clear(skia_safe::Color::TRANSPARENT);
+            for pass in 0..passes.len().max(1) {
+                if let Some((rect, region)) = passes.get(pass) {
+                    item_renderer = match partial_renderer.as_mut() {
+                        Some(partial_renderer) => {
+                            partial_renderer.dirty_region = region.clone();
+                            partial_renderer
+                        }
+                        None => unreachable!("passes are a partial frame's"),
+                    };
+                    skia_canvas.save();
+                    skia_canvas.clip_rect(*rect, None, false);
+                }
+                if let Some(window_item_rc) = window_inner.window_item_rc() {
+                    let window_item =
+                        window_item_rc.downcast::<i_slint_core::items::WindowItem>().unwrap();
+                    let background = window_item.as_pin_ref().background();
+                    if let Brush::SolidColor(clear_color) = background {
+                        skia_canvas.clear(itemrenderer::to_skia_color(&clear_color));
+                    } else {
+                        // The gradient blends over what the target holds, which may be undefined.
+                        if !background.is_opaque() {
+                            skia_canvas.clear(skia_safe::Color::TRANSPARENT);
+                        }
+                        // Draws the window background as gradient
+                        item_renderer.draw_rectangle(
+                            window_item.as_pin_ref(),
+                            &window_item_rc,
+                            i_slint_core::lengths::logical_size_from_api(
+                                window.size().to_logical(window_inner.scale_factor()),
+                            ),
+                            &window_item.as_pin_ref().cached_rendering_data,
+                        );
                     }
-                    // Draws the window background as gradient
-                    item_renderer.draw_rectangle(
-                        window_item.as_pin_ref(),
-                        &window_item_rc,
-                        i_slint_core::lengths::logical_size_from_api(
-                            window.size().to_logical(window_inner.scale_factor()),
-                        ),
-                        &window_item.as_pin_ref().cached_rendering_data,
-                    );
+                }
+
+                if pass == 0 && invoke_rendering_notifier && self.has_rendering_notifier.get() {
+                    // For the BeforeRendering rendering notifier callback it's important that this happens *after* clearing
+                    // the back buffer, in order to allow the callback to provide its own rendering of the background.
+                    // Skia's clear() will merely schedule a clear call, so flush right away to make it immediate.
+                    // featherplay patch: only where a GPU surface is compiled in (see below).
+                    #[cfg(any(feature = "opengl", skia_backend_wgpu))]
+                    if let Some(ctx) = gr_context.as_mut() {
+                        ctx.flush(None).map_err(|err| format!("Skia renderer: {err}"))?;
+                    }
+
+                    if let Some(surface) = surface {
+                        self.with_rendering_notifier(|callback| {
+                            surface.with_graphics_api(&mut |api| {
+                                callback.notify(RenderingState::BeforeRendering, &api)
+                            })
+                        });
+                    }
+                }
+
+                for (component, origin) in components {
+                    if let Some(component) = ItemTreeWeak::upgrade(component) {
+                        i_slint_core::item_rendering::render_component_items(
+                            &component,
+                            item_renderer,
+                            *origin,
+                            &window_adapter,
+                        );
+                    }
+                }
+
+                post_render(item_renderer);
+                if !passes.is_empty() {
+                    skia_canvas.restore();
                 }
             }
-
-            if invoke_rendering_notifier && self.has_rendering_notifier.get() {
-                // For the BeforeRendering rendering notifier callback it's important that this happens *after* clearing
-                // the back buffer, in order to allow the callback to provide its own rendering of the background.
-                // Skia's clear() will merely schedule a clear call, so flush right away to make it immediate.
-                // featherplay patch: only where a GPU surface is compiled in (see below).
-                #[cfg(any(feature = "opengl", skia_backend_wgpu))]
-                if let Some(ctx) = gr_context.as_mut() {
-                    ctx.flush(None).map_err(|err| format!("Skia renderer: {err}"))?;
-                }
-
-                if let Some(surface) = surface {
-                    self.with_rendering_notifier(|callback| {
-                        surface.with_graphics_api(&mut |api| {
-                            callback.notify(RenderingState::BeforeRendering, &api)
-                        })
-                    });
-                }
-            }
-
-            for (component, origin) in components {
-                if let Some(component) = ItemTreeWeak::upgrade(component) {
-                    i_slint_core::item_rendering::render_component_items(
-                        &component,
-                        item_renderer,
-                        *origin,
-                        &window_adapter,
-                    );
-                }
-            }
-
-            post_render(item_renderer);
 
             if let Some(path) = dirty_region_to_visualize {
                 let mut paint = skia_safe::Paint::new(
