@@ -6,7 +6,7 @@
 # 1. The strings Rust marks with tr!(…) and trn!(…), in src/ and in the crates, are extracted
 #    here with Perl (Git for Windows ships it).
 # 2. The @tr(…) strings in ui/ are added by slint-tr-extractor, at the Slint version the app
-#    uses: `cargo install slint-tr-extractor --version 1.18.1` (or point SLINT_TR_EXTRACTOR at
+#    uses: `cargo install slint-tr-extractor --version 1.19.1` (or point SLINT_TR_EXTRACTOR at
 #    it). No default context, as build.rs compiles them.
 # 3. Each po/<lang>/LC_MESSAGES/featherplay.po is merged with the new template by msgmerge
 #    (GNU gettext) when it's installed. Without it the script says so, and a translation tool
@@ -23,7 +23,7 @@ cd "$(dirname "$0")/.."
 extractor=${SLINT_TR_EXTRACTOR:-slint-tr-extractor}
 if ! command -v "$extractor" >/dev/null; then
     echo "update.sh: slint-tr-extractor not found." >&2
-    echo "  cargo install slint-tr-extractor --version 1.18.1, or set SLINT_TR_EXTRACTOR" >&2
+    echo "  cargo install slint-tr-extractor --version 1.19.1, or set SLINT_TR_EXTRACTOR" >&2
     exit 1
 fi
 

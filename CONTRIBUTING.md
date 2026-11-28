@@ -342,7 +342,7 @@ string shows in English.
 When you add or change a string in the code, mark it (`@tr("…")` in `.slint`, `tr!("…")` or
 `trn!("…" | "…" % n)` in Rust) and run `apps/featherplay/po/update.sh`. It regenerates the
 template and the test language with `slint-tr-extractor`
-(`cargo install slint-tr-extractor --version 1.18.1`) and merges the languages with
+(`cargo install slint-tr-extractor --version 1.19.1`) and merges the languages with
 `msgmerge` when GNU gettext is installed; without it, update each `.po` from the template in
 your tool (Poedit: Translation > Update from POT File). The `translations` tests fail while
 the template is out of date, or while a string in `ui/` isn't marked.
