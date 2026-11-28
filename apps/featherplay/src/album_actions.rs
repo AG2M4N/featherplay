@@ -50,11 +50,9 @@ impl Rater for Account {
     fn rate(&self, id: &TrackId, status: LikeStatus) -> impl Future<Output = Result<(), ApiError>> {
         let source = self.0.catalog.source();
         let id = id.clone();
-        let write = self
-            .0
-            .catalog
-            .runtime()
-            .spawn(async move { source.rate(&id, status).await });
+        let write = featherplay_controller::task::spawn_on(self.0.catalog.runtime(), async move {
+            source.rate(&id, status).await
+        });
         async move {
             write
                 .await

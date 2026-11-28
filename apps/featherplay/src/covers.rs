@@ -648,14 +648,17 @@ impl Covers {
 
     /// Fetches and decodes `key` off the UI thread; its waiters hear of it when it's done.
     fn start(&self, key: Key, busy: Busy) {
-        let task = self.0.rt.spawn(fetch(
-            self.0.disk.clone(),
-            self.0.fixtures.clone(),
-            key.0.clone(),
-            key.1,
-            key.2,
-            key.3,
-        ));
+        let task = featherplay_controller::task::spawn_on(
+            &self.0.rt,
+            fetch(
+                self.0.disk.clone(),
+                self.0.fixtures.clone(),
+                key.0.clone(),
+                key.1,
+                key.2,
+                key.3,
+            ),
+        );
         let this = self.clone();
         let stuck = key.clone();
         let spawned = slint::spawn_local(async move {

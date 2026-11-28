@@ -45,6 +45,21 @@ where
     typed(rt.spawn_blocking(erase(work)))
 }
 
+/// `rt.spawn(task)`, awaited: started at once, boxed with its result as `blocking`'s jobs
+/// are, so tokio's task code isn't compiled again for each kind of task.
+pub fn spawn_on<T, F>(
+    rt: &Handle,
+    task: F,
+) -> impl Future<Output = Result<T, JoinError>> + Send + use<T, F>
+where
+    T: Send + 'static,
+    F: Future<Output = T> + Send + 'static,
+{
+    let erased: Pin<Box<dyn Future<Output = Erased> + Send>> =
+        Box::pin(async move { Box::new(task.await) as Erased });
+    typed(rt.spawn(erased))
+}
+
 fn erase<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Box<dyn FnOnce() -> Erased + Send> {
@@ -93,7 +108,7 @@ fn write_boxed(write: Write) {
 mod tests {
     use std::sync::{Arc, Mutex, mpsc};
 
-    use super::{blocking, blocking_on, write_in_order};
+    use super::{blocking, blocking_on, spawn_on, write_in_order};
 
     /// A job's own value comes back through the box; a job that panics is the `JoinError`.
     #[tokio::test]
@@ -103,6 +118,7 @@ mod tests {
         assert_eq!(blocking_on(&rt, || "on").await.unwrap(), "on");
         let failed = blocking(|| -> u32 { panic!("a job that fails") }).await;
         assert!(failed.unwrap_err().is_panic());
+        assert_eq!(spawn_on(&rt, async { 7u64 }).await.unwrap(), 7);
     }
 
     /// Saves given one after another run in that order, off this thread: the last one given
