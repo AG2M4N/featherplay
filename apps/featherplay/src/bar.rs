@@ -353,8 +353,10 @@ fn show_position(ctx: &Ctx, at: Duration) {
     p.set_elapsed(shown_duration(at));
 }
 
-/// The seek line's next step never comes sooner than a frame at 60 Hz.
-const MIN_STEP: Duration = Duration::from_micros(16_667);
+/// The seek line's next step never comes sooner than a frame at 30 Hz: a pixel at a time still
+/// looks continuous, and a short song on a long line costs at most 30 small redraws a second,
+/// also while another window covers this one.
+const MIN_STEP: Duration = Duration::from_micros(33_334);
 
 /// How much of the song plays from `at` until the seek line's end, `px` physical pixels long
 /// for a song of `duration`, reaches its next pixel, or until the next whole second (the time
