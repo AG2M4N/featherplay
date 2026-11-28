@@ -1,11 +1,6 @@
 //! The process: its CPU, threads and memory, as the system and the allocator count them.
 
-#[cfg(not(windows))]
-use std::alloc::System as Inner;
-use std::alloc::{GlobalAlloc, Layout};
-
-#[cfg(windows)]
-use mimalloc::MiMalloc as Inner;
+use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use featherplay_platform::perf::{thread_cycles, thread_name};
@@ -155,11 +150,11 @@ struct Counting;
 
 static RUST_LIVE: AtomicUsize = AtomicUsize::new(0);
 
-// SAFETY: every call goes to the app's allocator (`main.rs`) as it came; only a counter is kept beside it.
+// SAFETY: every call goes to `System` as it came; only a counter is kept beside it.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: the caller's layout, passed on.
-        let p = unsafe { Inner.alloc(layout) };
+        let p = unsafe { System.alloc(layout) };
         if !p.is_null() {
             RUST_LIVE.fetch_add(layout.size(), Ordering::Relaxed);
         }
@@ -168,7 +163,7 @@ unsafe impl GlobalAlloc for Counting {
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         // SAFETY: as `alloc`.
-        let p = unsafe { Inner.alloc_zeroed(layout) };
+        let p = unsafe { System.alloc_zeroed(layout) };
         if !p.is_null() {
             RUST_LIVE.fetch_add(layout.size(), Ordering::Relaxed);
         }
@@ -177,13 +172,13 @@ unsafe impl GlobalAlloc for Counting {
 
     unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
         // SAFETY: a block this allocator handed out, with its layout.
-        unsafe { Inner.dealloc(p, layout) };
+        unsafe { System.dealloc(p, layout) };
         RUST_LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
     }
 
     unsafe fn realloc(&self, p: *mut u8, layout: Layout, size: usize) -> *mut u8 {
         // SAFETY: as `dealloc`, with the new size the caller asked for.
-        let q = unsafe { Inner.realloc(p, layout, size) };
+        let q = unsafe { System.realloc(p, layout, size) };
         if !q.is_null() {
             RUST_LIVE.fetch_add(size, Ordering::Relaxed);
             RUST_LIVE.fetch_sub(layout.size(), Ordering::Relaxed);

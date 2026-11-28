@@ -74,9 +74,6 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "
 # The tray's menu events go to the one muda handler that Slint's native menus (the search
 # field's Cut, Copy, Paste, Select all) share (vendor/i-slint-backend-winit/VENDORED.md).
 i-slint-backend-winit = { workspace = true }
-# The global allocator (`main.rs`), its free pages given back when the window hides (`memory`).
-mimalloc = { workspace = true }
-libmimalloc-sys = { workspace = true }
 
 [dev-dependencies]
 # The text layout cache's counters (`testing`), for `tests/app/list_text_measure.rs`.
