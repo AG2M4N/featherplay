@@ -269,11 +269,11 @@ export component LyricsMenuLayer inherits Rectangle {
     // The panel stays instantiated so it can fold away (`MenuPanel`). It unfolds downward,
     // under the ⋯.
     property <bool> open: LyricsMenu.open;
-    // Closed by Escape: keyboard actions don't animate.
-    property <bool> snap: false;
+    // Closed by Escape: it folds quicker (`MenuPanel.quick`).
+    property <bool> quick: false;
     changed open => {
         if root.open {
-            root.snap = false;
+            root.quick = false;
             keys.focus();
         }
     }
@@ -302,7 +302,7 @@ export component LyricsMenuLayer inherits Rectangle {
         // takes the card's and its last row hangs below the card's bottom edge.
         open: root.open;
         up: false;
-        snap: root.snap;
+        quick: root.quick;
         full-h: lay.preferred-height + 2 * root.pad;
         x: max(8px, LyricsMenu.anchor-right - root.w);
         y: LyricsMenu.anchor-y;
@@ -316,7 +316,7 @@ export component LyricsMenuLayer inherits Rectangle {
             enabled: root.open;
             key-pressed(e) => {
                 if e.text == Key.Escape {
-                    root.snap = true;
+                    root.quick = true;
                     root.close();
                     return accept;
                 }

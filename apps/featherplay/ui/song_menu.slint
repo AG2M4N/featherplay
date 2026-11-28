@@ -143,13 +143,13 @@ export component SongMenuLayer inherits Rectangle {
     // The panel stays instantiated so it can fold away (`MenuPanel`): it unfolds from the
     // anchor, down or (with no room below) up.
     property <bool> open: SongMenu.open;
-    // Closed by Escape: keyboard actions don't animate.
-    property <bool> snap: false;
+    // Closed by Escape: it folds quicker (`MenuPanel.quick`).
+    property <bool> quick: false;
     property <bool> left: SongMenu.anchor-x + root.w + 8px > root.width;
     property <bool> up: SongMenu.anchor-y + root.h + 8px > root.bottom-limit;
     changed open => {
         if root.open {
-            root.snap = false;
+            root.quick = false;
             keys.focus();
         }
     }
@@ -185,7 +185,7 @@ export component SongMenuLayer inherits Rectangle {
         // ends at the anchor's top).
         open: root.open;
         up: root.up;
-        snap: root.snap;
+        quick: root.quick;
         full-h: root.h;
         x: root.left ? max(8px, SongMenu.anchor-x - root.w) : SongMenu.anchor-x;
         y: root.up ? max(8px, SongMenu.anchor-top - self.height) : SongMenu.anchor-y;
@@ -202,7 +202,7 @@ export component SongMenuLayer inherits Rectangle {
                     if SongMenu.choosing {
                         SongMenu.choosing = false;
                     } else {
-                        root.snap = true;
+                        root.quick = true;
                         root.close();
                     }
                     return accept;

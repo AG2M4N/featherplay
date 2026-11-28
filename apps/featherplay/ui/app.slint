@@ -166,8 +166,10 @@ export component AppWindow inherits Window {
     property <bool> over-open: root.drawer-shown && !root.drawer;
     property <bool> lifted: root.over-open || (root.forced && !root.drawer && root.side-k < 1);
     property <bool> sheet-shown: root.sheet && Frame.sheet-open;
-    // Keyboard actions don't animate: a drawer opened with the keys is there at once, and
-    // Escape closes the drawer or the sheet at once. A click or the bar's button eases them.
+    // The keys ease the drawer and the sheet as a click does; Escape closes them as a click
+    // outside does, at 0.8 of their opening's time. Only another page snaps them shut: Now
+    // playing over the drawer (Ctrl+L), and any page over the sheet. `drawer-by-key`: the
+    // keys opened the drawer, and get the menu button back as it closes.
     property <bool> drawer-by-key;
     property <bool> drawer-snap;
     property <bool> sheet-snap;
@@ -175,7 +177,7 @@ export component AppWindow inherits Window {
     // these ease, and the geometry follows from them, so a resize moves them at once.
     property <float> d-out: root.drawer-shown ? 0 : 1;
     animate d-out {
-        duration: root.drawer-shown ? (root.drawer-by-key ? 0ms : Theme.t-panel) : (root.drawer-snap ? 0ms : Theme.t-panel * 0.8);
+        duration: root.drawer-shown ? Theme.t-panel : (root.drawer-snap ? 0ms : Theme.t-panel * 0.8);
         easing: Curves.ease-drawer;
     }
     property <float> s-out: root.sheet-shown ? 0 : 1;
@@ -192,18 +194,19 @@ export component AppWindow inherits Window {
     function open-drawer(by-key: bool) {
         root.drawer-by-key = by-key;
         root.drawer-snap = false;
-        root.side-sliding = !root.drawer && !by-key && Theme.moving;
+        root.side-sliding = !root.drawer && Theme.moving;
         Frame.drawer-open = true;
         sidebar.take-keys(by-key);
     }
     // The keys go back where they came from: the menu button if it opened the drawer from
-    // the keyboard (and the page picked still has the top bar), else the window.
-    function close-drawer(by-key: bool) {
+    // the keyboard (and the page picked still has the top bar), else the window. `at-once`:
+    // Now playing comes over it, with no sidebar to slide back to.
+    function close-drawer(at-once: bool) {
         if !Frame.drawer-open {
             return;
         }
-        root.drawer-snap = by-key;
-        root.side-sliding = !root.drawer && !by-key && Theme.moving;
+        root.drawer-snap = at-once;
+        root.side-sliding = !root.drawer && !at-once && Theme.moving;
         Frame.drawer-open = false;
         if root.drawer-by-key && !root.no-top && !root.full-page {
             top-bar.focus-menu();
@@ -286,16 +289,14 @@ export component AppWindow inherits Window {
     }
     // The toggle (the sidebar toggle, the menu button, Ctrl+B): where the rail is forced, the
     // drawer opens or closes; elsewhere the sidebar folds or unfolds, and the choice is saved.
-    // From the keys too the sidebar slides, as from a click; only the drawer below
-    // `drawer-below` comes and goes at once from them.
+    // From the keys it all slides as from a click.
     function toggle-sidebar(by-key: bool) {
         if root.forced {
             if root.drawer-shown {
-                root.close-drawer(by-key);
+                root.close-drawer(false);
             } else {
                 root.open-drawer(by-key);
             }
-            root.side-sliding = !root.drawer && Theme.moving;
             return;
         }
         let collapse = !root.chosen-rail;
@@ -350,28 +351,41 @@ export component AppWindow inherits Window {
     property <length> top-h: root.full-page || root.under-top || root.no-top ? 0px : Theme.top-bar-h;
 
     // Page enter: a new page (another kind, or another album, playlist or artist) rises
-    // `rise` over `t-page`. It doesn't fade: a fade would draw the whole page through a layer
-    // on every frame of it. Keyboard navigation and Now playing (which has its own opening)
-    // skip it.
+    // `rise` over `t-page`, from a click or a key alike. It doesn't fade: a fade would draw
+    // the whole page through a layer on every frame of it. Now playing (which has its own
+    // opening) skips it, and so does a key's navigation while the last page still rises or
+    // while the key is held (`rise-cut`): that page lands at once, nothing queues.
     property <PageKind> page: Nav.page;
     property <string> page-id: Nav.page-id;
     property <bool> entered: true;
+    property <length> page-rise: root.entered ? 0px : Theme.rise;
+    animate page-rise { duration: root.entered ? Theme.t-page : 0ms; easing: Curves.ease-out; }
+    // The page is in place whatever `page-rise` says (read only while unset, so a cut rise
+    // draws nothing more).
+    property <bool> rise-cut;
+    // The key that navigates is held (an auto-repeat).
+    property <bool> key-held;
     changed page => { root.page-changed(); }
     changed page-id => { root.page-changed(); }
     function page-changed() {
         // Another page closes the drawer and the sheet, which lie over it.
-        root.close-drawer(Frame.instant);
+        root.close-drawer(Nav.page == PageKind.now-playing);
         if Frame.sheet-open {
             root.close-sheet(true);
         }
-        if Frame.instant || !Theme.fading || Nav.page == PageKind.now-playing {
+        // (The last page still rising: its rise's tick not yet come, or under way.)
+        if !Theme.fading || Nav.page == PageKind.now-playing || (Frame.nav-by-key && (root.key-held || !root.entered || (!root.rise-cut && root.page-rise > 0px))) {
+            enter.running = false;
             root.entered = true;
+            root.rise-cut = true;
         } else {
             // Snap to the start values, then ease in from there on the next tick.
+            root.rise-cut = false;
             root.entered = false;
             enter.running = true;
         }
-        Frame.instant = false;
+        Frame.nav-by-key = false;
+        root.key-held = false;
     }
     enter := Timer {
         interval: 1ms;
@@ -399,15 +413,19 @@ export component AppWindow inherits Window {
         window-w: root.width;
         window-h: root.height;
     }
-    // A keyboard navigation that didn't move (no history) mustn't leave `instant` set.
-    instant-clear := Timer {
+    // A keyboard navigation that didn't move (no history) mustn't leave `nav-by-key` set.
+    nav-key-clear := Timer {
         interval: 50ms;
-        running: Frame.instant;
-        triggered => { Frame.instant = false; }
+        running: Frame.nav-by-key;
+        triggered => {
+            Frame.nav-by-key = false;
+            root.key-held = false;
+        }
     }
-    // Keyboard actions that navigate.
-    function navigate-by-key() {
-        Frame.instant = true;
+    // Keyboard actions that navigate; `held`, an auto-repeat.
+    function navigate-by-key(held: bool) {
+        Frame.nav-by-key = true;
+        root.key-held = held;
     }
 
     // Settings' dialogs close: the keys come back to the window (the dialog had them).
@@ -465,10 +483,10 @@ export component AppWindow inherits Window {
                     return accept;
                 }
                 if root.full-page {
-                    root.navigate-by-key();
+                    root.navigate-by-key(false);
                     Nav.back();
                 } else if root.no-top {
-                    root.navigate-by-key();
+                    root.navigate-by-key(false);
                     Nav.go(PageKind.home);
                 }
                 top-bar.focus-search();
@@ -509,7 +527,7 @@ export component AppWindow inherits Window {
                 Shortcuts.used(ShortcutKind.lyrics);
                 if LyricsData.on && (Player.has-track || LyricsData.showing) {
                     if !LyricsData.showing && Nav.page != PageKind.now-playing {
-                        root.navigate-by-key();
+                        root.navigate-by-key(false);
                     }
                     LyricsData.toggle-view();
                 }
@@ -593,13 +611,13 @@ export component AppWindow inherits Window {
             }
             if e.modifiers.alt && e.text == Key.LeftArrow {
                 Shortcuts.used(ShortcutKind.back);
-                root.navigate-by-key();
+                root.navigate-by-key(e.repeat);
                 Nav.back();
                 return accept;
             }
             if e.modifiers.alt && e.text == Key.RightArrow {
                 Shortcuts.used(ShortcutKind.forward);
-                root.navigate-by-key();
+                root.navigate-by-key(e.repeat);
                 Nav.forward();
                 return accept;
             }
@@ -645,11 +663,11 @@ export component AppWindow inherits Window {
                 }
                 // Then the drawer or the Up next sheet, before leaving Now playing.
                 if root.drawer-shown {
-                    root.close-drawer(true);
+                    root.close-drawer(false);
                     return accept;
                 }
                 if root.sheet-shown {
-                    root.close-sheet(true);
+                    root.close-sheet(false);
                     keys.focus();
                     return accept;
                 }
@@ -659,7 +677,7 @@ export component AppWindow inherits Window {
                     return accept;
                 }
                 if root.full-page {
-                    root.navigate-by-key();
+                    root.navigate-by-key(false);
                     Nav.back();
                 }
                 keys.focus();
@@ -705,10 +723,8 @@ export component AppWindow inherits Window {
                 Rectangle {
                     // Only the enter offset eases: where the page starts (below the top bar, or
                     // under it) steps at once with the page.
-                    property <length> rise-by: root.entered ? 0px : Theme.rise;
-                    animate rise-by { duration: root.entered ? Theme.t-page : 0ms; easing: Curves.ease-out; }
                     x: -page-box.cut;
-                    y: root.top-h + self.rise-by;
+                    y: root.top-h + (root.rise-cut ? 0px : root.page-rise);
                     width: root.page-width;
                     height: root.height - root.top-h;
                     if Nav.page == PageKind.home: HomePage {
@@ -822,13 +838,13 @@ export component AppWindow inherits Window {
             area-h: root.bar-top;
             settings: Nav.page == PageKind.settings;
             submitted(q) => {
-                root.navigate-by-key();
+                root.navigate-by-key(false);
                 Nav.search(q);
                 keys.focus();
             }
             picked(i, by-key) => {
                 if by-key {
-                    root.navigate-by-key();
+                    root.navigate-by-key(false);
                 }
                 TopBarData.picked-by-key = by-key;
                 TopBarData.pick(i);
@@ -845,7 +861,7 @@ export component AppWindow inherits Window {
             y: root.drawer ? 0 : Theme.top-bar-h;
             height: root.height - self.y;
             background: root.drawer-shown ? Theme.drawer-scrim : Theme.drawer-scrim.transparentize(100%);
-            animate background { duration: root.drawer-shown ? (root.drawer-by-key ? 0ms : Theme.t-menu) : (root.drawer-snap ? 0ms : Theme.t-fast); easing: Curves.ease-out; }
+            animate background { duration: root.drawer-shown ? Theme.t-menu : (root.drawer-snap ? 0ms : Theme.t-fast); easing: Curves.ease-out; }
             TouchArea {
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down {
@@ -866,7 +882,9 @@ export component AppWindow inherits Window {
             height: root.height - self.y;
             lead: root.drawer ? Theme.s3 : Theme.s1;
             clear: Theme.bar-clear;
-            visible: root.drawer ? root.d-out < 1 : !root.full-page;
+            // Shown from the moment it opens, not from the slide's first frame: the keys it
+            // takes from a key (`take-keys`) would leave a hidden scope at once.
+            visible: root.drawer ? root.drawer-shown || root.d-out < 1 : !root.full-page;
             k: root.drawer ? 0 : root.side-k;
             o: root.drawer ? 1 : root.side-o;
             drawer: root.drawer || root.lifted;
@@ -875,7 +893,7 @@ export component AppWindow inherits Window {
             // its scrim, or lifted over the page beside the forced rail, it stays solid.
             background: root.drawer || root.lifted ? Theme.solid-surface : Theme.surface;
             picked => { root.close-drawer(false); }
-            escaped => { root.close-drawer(true); }
+            escaped => { root.close-drawer(false); }
         }
 
         // The sidebar's tips: the rail's names beside it, the toggle's under it. Its own

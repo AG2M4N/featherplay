@@ -360,7 +360,11 @@ times, gaps, wheel messages and the UI thread's CPU time inside the paints (`src
   Playing titles stay `text1`; the accent wave marks the row.
 - Motion follows user actions only, with `Theme.t-*` durations and `Curves.*` easings. With
   Windows' animation effects off, movement and scale go and short fades stay; `Theme.still`
-  (set by `--snapshot` and the offscreen tests) makes everything instant. Nothing animates
+  (set by `--snapshot` and the offscreen tests) makes everything instant. A key moves things
+  as its click does (the drawer, a page's rise, Ctrl+B's slide); Escape closes a menu, the
+  drawer, the sheet, the suggestions or a dialog at 0.8 of its opening's time; a held or
+  repeated key (Alt+Up/Down, the volume keys, Alt+Left/Right while a page still rises) lands
+  at once and never queues. Nothing animates
   continuously except the playing mark (`PlayingMark`, a wave: one stroked `Path`, so a step
   dirties one small rectangle per mark): one 30 fps `Timer` in `AppWindow` steps `Mark.frame`
   while sound plays and the window shows a mark (the playing song's row on screen, told by

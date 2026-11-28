@@ -3,8 +3,8 @@
 // edge and shadow, and its motion. Opening, it unfolds from the edge at what opened it, as an expander does
 // (`ExpanderBody` in pages/settings/rows.slint): it grows from nothing to its height over
 // `t-expand` and its rows ride the edge that moves, clipped by the card, so nothing is
-// see-through on the way; closing, it folds back over `t-fast`, and a key closes it at once
-// (`snap`). Reopened while it folds, it unfolds again from where it is. With Windows'
+// see-through on the way; closing, it folds back over `t-fast`, and Escape folds it quicker, at 0.8 of its
+// opening (`quick`). Reopened while it folds, it unfolds again from where it is. With Windows'
 // animation effects off it fades in place instead. Its height follows the content's while
 // it's open (the song menu's playlist list), eased once it has unfolded. What's inside is
 // laid out on the panel's full size (`parent` is the panel to it).
@@ -15,16 +15,17 @@ export component MenuPanel inherits Rectangle {
     // Opens upward: the card grows from its foot (the layer places its foot at the anchor,
     // from `height`).
     in property <bool> up;
-    // Closed by a key: no motion.
-    in property <bool> snap;
+    // Closed by Escape: it folds at 0.8 of its opening's time (none with motion off).
+    in property <bool> quick;
     // The content's height, open.
     in property <length> full-h;
     // 0 folded, 1 open.
     property <float> reveal: root.open ? 1 : 0;
     // All the way open (not unfolding): a change inside may animate.
     out property <bool> unfolded: root.reveal >= 1;
+    property <duration> t-open: Theme.moving ? Theme.t-expand : Theme.t-menu;
     animate reveal {
-        duration: root.open ? (Theme.moving ? Theme.t-expand : Theme.t-menu) : (root.snap ? 0ms : Theme.t-fast);
+        duration: root.open ? root.t-open : (root.quick ? root.t-open * 0.8 : Theme.t-fast);
         easing: Curves.ease-drawer;
     }
     // Eased only once unfolded, so the content's height at opening isn't an animation.

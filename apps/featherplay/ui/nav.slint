@@ -69,10 +69,10 @@ export global Frame {
     // player above the point given (the button's top centre, logical pixels in the window),
     // or closes it, as a click on the tray icon does.
     callback toggle-mini(length, length);
-    // Set by keyboard actions (Alt+Left/Right, Enter in search) just before they navigate, so
-    // the page appears without its enter fade: keyboard actions don't animate. Cleared once
-    // the page changed.
-    in-out property <bool> instant: false;
+    // Set by keyboard actions (Alt+Left/Right, Enter in search) just before they navigate:
+    // the page rises as from a click, but one that comes while the last one still rises
+    // lands at once (`AppWindow.page-changed`). Cleared once the page changed.
+    in-out property <bool> nav-by-key: false;
     // Now playing is the page (set by Rust with `Nav.page`; it takes the whole body). A
     // property of its own, set only when it changes: read through `Nav.page`, everything it
     // places was marked dirty by every page change (`AppWindow.full-page`).

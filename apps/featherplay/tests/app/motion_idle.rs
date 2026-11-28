@@ -79,10 +79,10 @@ fn motion_settles_and_leaves_nothing_running() {
     );
     assert_idle(w, "a page enter");
 
-    // A keyboard navigation (Frame.instant) shows the page at once. Not to Settings: it makes
-    // its sections below the fold a tick after its first frame, and its scroll indicator
-    // shortens then (`settings.slint`, `made`).
-    ui.global::<Frame>().set_instant(true);
+    // A keyboard navigation (Frame.nav-by-key) rises as a click's does, then stops. Not to
+    // Settings: it makes its sections below the fold a tick after its first frame, and its
+    // scroll indicator shortens then (`settings.slint`, `made`).
+    ui.global::<Frame>().set_nav_by_key(true);
     nav.set_page(PageKind::About);
     slint::platform::update_timers_and_animations();
     let first = w.take_snapshot().expect("snapshot");
@@ -90,12 +90,12 @@ fn motion_settles_and_leaves_nothing_running() {
     let settled = w.take_snapshot().expect("snapshot");
     // The content area only: the sidebar's own item fades to selected.
     assert!(
-        content(&first) == content(&settled),
-        "a keyboard navigation faded in"
+        content(&first) != content(&settled),
+        "a keyboard navigation didn't rise"
     );
     assert!(
-        !ui.global::<Frame>().get_instant(),
-        "Frame.instant stayed set"
+        !ui.global::<Frame>().get_nav_by_key(),
+        "Frame.nav-by-key stayed set"
     );
     assert_idle(w, "a keyboard navigation");
 

@@ -170,8 +170,8 @@ component SuggestionRow inherits Rectangle {
 // The rows under the field. Stays instantiated so it can fade out; hidden once it has.
 component SuggestionsPanel inherits Rectangle {
     in property <bool> open;
-    // Closed by a key or a pick: keyboard actions don't animate.
-    in property <bool> snap;
+    // Closed by Escape: it fades at 0.8 of its opening's time.
+    in property <bool> quick;
     in property <length> room;
     callback picked(int);
 
@@ -196,7 +196,7 @@ component SuggestionsPanel inherits Rectangle {
     animate nudge { duration: root.open && root.settled ? Theme.t-menu : 0ms; easing: Curves.ease-out; }
     opacity: root.open && root.settled ? 1 : 0;
     animate opacity {
-        duration: root.open ? (root.settled ? Theme.t-menu : 0ms) : (root.snap ? 0ms : Theme.t-fast);
+        duration: root.open ? (root.settled ? Theme.t-menu : 0ms) : (root.quick ? Theme.t-menu * 0.8 : Theme.t-fast);
         easing: Curves.ease-out;
     }
     visible: self.opacity > 0;
@@ -627,15 +627,16 @@ export component TopBar inherits Rectangle {
     callback picked(int, bool);
     // A click outside the suggestions closed them: the field lets the keys go.
     callback dismissed();
-    public function close-suggestions(by-key: bool) {
-        root.snap = by-key;
+    // Escape closes them quicker (`quick`); a pick, Enter or a click outside fade them alike.
+    public function close-suggestions(quick: bool) {
+        root.quick-close = quick;
         TopBarData.suggesting = false;
         TopBarData.highlighted = -1;
     }
-    property <bool> snap;
+    property <bool> quick-close;
     changed suggestions-open => {
         if root.suggestions-open {
-            root.snap = false;
+            root.quick-close = false;
         }
     }
     public function focus-search() {
@@ -769,7 +770,7 @@ export component TopBar inherits Rectangle {
         enabled: Nav.can-back;
         activated(by-key) => {
             if by-key {
-                Frame.instant = true;
+                Frame.nav-by-key = true;
             }
             Nav.back();
         }
@@ -784,7 +785,7 @@ export component TopBar inherits Rectangle {
         enabled: Nav.can-forward;
         activated(by-key) => {
             if by-key {
-                Frame.instant = true;
+                Frame.nav-by-key = true;
             }
             Nav.forward();
         }
@@ -804,12 +805,12 @@ export component TopBar inherits Rectangle {
         // Beside a rail the user chose, as wide as beside the full sidebar.
         width: max(0px, min(root.wide || !root.forced ? Theme.top-search-w : Theme.top-search-narrow, root.field-end - root.field-x));
         submitted(q) => {
-            root.close-suggestions(true);
+            root.close-suggestions(false);
             TopBarData.dismissed();
             root.submitted(q);
         }
         picked-by-key(i) => {
-            root.close-suggestions(true);
+            root.close-suggestions(false);
             root.picked(i, true);
         }
         escaped => {
@@ -834,9 +835,9 @@ export component TopBar inherits Rectangle {
         width: field.width;
         room: max(0px, root.area-h - self.y - Theme.s4);
         open: field.suggestions-open;
-        snap: root.snap;
+        quick: root.quick-close;
         picked(i) => {
-            root.close-suggestions(true);
+            root.close-suggestions(false);
             root.picked(i, false);
         }
     }
