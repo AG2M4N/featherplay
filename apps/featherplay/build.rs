@@ -125,9 +125,10 @@ fn main() {
     let target = |key: &str| std::env::var(key).unwrap_or_default();
 
     // Windows, GPU build: Direct3D's DLLs (Skia's imports) load at the first call into them,
-    // so a window drawn by the processor never loads them.
+    // so a window drawn by the processor never loads them. FXC (`d3dcompiler_47.dll`) isn't
+    // imported at all: the exe's own `D3DCompile` (main.rs) loads it at the first compile.
     if target("CARGO_CFG_TARGET_ENV") == "msvc" && std::env::var_os("CARGO_FEATURE_GPU").is_some() {
-        for dll in ["d3d12.dll", "dxgi.dll", "d3dcompiler_47.dll"] {
+        for dll in ["d3d12.dll", "dxgi.dll"] {
             println!("cargo:rustc-link-arg-bins=/DELAYLOAD:{dll}");
         }
         println!("cargo:rustc-link-arg-bins=delayimp.lib");
