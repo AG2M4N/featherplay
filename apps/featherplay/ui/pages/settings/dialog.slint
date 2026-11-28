@@ -113,58 +113,63 @@ export component Dialog inherits Rectangle {
         keys.focus();
     }
     property <bool> shown: false;
-    background: Theme.scrim;
-    opacity: root.shown ? 1 : 0;
-    animate opacity { duration: Theme.t-menu; easing: Curves.ease-out; }
     init => { root.shown = true; }
-    keys := FocusScope {
-        key-pressed(e) => {
-            if e.text == Key.Escape {
-                root.cancel();
-                return accept;
-            }
-            reject
-        }
-        TouchArea {
-            clicked => { root.cancel(); }
-            // The page under the scrim doesn't scroll.
-            scroll-event(e) => { accept }
-        }
-        card := Rectangle {
-            width: min(460px, root.width - 2 * Theme.s5);
-            height: lay.preferred-height;
-            x: (root.width - self.width) / 2;
-            y: max(Theme.s5, (root.height - self.height) / 2 - Theme.s6);
-            border-radius: Theme.r-l;
-            background: Theme.panel;
-            border-width: 1px;
-            border-color: Theme.card-edge;
-            transform-scale: root.shown ? 1 : (Theme.moving ? 0.98 : 1);
-            animate transform-scale { duration: Theme.t-menu; easing: Curves.ease-out; }
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
-            drop-shadow-color: Theme.cover-shadow;
-            accessible-role: groupbox;
-            accessible-label: root.title;
-            // Clicks on the card don't reach the scrim.
-            TouchArea { }
-            lay := VerticalLayout {
-                padding: Theme.s5;
-                spacing: Theme.s4;
-                DialogHead {
-                    title: root.title;
-                    detail: root.detail;
+    // The scrim and the card, fading in together. In a rectangle of their own rather than on
+    // the root: Slint copies a component whose root has an opacity into each place it's used,
+    // and the dialogs without fields of their own can share one.
+    Rectangle {
+        background: Theme.scrim;
+        opacity: root.shown ? 1 : 0;
+        animate opacity { duration: Theme.t-menu; easing: Curves.ease-out; }
+        keys := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    root.cancel();
+                    return accept;
                 }
-                @children
-                DialogFoot {
-                    error: root.error;
-                    extra: root.extra;
-                    ok-label: root.ok-label;
-                    cancel-label: root.cancel-label;
-                    ok-enabled: root.ok-enabled;
-                    ok => { root.ok(); }
-                    cancel => { root.cancel(); }
-                    extra-clicked => { root.extra-clicked(); }
+                reject
+            }
+            TouchArea {
+                clicked => { root.cancel(); }
+                // The page under the scrim doesn't scroll.
+                scroll-event(e) => { accept }
+            }
+            card := Rectangle {
+                width: min(460px, root.width - 2 * Theme.s5);
+                height: lay.preferred-height;
+                x: (root.width - self.width) / 2;
+                y: max(Theme.s5, (root.height - self.height) / 2 - Theme.s6);
+                border-radius: Theme.r-l;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.card-edge;
+                transform-scale: root.shown ? 1 : (Theme.moving ? 0.98 : 1);
+                animate transform-scale { duration: Theme.t-menu; easing: Curves.ease-out; }
+                drop-shadow-blur: 24px;
+                drop-shadow-offset-y: 8px;
+                drop-shadow-color: Theme.cover-shadow;
+                accessible-role: groupbox;
+                accessible-label: root.title;
+                // Clicks on the card don't reach the scrim.
+                TouchArea { }
+                lay := VerticalLayout {
+                    padding: Theme.s5;
+                    spacing: Theme.s4;
+                    DialogHead {
+                        title: root.title;
+                        detail: root.detail;
+                    }
+                    @children
+                    DialogFoot {
+                        error: root.error;
+                        extra: root.extra;
+                        ok-label: root.ok-label;
+                        cancel-label: root.cancel-label;
+                        ok-enabled: root.ok-enabled;
+                        ok => { root.ok(); }
+                        cancel => { root.cancel(); }
+                        extra-clicked => { root.extra-clicked(); }
+                    }
                 }
             }
         }
