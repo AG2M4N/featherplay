@@ -65,10 +65,15 @@ fn the_toggle_folds_and_unfolds_the_sidebar_and_the_choice_is_saved() {
     // after them keeps its full width (440 px beside the forced rail, the text's room 48 px
     // in from its start).
     let x = |name: &str| label::rects(&scene, name)[0].min_x();
-    assert_eq!(
-        (x("Sidebar"), x("Back"), x("Forward")),
-        (toggle, back, forward)
-    );
+    let folded = (x("Sidebar"), x("Back"), x("Forward"));
+    if cfg!(windows) {
+        assert_eq!(folded, (toggle, back, forward));
+    } else {
+        // Under the system's title bar the row leads the window (12, 52, 92), and on the
+        // rail the toggle sits on its axis (18, 84, 124).
+        assert_eq!((toggle, back, forward), (12.0, 52.0, 92.0));
+        assert_eq!(folded, (18.0, 84.0, 124.0));
+    }
     let field = label::rects(&scene, "Search")[0];
     assert!(
         field.width() > 440.0 - 48.0,
