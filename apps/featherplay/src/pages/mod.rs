@@ -24,6 +24,7 @@ pub mod playlist;
 pub mod search;
 pub mod settings;
 pub mod sign_in;
+pub mod stats;
 
 pub fn init(ctx: &Rc<Ctx>) {
     ahead::init(ctx);
@@ -41,6 +42,7 @@ pub fn init(ctx: &Rc<Ctx>) {
     settings::init(ctx);
     about::init(ctx);
     sign_in::init(ctx);
+    stats::init(ctx);
 }
 
 pub fn open(ctx: &Rc<Ctx>, page: &Page) {
@@ -54,6 +56,7 @@ pub fn open(ctx: &Rc<Ctx>, page: &Page) {
         Page::Explore { tab } => explore::open(ctx, *tab),
         Page::Mood { params, title } => explore::open_mood(ctx, params, title),
         Page::History => history::open(ctx),
+        Page::Stats => stats::open(ctx),
         Page::Library { tab } => library::open(ctx, *tab),
         Page::Album { id } => album::open(ctx, id),
         Page::Playlist { id } => playlist::open(ctx, id),
@@ -74,6 +77,7 @@ pub fn player_changed(ctx: &Rc<Ctx>, state: &PlayerState) {
     home::player_changed(ctx, state);
     explore::player_changed(ctx, state);
     history::player_changed(ctx, state);
+    stats::player_changed(ctx, state);
     library::player_changed(ctx, state);
     album::player_changed(ctx, state);
     playlist::player_changed(ctx, state);

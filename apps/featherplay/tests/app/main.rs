@@ -148,6 +148,7 @@ mod song_menu_place;
 mod space_play;
 mod start_with_system;
 mod startup_session;
+mod stats_page;
 mod tab_pill;
 mod text_sizes;
 mod theme_switch;

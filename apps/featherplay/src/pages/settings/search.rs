@@ -41,9 +41,9 @@ pub const MAX_SUGGESTED: usize = 3;
 const SECTIONS: usize = 8;
 /// The cards by topic, in the page's order (`Topic.topic` in the .slint files), and the first
 /// card of each group, Home's included: Playback 0–4, Sound 5–6, Lyrics 7–9, Scrobbling
-/// 10–11, Discord 12–14, Local API 15, Window 16–20, Home 21, Account 22.
-const TOPICS: usize = 23;
-const GROUP_LEADS: [usize; 9] = [0, 5, 7, 10, 12, 15, 16, 21, 22];
+/// 10–12 (Stats its last), Discord 13–15, Local API 16, Window 17–21, Home 22, Account 23.
+const TOPICS: usize = 24;
+const GROUP_LEADS: [usize; 9] = [0, 5, 7, 10, 13, 16, 17, 22, 23];
 
 /// The card row `id` is on.
 fn topic(id: SettingId) -> usize {
@@ -66,21 +66,22 @@ fn topic(id: SettingId) -> usize {
         S::LyricsSize | S::DesktopLyrics => 9,
         S::Scrobbling | S::ScrobbleOtherMedia | S::AlternativeTitles | S::AlternativeArtists => 10,
         S::Listenbrainz | S::ScrobbleListenbrainz | S::Lastfm | S::ScrobbleLastfm => 11,
-        S::Discord | S::DiscordAutoReconnect => 12,
-        S::DiscordPlayButton | S::DiscordLinks | S::DiscordTime | S::DiscordStatusText => 13,
-        S::DiscordClear | S::DiscordClearOnPause => 14,
-        S::LocalApi | S::LocalApiPort | S::LocalApiToken | S::Amuse => 15,
+        S::KeepListeningStats | S::PastListens | S::ClearStats => 12,
+        S::Discord | S::DiscordAutoReconnect => 13,
+        S::DiscordPlayButton | S::DiscordLinks | S::DiscordTime | S::DiscordStatusText => 14,
+        S::DiscordClear | S::DiscordClearOnPause => 15,
+        S::LocalApi | S::LocalApiPort | S::LocalApiToken | S::Amuse => 16,
         S::StartWithSystem
         | S::StartInTray
         | S::StartMinimised
         | S::CloseAction
-        | S::TrayClickOpensWindow => 16,
-        S::Appearance | S::TitleBar | S::Backdrop | S::Language | S::Accent => 17,
-        S::DrawWith => 18,
-        S::Notifications | S::Tooltips | S::SettingsInSuggestions => 19,
-        S::Shortcuts | S::Hotkeys | S::QuickSearch => 20,
-        S::HomeShortcuts | S::ShortcutSuggestions | S::ForgetSuggestions => 21,
-        S::Account | S::PlayHistory | S::CheckForUpdates | S::InstallUpdates | S::About => 22,
+        | S::TrayClickOpensWindow => 17,
+        S::Appearance | S::TitleBar | S::Backdrop | S::Language | S::Accent => 18,
+        S::DrawWith => 19,
+        S::Notifications | S::Tooltips | S::SettingsInSuggestions => 20,
+        S::Shortcuts | S::Hotkeys | S::QuickSearch => 21,
+        S::HomeShortcuts | S::ShortcutSuggestions | S::ForgetSuggestions => 22,
+        S::Account | S::PlayHistory | S::CheckForUpdates | S::InstallUpdates | S::About => 23,
     }
 }
 
@@ -384,6 +385,28 @@ fn table() -> Vec<Row> {
             tr!("Scrobble to Last.fm"),
             &[],
             tr!("search keywords" => "scrobble"),
+        ),
+        // Scrobbling, its Stats card.
+        row(
+            SettingId::KeepListeningStats,
+            3,
+            tr!("Keep listening stats"),
+            &[],
+            tr!("search keywords" => "stats, statistics, listening time, top songs, plays, privacy"),
+        ),
+        row(
+            SettingId::PastListens,
+            3,
+            tr!("Past listens"),
+            &[],
+            tr!("search keywords" => "stats, ListenBrainz import, bring in, history, scrobbles"),
+        ),
+        row(
+            SettingId::ClearStats,
+            3,
+            tr!("Clear listening stats"),
+            &[tr!("Clear…")],
+            tr!("search keywords" => "stats, statistics, plays, delete, privacy"),
         ),
         // Discord.
         row(
@@ -927,6 +950,18 @@ impl View {
                 _ => "",
             },
             S::ScrobbleListenbrainz => tr!("Off keeps the token."),
+            S::KeepListeningStats => {
+                tr!("What you play, kept on this PC for the Stats page. Nothing is sent.")
+            }
+            S::PastListens if self.listenbrainz == ListenBrainzState::SignedIn => {
+                tr!("Bring in your ListenBrainz listens from before featherplay.")
+            }
+            S::PastListens => tr!(
+                "Connect ListenBrainz under Services to bring in your listens from before featherplay."
+            ),
+            S::ClearStats => {
+                tr!("Removes every play kept on this PC. Scrobbles you sent stay where they are.")
+            }
             S::Discord if self.discord_unavailable => tr!("This build has no Discord app ID."),
             S::Discord if !self.discord => {
                 tr!("Show \"Listening to\" with the track on your Discord profile.")

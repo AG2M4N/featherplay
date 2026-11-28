@@ -209,6 +209,11 @@ pub fn set_lyrics_romanization(ctx: &Ctx, on: bool) {
     }
 }
 
+/// Whether songs heard go in the play record ("Keep listening stats").
+pub fn keep_listening_stats() -> bool {
+    SETTINGS.with(|s| s.borrow().keep_listening_stats)
+}
+
 /// Whether songs played go in the account's history ("Add what I play to my history").
 pub fn play_history() -> bool {
     SETTINGS.with(|s| s.borrow().play_history)
@@ -364,6 +369,14 @@ pub fn init(ctx: &Rc<Ctx>) {
         c.toast(tr!("Shortcuts forgot what you played"));
     });
     let c = ctx.clone();
+    data.on_clear_stats(move || crate::pages::stats::clear(&c));
+    let c = ctx.clone();
+    data.on_past_bring_in(move || crate::pages::stats::bring_in(&c, true));
+    let c = ctx.clone();
+    data.on_past_stop(move || crate::pages::stats::bring_in(&c, false));
+    let c = ctx.clone();
+    data.on_past_take_out(move || crate::pages::stats::take_out(&c));
+    let c = ctx.clone();
     data.on_pick_device(move |i| pick_device(&c, i));
     let c = ctx.clone();
     data.on_pick_appearance(move |a| pick_theme(&c, theme_mode(a)));
@@ -474,6 +487,7 @@ pub fn init(ctx: &Rc<Ctx>) {
 /// The page is being shown: refresh the devices and the Last.fm state.
 pub fn open(ctx: &Rc<Ctx>) {
     show(ctx);
+    crate::pages::stats::show_brought_in(ctx);
     if let Some(ui) = ctx.window() {
         // Windows' Startup apps may have turned featherplay off since.
         startup::show(ctx, &ui.global::<SettingsData>());
@@ -614,6 +628,7 @@ fn show(ctx: &Ctx) {
     data.set_settings_in_suggestions(s.settings_in_suggestions);
     data.set_home_shortcuts(s.shortcuts);
     data.set_shortcut_suggestions(s.shortcut_suggestions);
+    data.set_keep_listening_stats(s.keep_listening_stats);
     data.set_accent(accent_index(s.accent));
     data.set_appearance(appearance(s.theme));
     data.set_hotkeys(s.hotkeys.is_some());
@@ -801,6 +816,11 @@ fn toggled(ctx: &Rc<Ctx>, key: SettingKey, on: bool) {
             data.set_home_shortcuts(on);
             commit(ctx, Change::Shortcuts(on));
             crate::pages::home::shortcuts_changed(ctx);
+            return;
+        }
+        SettingKey::KeepListeningStats => {
+            data.set_keep_listening_stats(on);
+            commit(ctx, Change::KeepListeningStats(on));
             return;
         }
         SettingKey::ShortcutSuggestions => {

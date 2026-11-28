@@ -1,5 +1,6 @@
-// Settings' Scrobbling section: What's sent, and the Services (ListenBrainz, free, then Last.fm,
-// which needs a Last.fm Pro key; each an expander holding its own switch while connected).
+// Settings' Scrobbling section: What's sent, the Services (ListenBrainz, free, then Last.fm,
+// which needs a Last.fm Pro key; each an expander holding its own switch while connected), and
+// Stats (the play record on this PC).
 import { LastfmState, ListenBrainzState, SettingId, SettingKey, SettingsData, SettingsDialog } from "data.slint";
 import { ExpandButton, ExpanderBody, Group, RowButton, SettingRow, StatusLine, Topic, ToggleRow } from "rows.slint";
 
@@ -11,6 +12,8 @@ export component ScrobblingSection inherits Group {
     property <bool> lastfm-on: SettingsData.lastfm-state == LastfmState.signed-in;
     property <bool> lastfm-off: SettingsData.lastfm-state == LastfmState.signed-out;
     property <bool> lastfm-stopped: root.lastfm-on && (SettingsData.lastfm-custom-key ? SettingsData.lastfm-refused : SettingsData.lastfm-builtin-refused);
+    // "Clear listening stats" asks first.
+    property <bool> confirm-clear: false;
     title: @tr("Scrobbling");
     section: 3;
     if root.made >= 2: VerticalLayout {
@@ -172,6 +175,61 @@ export component ScrobblingSection inherits Group {
                     key: SettingKey.scrobble;
                     checked: SettingsData.scrobble;
                     enabled: SettingsData.scrobbling;
+                }
+            }
+        }
+        // The play record on this PC, for the Stats page: nothing in it is sent.
+        Topic {
+            heading: @tr("Stats");
+            topic: 12;
+            ToggleRow {
+                divider: false;
+                label: @tr("Keep listening stats");
+                search: SettingId.keep-listening-stats;
+                detail: @tr("What you play, kept on this PC for the Stats page. Nothing is sent.");
+                key: SettingKey.keep-listening-stats;
+                checked: SettingsData.keep-listening-stats;
+            }
+            // Once: the listens from before featherplay, from ListenBrainz.
+            SettingRow {
+                label: @tr("Past listens");
+                search: SettingId.past-listens;
+                detail: SettingsData.past-line != "" ? SettingsData.past-line
+                    : SettingsData.listenbrainz-state == ListenBrainzState.signed-in ? @tr("Bring in your ListenBrainz listens from before featherplay.")
+                    : @tr("Connect ListenBrainz under Services to bring in your listens from before featherplay.");
+                if SettingsData.past-going: RowButton {
+                    label: @tr("Stop");
+                    clicked => { SettingsData.past-stop(); }
+                }
+                if !SettingsData.past-going && SettingsData.past-brought > 0: RowButton {
+                    label: @tr("Take them out");
+                    clicked => { SettingsData.past-take-out(); }
+                }
+                if !SettingsData.past-going && SettingsData.past-brought == 0 && SettingsData.listenbrainz-state == ListenBrainzState.signed-in: RowButton {
+                    label: @tr("Bring in");
+                    clicked => { SettingsData.past-bring-in(); }
+                }
+            }
+            SettingRow {
+                label: @tr("Clear listening stats");
+                search: SettingId.clear-stats;
+                detail: root.confirm-clear ? @tr("Clear every play kept on this PC? This can't be undone.")
+                    : @tr("Removes every play kept on this PC. Scrobbles you sent stay where they are.");
+                if !root.confirm-clear: RowButton {
+                    label: @tr("Clear…");
+                    clicked => { root.confirm-clear = true; }
+                }
+                if root.confirm-clear: RowButton {
+                    label: @tr("Cancel");
+                    clicked => { root.confirm-clear = false; }
+                }
+                if root.confirm-clear: RowButton {
+                    label: @tr("Clear");
+                    solid: true;
+                    clicked => {
+                        root.confirm-clear = false;
+                        SettingsData.clear-stats();
+                    }
                 }
             }
         }

@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
+use featherplay_controller::stats::CountOf;
 use featherplay_core::model::{AlbumId, Track};
 use featherplay_core::tr;
 use slint::{ComponentHandle, Model};
@@ -132,6 +133,18 @@ pub fn open(ctx: &Rc<Ctx>, id: &AlbumId) {
             let year = s.year.clone().unwrap_or_default();
             data.set_kind(content::meta(&[tr!("Album"), &year]).into());
             data.set_meta(content::meta(&[&n, &length]).into());
+            let wanted = data.get_id();
+            crate::pages::stats::header_line(
+                ctx,
+                CountOf::Album,
+                wanted.to_string(),
+                move |ui, line| {
+                    let data = ui.global::<AlbumData>();
+                    if data.get_id() == wanted {
+                        data.set_meta(format!("{} · {line}", content::meta(&[&n, &length])).into());
+                    }
+                },
+            );
             data.set_compilation(content::is_compilation(&s.artists, &album.tracks));
             let (list, model) = TrackList::new(album.tracks, ctx);
             list.hint_first(ctx);

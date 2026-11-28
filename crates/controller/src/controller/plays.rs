@@ -2,21 +2,33 @@
 //! when it's left (`Effect::Listened`) on the saves' thread, and at quit on this one. Where
 //! the queue came from is taken when the song starts, since by its end the queue may be
 //! another's. Off with "Keep listening stats".
+//!
+//! Settings › Stats brings the ListenBrainz listens in from here, one task at a time
+//! (`stats::import`), saying how it goes (`UiEvent::PastListens`).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use featherplay_core::model::TrackId;
 use featherplay_core::player::{LeftBy, Listen};
 use featherplay_store::stats::{self, Album, Artist, End, FromKind, PlayRecord, Source};
 
-use super::Controller;
+use featherplay_listenbrainz::{ListenBrainz, ListensPage, MAX_COUNT};
+use featherplay_store::{SecretKey, get_secret};
+
+use super::messages::Msg;
+use super::{Controller, PastListens, UiEvent};
 use crate::place::Place;
+use crate::stats::import;
 
 pub(super) struct PlayLog {
     dir: PathBuf,
     /// Where the song playing now came from.
     from: Option<Source>,
+    /// Bringing the ListenBrainz listens in: set to stop it.
+    import: Option<Arc<AtomicBool>>,
 }
 
 impl PlayLog {
@@ -24,6 +36,7 @@ impl PlayLog {
         PlayLog {
             dir: stats::dir(paths),
             from: None,
+            import: None,
         }
     }
 }
@@ -73,12 +86,84 @@ impl Controller {
     }
 }
 
+impl Controller {
+    /// Settings › Stats: bring the ListenBrainz listens in (`go`), or stop.
+    pub(super) fn past_listens(&mut self, go: bool) {
+        if !go {
+            if let Some(stop) = &self.play_log.import {
+                stop.store(true, Ordering::Relaxed);
+            }
+            return;
+        }
+        if self.play_log.import.is_some() {
+            return;
+        }
+        let Some(token) = get_secret(SecretKey::ListenbrainzToken) else {
+            log!("past listens: no ListenBrainz token");
+            (self.ui.events)(UiEvent::PastListens(PastListens::Failed));
+            return;
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        self.play_log.import = Some(stop.clone());
+        let (tx, dir, tz) = (self.tx.clone(), self.play_log.dir.clone(), utc_offset());
+        crate::task::spawn_detached(async move {
+            let said = |p| {
+                let _ = tx.send(Msg::PastListens(p));
+            };
+            let result = async {
+                let lb = ListenBrainz::new(&token).map_err(|e| e.to_string())?;
+                let user = lb.validate_token().await.map_err(|e| e.to_string())?;
+                let total = lb.listen_count(&user).await.ok();
+                said(PastListens::Going(0, total));
+                let pages = Lb { lb, user };
+                import::bring_in(&pages, &dir, MAX_COUNT, tz, &stop, |n| {
+                    said(PastListens::Going(n, total));
+                })
+                .await
+            }
+            .await;
+            said(match result {
+                Ok(n) => {
+                    log!("past listens: {n} brought in from ListenBrainz");
+                    PastListens::Done(n)
+                }
+                Err(e) => {
+                    log!("past listens: stopped: {e}");
+                    PastListens::Failed
+                }
+            });
+        });
+    }
+
+    pub(super) fn past_listens_news(&mut self, p: PastListens) {
+        if !matches!(p, PastListens::Going(..)) {
+            self.play_log.import = None;
+        }
+        (self.ui.events)(UiEvent::PastListens(p));
+    }
+}
+
+/// ListenBrainz's pages of `user`'s listens.
+struct Lb {
+    lb: ListenBrainz,
+    user: String,
+}
+
+impl import::Pages for Lb {
+    async fn page(&self, max_ts: Option<i64>, count: u32) -> Result<ListensPage, String> {
+        self.lb
+            .listens(&self.user, max_ts, count)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
 fn source(kind: FromKind, id: String) -> Option<Source> {
     Some(Source { kind, id: Some(id) })
 }
 
 fn save(dir: &Path, r: &PlayRecord) {
-    if let Err(e) = stats::append(dir, r) {
+    if let Err(e) = crate::stats::save(dir, std::slice::from_ref(r)) {
         log!("play record not saved: {e}");
     }
 }
@@ -130,6 +215,7 @@ fn record(
         },
         from,
         who,
+        src: None,
     }
 }
 

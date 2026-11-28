@@ -21,6 +21,9 @@ export global SongMenu {
     in property <[CardItem]> playlists;
     // Signed out, Add to playlist asks to sign in (`add-signed-out`) instead of listing.
     in property <bool> signed-in: true;
+    // The song's plays on this PC, the menu's quiet last line ("Played 31 times · first on
+    // 1 November"); "" for none.
+    in property <string> stats-line;
 
     callback opened(string);
     callback play-next(string);
@@ -130,7 +133,8 @@ export component SongMenuLayer inherits Rectangle {
     property <length> list-h: min(8, max(1, SongMenu.playlists.length)) * 40px;
     // The playlist list's head: Back, then New playlist… over a hairline.
     property <length> list-head: 36px + 40px + 9px;
-    property <length> h: 2 * Theme.s2 + root.head-h + 9px + (SongMenu.choosing ? root.list-head + root.list-h : root.actions-h);
+    property <length> foot-h: SongMenu.stats-line != "" && !SongMenu.choosing ? 9px + 28px : 0px;
+    property <length> h: 2 * Theme.s2 + root.head-h + 9px + (SongMenu.choosing ? root.list-head + root.list-h : root.actions-h) + root.foot-h;
 
     // The panel stays instantiated so it can fold away (`MenuPanel`): it unfolds from the
     // anchor, down or (with no room below) up.
@@ -308,6 +312,22 @@ export component SongMenuLayer inherits Rectangle {
                     root.close();
                 }
             }
+        }
+
+        if root.foot-h > 0: Divider {
+            x: 0;
+            y: Theme.s2 + root.head-h + 9px + root.actions-h;
+            width: parent.width;
+        }
+        if root.foot-h > 0: Body {
+            x: Theme.s2 + 8px;
+            y: Theme.s2 + root.head-h + 9px + root.actions-h + 9px;
+            width: parent.width - 2 * Theme.s2 - 16px;
+            height: 28px;
+            vertical-alignment: center;
+            text: SongMenu.stats-line;
+            font-size: Theme.t-meta;
+            color: Theme.text2;
         }
 
         if SongMenu.choosing: Rectangle {

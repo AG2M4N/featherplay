@@ -1,5 +1,5 @@
-// The sidebar (given more entries on 2026-10-30): Home, Library, Explore and
-// History, Liked songs, then the library as a list under three chips (Playlists, Albums,
+// The sidebar (given more entries on 2026-10-30): Home, Library, Explore, History and
+// Stats, Liked songs, then the library as a list under three chips (Playlists, Albums,
 // Artists), pinned entries first, then Settings and the account. 240 px wide; an icon rail
 // below `Theme.wide-min` (the rail shows the list without its chips); below
 // `Theme.drawer-below`, the full sidebar as a drawer over the page (`drawer`), opened by the
@@ -223,12 +223,12 @@ export component Sidebar inherits Rectangle {
         }
     }
 
-    // The drawer's keyboard cursor: Home, Library, Explore, History and Liked songs (0 to 4),
-    // New playlist (5) when its row shows, the list's entries (from `first-entry`), then
+    // The drawer's keyboard cursor: Home, Library, Explore, History, Stats and Liked songs (0
+    // to 5), New playlist (6) when its row shows, the list's entries (from `first-entry`), then
     // Settings and the account; -1 before the first key. The ring shows only once a key has
     // moved it, or the drawer was opened with the keys.
     property <int> listed: SidebarData.items.length;
-    property <int> first-entry: root.new-row ? 6 : 5;
+    property <int> first-entry: root.new-row ? 7 : 6;
     property <int> count: root.first-entry + root.listed + 2;
     property <int> cursor: -1;
     property <bool> ring: false;
@@ -250,8 +250,11 @@ export component Sidebar inherits Rectangle {
         if Nav.page == PageKind.history {
             return 3;
         }
-        if Nav.page == PageKind.playlist && Nav.page-id == "LM" {
+        if Nav.page == PageKind.stats {
             return 4;
+        }
+        if Nav.page == PageKind.playlist && Nav.page-id == "LM" {
+            return 5;
         }
         if Nav.page == PageKind.settings || Nav.page == PageKind.about {
             return root.first-entry + root.listed;
@@ -286,8 +289,10 @@ export component Sidebar inherits Rectangle {
         } else if i == 3 {
             Nav.go(PageKind.history);
         } else if i == 4 {
+            Nav.go(PageKind.stats);
+        } else if i == 5 {
             Nav.open-playlist("LM");
-        } else if i == 5 && root.new-row {
+        } else if i == 6 && root.new-row {
             // Its dialog opens over the drawer, as on a click.
             PlaylistMenu.ask-new("", "");
             return;
@@ -339,7 +344,7 @@ export component Sidebar inherits Rectangle {
     property <length> item-w: self.width - 2 * self.inset;
     // Liked songs, then the chips (not on the rail), then the list. The chips start at the
     // rows' cover column (`inset` + 10 px) and keep `Theme.s3` of room above and below.
-    property <length> liked-y: root.lead + 176px;
+    property <length> liked-y: root.lead + 216px;
     property <length> chips-x: root.inset + 10px;
     property <length> chips-y: root.liked-y + 40px + Theme.s3;
     property <length> chips-h: 28px;
@@ -411,10 +416,21 @@ export component Sidebar inherits Rectangle {
         ring: root.ring-at == 3;
         clicked => { root.activate(3); }
     }
+    NavItem {
+        x: root.inset;
+        y: root.lead + 160px;
+        width: root.item-w;
+        rail: root.rail;
+        icon: Icons.stats;
+        label: @tr("Stats");
+        active: Nav.page == PageKind.stats;
+        ring: root.ring-at == 4;
+        clicked => { root.activate(4); }
+    }
 
     Rectangle {
         x: 20px;
-        y: root.lead + 168px;
+        y: root.lead + 208px;
         width: parent.width - 40px;
         height: 1px;
         background: Theme.hairline;
@@ -431,8 +447,8 @@ export component Sidebar inherits Rectangle {
         icon: Icons.heart;
         label: @tr("Liked songs");
         active: Nav.page == PageKind.playlist && Nav.page-id == "LM";
-        ring: root.ring-at == 4;
-        clicked => { root.activate(4); }
+        ring: root.ring-at == 5;
+        clicked => { root.activate(5); }
         // Signed out, Liked songs is the account's: its page asks to sign in, and it has no
         // menu.
         right-clicked(x, y) => {
@@ -497,7 +513,7 @@ export component Sidebar inherits Rectangle {
         }
         // The keyboard's focus ring, as the app's other rings: 2 px of the accent.
         Rectangle {
-            visible: root.ring-at == 5;
+            visible: root.ring-at == 6;
             border-radius: Theme.r-m;
             border-width: 2px;
             border-color: Theme.accent;

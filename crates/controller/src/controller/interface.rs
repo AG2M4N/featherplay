@@ -93,6 +93,8 @@ pub enum Action {
     Prepare(Vec<(TrackId, Option<Track>)>),
     /// The sleep timer's popup and tray submenu: start it, add to it, turn it off.
     Sleep(SleepAction),
+    /// Settings › Stats: bring the ListenBrainz listens in, or stop bringing them in.
+    PastListens(bool),
     /// A page's Try again while the stored session can't connect (`Source::Unreachable`):
     /// connect with it again (`reconnect.rs`).
     Reconnect,
@@ -285,6 +287,19 @@ pub enum UiEvent {
     /// The songs YouTube refuses to play now, all of them, each time one comes or goes:
     /// their rows show greyed (`streams.rs`).
     Refused(Vec<TrackId>),
+    /// Bringing the ListenBrainz listens in (`plays.rs`), for Settings › Stats.
+    PastListens(PastListens),
+}
+
+/// How bringing the ListenBrainz listens in goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PastListens {
+    /// So many brought in, of the user's listens (when ListenBrainz said how many).
+    Going(u32, Option<u32>),
+    /// Done (or stopped), with so many brought in.
+    Done(u32),
+    /// It stopped on an error, said in the log.
+    Failed,
 }
 
 /// The controller's side of the UI thread.

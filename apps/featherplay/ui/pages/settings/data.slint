@@ -44,6 +44,7 @@ export enum SettingKey {
     start-in-tray,
     home-shortcuts,
     shortcut-suggestions,
+    keep-listening-stats,
     // On: Windows' title bar instead of featherplay's own.
     system-title-bar,
     // On: the processor draws the window instead of the graphics card.
@@ -183,6 +184,10 @@ export enum SettingId {
     scrobble-listenbrainz,
     lastfm,
     scrobble-lastfm,
+    // Stats.
+    keep-listening-stats,
+    past-listens,
+    clear-stats,
     // Discord.
     discord,
     discord-auto-reconnect,
@@ -467,6 +472,8 @@ export global SettingsData {
     in-out property <bool> desktop-lyrics-why;
     // Signed in, songs that really play go in the music account's history.
     in property <bool> play-history: true;
+    // Songs heard go in the play record for the Stats page ("Keep listening stats").
+    in property <bool> keep-listening-stats: true;
     // Ask GitHub once a day whether a newer featherplay is out.
     in property <bool> check-for-updates: true;
     // Download a newer release's setup and offer "Restart to update" (the installed copy).
@@ -479,6 +486,16 @@ export global SettingsData {
     callback toggled(SettingKey, bool);
     // "Forget suggestions": Shortcuts forgets the plays it learned from and what was removed.
     callback forget-suggestions();
+    // "Clear listening stats", confirmed: every play kept on this PC goes.
+    callback clear-stats();
+    // "Past listens": the listens brought in from ListenBrainz (0: none), whether they're
+    // being brought in now, and the row's line ("" for the plain one).
+    in property <int> past-brought;
+    in property <bool> past-going;
+    in property <string> past-line;
+    callback past-bring-in();
+    callback past-stop();
+    callback past-take-out();
     callback pick-device(int);
     callback pick-appearance(Appearance);
     callback pick-backdrop(int);

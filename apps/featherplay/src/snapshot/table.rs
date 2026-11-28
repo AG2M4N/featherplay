@@ -353,6 +353,12 @@ pub const PAGES: &[&str] = &[
     "home-shortcuts-fresh",
     // Settings scrolled to Window's Home group.
     "settings-home",
+    // Stats over the demo plays: the month, the year with its card, the week, and nothing
+    // played yet. Check a narrow `--size` too.
+    "stats",
+    "stats-year",
+    "stats-week",
+    "stats-empty",
 ];
 
 pub(super) fn page(name: &str, f: &Fixtures) -> Result<Page, String> {
@@ -601,6 +607,7 @@ pub(super) fn page(name: &str, f: &Fixtures) -> Result<Page, String> {
             title: "Chill".into(),
         },
         "history" => Page::History,
+        "stats" | "stats-year" | "stats-week" | "stats-empty" => Page::Stats,
         other => {
             return Err(format!(
                 "unknown page {other:?}; pages: {}",

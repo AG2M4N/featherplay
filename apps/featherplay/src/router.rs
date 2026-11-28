@@ -90,6 +90,8 @@ pub enum Page {
     },
     /// The listening history.
     History,
+    /// What was played on this PC (the play record).
+    Stats,
     Library {
         tab: LibraryTab,
     },
@@ -128,6 +130,7 @@ impl Page {
             Page::Explore { .. } => PageKind::Explore,
             Page::Mood { .. } => PageKind::Mood,
             Page::History => PageKind::History,
+            Page::Stats => PageKind::Stats,
             Page::Library { .. } => PageKind::Library,
             Page::Album { .. } => PageKind::Album,
             Page::Playlist { .. } => PageKind::Playlist,
@@ -150,6 +153,7 @@ impl Page {
                 tab: ExploreTab::NewReleases,
             },
             PageKind::History => Page::History,
+            PageKind::Stats => Page::Stats,
             PageKind::Library => Page::Library {
                 tab: LibraryTab::Liked,
             },

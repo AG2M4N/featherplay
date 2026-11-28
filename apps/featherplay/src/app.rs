@@ -702,6 +702,7 @@ pub fn on_event(ev: UiEvent) {
         UiEvent::Silences(marks) => bar::show_silences(&ctx, &marks),
         UiEvent::Sleep(state) => crate::sleep::apply(&ctx, state),
         UiEvent::Refused(ids) => refused::show(&ctx, &ids),
+        UiEvent::PastListens(p) => pages::stats::past_listens(&ctx, &p),
         UiEvent::Played {
             place,
             label,

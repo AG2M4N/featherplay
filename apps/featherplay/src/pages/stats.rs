@@ -1,0 +1,877 @@
+//! Stats (ui/pages/stats.slint): what was played on this PC, from the play record
+//! (`featherplay_controller::stats`), read and tallied off the UI thread each time the page
+//! opens or the period changes. The period picked stays for the session.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use featherplay_controller::stats::{
+    self, Ask, CountOf, Now, Period, Seen, Top, Unit, View, import,
+};
+use featherplay_core::model::Track;
+use featherplay_core::{tr, trn};
+use featherplay_store::Paths;
+use featherplay_store::stats::{PlayRecord, civil};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use crate::app::Ctx;
+use crate::controller::{Action, PastListens, PlayerState};
+use crate::pages::content::{self, TrackList};
+use crate::router::Page;
+use crate::ui::{
+    AppWindow, CardItem, ItemKind, SettingsData, SongMenu, StatBar, StatFigure, StatMoment,
+    StatSong, StatsData,
+};
+use crate::ui_bridge::{artist_names, model};
+
+thread_local! {
+    static ASK: Cell<Ask> = Cell::new(Ask::default());
+    static LIST: RefCell<Option<TrackList>> = const { RefCell::new(None) };
+    /// The snapshots' plays, in place of the record on disk.
+    static DEMO: RefCell<Option<Arc<Vec<PlayRecord>>>> = const { RefCell::new(None) };
+}
+
+const PERIODS: [Period; 4] = [Period::Week, Period::Month, Period::Year, Period::All];
+
+pub fn init(ctx: &Rc<Ctx>) {
+    let Some(ui) = ctx.window() else { return };
+    let data = ui.global::<StatsData>();
+    let c = ctx.clone();
+    data.on_pick(move |i| {
+        let period = PERIODS[i.clamp(0, 3) as usize];
+        ASK.set(Ask { period, back: 0 });
+        open(&c);
+    });
+    let c = ctx.clone();
+    data.on_step(move |by| {
+        let ask = ASK.get();
+        let back = if by < 0 {
+            ask.back + 1
+        } else {
+            ask.back.saturating_sub(1)
+        };
+        ASK.set(Ask { back, ..ask });
+        open(&c);
+    });
+    let c = ctx.clone();
+    data.on_play(move |i| {
+        let i = i.max(0) as usize;
+        // A listen brought in by name only can't play: it opens a search for it.
+        let named = LIST.with_borrow(|l| {
+            l.as_ref()
+                .and_then(|l| l.tracks.get(i))
+                .filter(|t| t.id.0.starts_with(import::NAMED))
+                .map(|t| format!("{} {}", artist_names(&t.artists), t.title))
+        });
+        match named {
+            Some(query) => c.navigate(Page::Search { query }),
+            None => LIST.with_borrow(|l| {
+                if let Some(list) = l {
+                    list.play(&c, i, false);
+                }
+            }),
+        }
+    });
+    let c = ctx.clone();
+    data.on_search(move |name| {
+        c.navigate(Page::Search {
+            query: name.to_string(),
+        });
+    });
+}
+
+/// The snapshots' plays (`None`: the record on disk).
+pub fn use_demo(rows: Option<Vec<PlayRecord>>) {
+    DEMO.set(rows.map(Arc::new));
+}
+
+/// `--snapshot stats…`: the demo plays of `tracks` (none for `-empty`), on the period the
+/// name says.
+pub fn show_for_snapshot(kind: &str, tracks: &[Track]) {
+    let rows = match kind {
+        "-empty" => Vec::new(),
+        _ => stats::demo(tracks, Now::current()),
+    };
+    use_demo(Some(rows));
+    let period = match kind {
+        "-year" => Period::Year,
+        "-week" => Period::Week,
+        _ => Period::Month,
+    };
+    ASK.set(Ask { period, back: 0 });
+}
+
+pub fn open(ctx: &Rc<Ctx>) {
+    let ask = ASK.get();
+    let demo = DEMO.with_borrow(Clone::clone);
+    let dir = featherplay_store::stats::dir(&Paths::resolve());
+    ctx.load_for_page(
+        move |_| async move {
+            tokio::task::spawn_blocking(move || {
+                let now = Now::current();
+                match demo {
+                    Some(rows) => stats::view_of(&rows, ask, now),
+                    None => stats::view(&dir, ask, now),
+                }
+            })
+            .await
+            .ok()
+        },
+        |ctx, ui, view| {
+            // A later pick replaced this one.
+            if let Some(v) = view.filter(|v| v.ask == ASK.get()) {
+                show(ctx, ui, &v);
+            }
+        },
+    );
+}
+
+/// "Clear listening stats", confirmed: removes every play kept on this PC.
+pub fn clear(ctx: &Rc<Ctx>) {
+    let dir = featherplay_store::stats::dir(&Paths::resolve());
+    ctx.load(
+        move |_| async move {
+            tokio::task::spawn_blocking(move || stats::remove(&dir, None))
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|r| r.map_err(|e| e.to_string()))
+        },
+        |ctx, _, done| match done {
+            Ok(()) => {
+                ctx.toast(tr!("Listening stats cleared"));
+                if ctx.current_page() == Page::Stats {
+                    open(ctx);
+                }
+            }
+            Err(e) => {
+                log!("stats: clearing failed: {e}");
+                ctx.toast_error(tr!("The listening stats couldn't be cleared"));
+            }
+        },
+    );
+}
+
+/// Settings › Stats' Past listens: start bringing the ListenBrainz listens in, or stop.
+pub fn bring_in(ctx: &Rc<Ctx>, go: bool) {
+    ctx.send(Action::PastListens(go));
+    if go && let Some(ui) = ctx.window() {
+        let data = ui.global::<SettingsData>();
+        data.set_past_going(true);
+        data.set_past_line(tr!("Asking ListenBrainz…").into());
+    }
+}
+
+/// How bringing the listens in goes, from the controller.
+pub fn past_listens(ctx: &Rc<Ctx>, p: &PastListens) {
+    let Some(ui) = ctx.window() else { return };
+    let data = ui.global::<SettingsData>();
+    match *p {
+        PastListens::Going(n, total) => {
+            data.set_past_going(true);
+            data.set_past_line(
+                match total {
+                    Some(t) => tr!("Bringing in… {} of {}", n, t),
+                    None => tr!("Bringing in… {}", n),
+                }
+                .into(),
+            );
+        }
+        PastListens::Done(_) => show_brought_in(ctx),
+        PastListens::Failed => {
+            data.set_past_going(false);
+            data.set_past_line(tr!("The listens couldn't be brought in. Try again later.").into());
+            data.set_past_brought(0);
+            show_brought_in_quietly(ctx);
+        }
+    }
+}
+
+/// Past listens' row from the record: how many were brought in and the latest's day.
+pub fn show_brought_in(ctx: &Rc<Ctx>) {
+    if let Some(ui) = ctx.window() {
+        ui.global::<SettingsData>()
+            .set_past_line(SharedString::new());
+    }
+    show_brought_in_quietly(ctx);
+}
+
+/// As `show_brought_in`, leaving the row's line as it is when none were.
+fn show_brought_in_quietly(ctx: &Rc<Ctx>) {
+    let dir = featherplay_store::stats::dir(&Paths::resolve());
+    ctx.load(
+        move |_| async move {
+            tokio::task::spawn_blocking(move || stats::brought_in(&dir))
+                .await
+                .unwrap_or_default()
+        },
+        |_, ui, (n, latest): (u32, Option<i64>)| {
+            let data = ui.global::<SettingsData>();
+            data.set_past_going(false);
+            data.set_past_brought(n as i32);
+            if n > 0 {
+                let line = trn!(
+                    "{n} listen brought in, the latest from {}."
+                        | "{n} listens brought in, the latest from {}." % n,
+                    latest
+                        .map(|t| date(t.div_euclid(86_400)))
+                        .unwrap_or_default()
+                );
+                data.set_past_line(line.into());
+            }
+        },
+    );
+}
+
+/// "Take them out": removes the listens brought in.
+pub fn take_out(ctx: &Rc<Ctx>) {
+    let dir = featherplay_store::stats::dir(&Paths::resolve());
+    ctx.load(
+        move |_| async move {
+            tokio::task::spawn_blocking(move || {
+                stats::remove(&dir, Some(&|r: &PlayRecord| r.src.is_some()))
+            })
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r.map_err(|e| e.to_string()))
+        },
+        |ctx, _, done| {
+            if let Err(e) = done {
+                log!("stats: taking the listens out failed: {e}");
+                ctx.toast_error(tr!("The listens couldn't be taken out"));
+            }
+            show_brought_in(ctx);
+        },
+    );
+}
+
+/// "214 plays from you · first heard 3 March" for an artist's or album's header (`key`'s
+/// all-time counts), handed to `apply` once read; nothing without plays.
+pub fn header_line(
+    ctx: &Rc<Ctx>,
+    of: CountOf,
+    key: String,
+    apply: impl FnOnce(&AppWindow, String) + 'static,
+) {
+    let dir = featherplay_store::stats::dir(&Paths::resolve());
+    if DEMO.with_borrow(Option::is_some) {
+        return;
+    }
+    ctx.load_for_page(
+        move |_| async move {
+            tokio::task::spawn_blocking(move || stats::counts(&dir, of, &key))
+                .await
+                .ok()
+                .flatten()
+        },
+        move |_, ui, seen| {
+            if let Some(line) = seen.and_then(counts_line) {
+                apply(ui, line);
+            }
+        },
+    );
+}
+
+/// The song menu's last line for `id`: from the index when it's built, else once it is.
+pub fn menu_line(ctx: &Rc<Ctx>, id: String) {
+    let Some(ui) = ctx.window() else { return };
+    let set = |ui: &AppWindow, seen: Option<Seen>| {
+        let line = seen.filter(|s| s.plays > 0).map(|s| {
+            format!(
+                "{} · {}",
+                trn!("Played {n} time" | "Played {n} times" % s.plays),
+                tr!("first on {}", date(s.first.div_euclid(86_400)))
+            )
+        });
+        ui.global::<SongMenu>()
+            .set_stats_line(line.unwrap_or_default().into());
+    };
+    if DEMO.with_borrow(Option::is_some) {
+        return set(&ui, None);
+    }
+    if let Some(seen) = stats::counts_now(CountOf::Song, &id) {
+        return set(&ui, seen);
+    }
+    set(&ui, None);
+    let dir = featherplay_store::stats::dir(&Paths::resolve());
+    let key = id.clone();
+    ctx.load(
+        move |_| async move {
+            tokio::task::spawn_blocking(move || stats::counts(&dir, CountOf::Song, &key))
+                .await
+                .ok()
+                .flatten()
+        },
+        move |_, ui, seen| {
+            let menu = ui.global::<SongMenu>();
+            if menu.get_open() && menu.get_track().id == id {
+                set(ui, seen);
+            }
+        },
+    );
+}
+
+/// The counts as a line: "31 plays from you · first heard 1 November", or none.
+pub fn counts_line(seen: Seen) -> Option<String> {
+    (seen.plays > 0).then(|| {
+        tr!(
+            "{} from you · first heard {}",
+            plays(seen.plays),
+            date(seen.first.div_euclid(86_400))
+        )
+    })
+}
+
+pub fn player_changed(_ctx: &Rc<Ctx>, state: &PlayerState) {
+    LIST.with_borrow_mut(|l| {
+        if let Some(list) = l.as_mut() {
+            list.follow(Some(state));
+        }
+    });
+}
+
+fn strings(list: Vec<String>) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(
+        list.into_iter().map(SharedString::from).collect::<Vec<_>>(),
+    ))
+}
+
+fn show(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
+    let data = ui.global::<StatsData>();
+    let period = v.ask.period;
+    data.set_period(PERIODS.iter().position(|p| *p == period).unwrap_or(1) as i32);
+    data.set_step_label(step_label(v).into());
+    data.set_can_back(v.can_back);
+    data.set_can_forward(v.can_forward());
+    data.set_nothing(v.nothing);
+    let empty = !v.nothing && v.first.is_none();
+    data.set_empty_line(
+        if !empty {
+            ""
+        } else if v.ask.back == 0 {
+            tr!("Nothing played yet in this period.")
+        } else {
+            tr!("Nothing played in this period.")
+        }
+        .into(),
+    );
+    data.set_note(
+        if v.brought_in > 0 {
+            trn!(
+                "Includes {n} listen brought in from ListenBrainz."
+                    | "Includes {n} listens brought in from ListenBrainz." % v.brought_in
+            )
+        } else {
+            String::new()
+        }
+        .into(),
+    );
+    if v.nothing || empty {
+        LIST.set(None);
+        return;
+    }
+    let figures = [
+        (listened(v.total.heard), tr!("Listened")),
+        (v.total.plays.to_string(), tr!("Plays")),
+        (v.artists_played.to_string(), tr!("Artists")),
+        (v.new_songs.to_string(), tr!("Songs new to you")),
+    ];
+    data.set_figures(ModelRc::new(VecModel::from(
+        figures
+            .into_iter()
+            .map(|(value, label)| StatFigure {
+                value: value.into(),
+                label: label.into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    data.set_average(
+        tr!(
+            "{} a day on average",
+            listened(v.total.heard / v.days_so_far.max(1) as u64)
+        )
+        .into(),
+    );
+    data.set_bars(bars(v));
+    show_songs(ctx, ui, v);
+    show_tiles(ctx, ui, v);
+    show_when(ui, v);
+    show_moments(ctx, ui, v);
+    show_year(ctx, ui, v);
+}
+
+fn show_songs(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
+    let data = ui.global::<StatsData>();
+    let tracks: Vec<Track> = v.songs.iter().map(|t| stats::track(&t.record)).collect();
+    let counts: Vec<StatSong> = v
+        .songs
+        .iter()
+        .map(|t| StatSong {
+            plays: plays(t.tally.plays).into(),
+            time: tr!("{} min", t.tally.heard.div_ceil(60)).into(),
+        })
+        .collect();
+    let (mut list, rows) = TrackList::new(tracks, ctx);
+    list.fill_covers(&ctx.covers);
+    data.set_songs(rows);
+    data.set_song_counts(ModelRc::new(VecModel::from(counts)));
+    LIST.set(Some(list));
+}
+
+fn show_tiles(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
+    let data = ui.global::<StatsData>();
+    let artists: Vec<CardItem> = v
+        .artists
+        .iter()
+        .map(|t| CardItem {
+            id: artist_id(t).into(),
+            kind: ItemKind::Artist,
+            title: t.name.as_str().into(),
+            subtitle: plays(t.tally.plays).into(),
+            round: true,
+            ..CardItem::default()
+        })
+        .collect();
+    data.set_artists(ModelRc::new(VecModel::from(artists)));
+    let albums: Vec<CardItem> = v
+        .albums
+        .iter()
+        .map(|t| {
+            let r = &t.record;
+            let by = artist_names(&stats::track(r).artists);
+            CardItem {
+                id: if t.key.starts_with(import::NAMED) {
+                    SharedString::new()
+                } else {
+                    t.key.as_str().into()
+                },
+                kind: ItemKind::Album,
+                title: r
+                    .album
+                    .as_ref()
+                    .map(|a| a.title.as_str())
+                    .unwrap_or_default()
+                    .into(),
+                subtitle: content::meta(&[by, plays(t.tally.plays)]).into(),
+                ..CardItem::default()
+            }
+        })
+        .collect();
+    let urls = v.albums.iter().map(|t| t.record.thumb.clone()).collect();
+    let (albums, rows) = model(albums);
+    ctx.covers.fill(
+        &albums,
+        urls,
+        content::CARD_COVER,
+        |c: &mut CardItem, img| {
+            c.cover = img;
+        },
+    );
+    data.set_albums(rows);
+}
+
+/// The artist's channel id, when the line had one (its key is then the id).
+fn artist_id(t: &Top) -> String {
+    let has_id = t
+        .record
+        .artists
+        .iter()
+        .any(|a| a.id.as_deref() == Some(t.key.as_str()));
+    if has_id { t.key.clone() } else { String::new() }
+}
+
+fn show_when(ui: &AppWindow, v: &View) {
+    let data = ui.global::<StatsData>();
+    let most = |all: &[u64]| all.iter().copied().max().unwrap_or(0).max(1) as f32;
+    let hmax = most(&v.by_hour);
+    let hours: Vec<StatBar> = v
+        .by_hour
+        .iter()
+        .enumerate()
+        .map(|(h, &heard)| StatBar {
+            name: format!("{h:02}:00–{:02}:00", (h + 1) % 24).into(),
+            value: listened(heard).into(),
+            level: heard as f32 / hmax,
+            future: false,
+            axis: if [0, 6, 12, 18, 23].contains(&h) {
+                format!("{h:02}").into()
+            } else {
+                SharedString::new()
+            },
+        })
+        .collect();
+    data.set_hours(ModelRc::new(VecModel::from(hours)));
+    let dmax = most(&v.by_weekday);
+    let days: Vec<StatBar> = v
+        .by_weekday
+        .iter()
+        .enumerate()
+        .map(|(d, &heard)| StatBar {
+            name: weekday(d).into(),
+            value: listened(heard).into(),
+            level: heard as f32 / dmax,
+            future: false,
+            axis: weekday_initial(d).into(),
+        })
+        .collect();
+    data.set_days(ModelRc::new(VecModel::from(days)));
+    data.set_hours_line(v.peak_hour.map(hours_line).unwrap_or_default().into());
+    data.set_days_line(
+        v.peak_weekday
+            .map(|d| tr!("Most on {}", weekday(d.into())))
+            .unwrap_or_default()
+            .into(),
+    );
+}
+
+/// "Mostly in the evening, 20:00 to 23:00": the busiest three hours from `h`.
+fn hours_line(h: u8) -> String {
+    let (from, to) = (format!("{h:02}:00"), format!("{:02}:00", (h + 3) % 24));
+    match (h + 1) % 24 {
+        5..=11 => tr!("Mostly in the morning, {} to {}", from, to),
+        12..=16 => tr!("Mostly in the afternoon, {} to {}", from, to),
+        17..=21 => tr!("Mostly in the evening, {} to {}", from, to),
+        _ => tr!("Mostly at night, {} to {}", from, to),
+    }
+}
+
+fn show_moments(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
+    let data = ui.global::<StatsData>();
+    let mut rows: Vec<StatMoment> = Vec::new();
+    let mut row = |title: String, line: String, value: String| {
+        rows.push(StatMoment {
+            title: title.into(),
+            line: line.into(),
+            value: value.into(),
+            ..StatMoment::default()
+        });
+    };
+    if let Some((start, n)) = v.streak.filter(|s| s.1 >= 2) {
+        let end = start + i64::from(n) - 1;
+        let line = if end == v.today {
+            tr!("You've played something every day since {}.", date(start))
+        } else {
+            tr!("From {} to {}.", date(start), date(end))
+        };
+        row(
+            tr!("Days in a row").into(),
+            line,
+            trn!("{n} day" | "{n} days" % n),
+        );
+    }
+    if let Some((day, heard)) = v.busiest {
+        row(
+            tr!("Busiest day").into(),
+            format!("{} {}", weekday(weekday_of(day)), date(day)),
+            listened(heard),
+        );
+    }
+    if v.new_songs > 0 {
+        row(
+            tr!("New to you").into(),
+            tr!("Songs and artists you played for the first time.").into(),
+            content::meta(&[
+                trn!("{n} song" | "{n} songs" % v.new_songs),
+                trn!("{n} artist" | "{n} artists" % v.new_artists),
+            ]),
+        );
+    }
+    let mut first_cover = None;
+    if let Some((r, at)) = &v.first {
+        let title = match v.ask.period {
+            Period::Week => tr!("First song of the week"),
+            Period::Month => tr!("First song of the month"),
+            Period::Year => tr!("First song of the year"),
+            Period::All => tr!("The first song kept"),
+        };
+        let day = at.div_euclid(86_400);
+        let clock = format!(
+            "{:02}:{:02}",
+            at.rem_euclid(86_400) / 3600,
+            at.rem_euclid(3600) / 60
+        );
+        rows.push(StatMoment {
+            title: title.into(),
+            line: tr!("{}, {} at {}", r.title, date(day), clock).into(),
+            has_cover: true,
+            ..StatMoment::default()
+        });
+        first_cover = r.thumb.clone().map(|u| (rows.len() - 1, u));
+    }
+    let (moments, model_rc) = model(rows);
+    if let Some((i, url)) = first_cover {
+        let weak = Rc::downgrade(&moments);
+        ctx.covers.load(&url, content::ROW_COVER, move |img| {
+            if let Some(m) = weak.upgrade()
+                && let Some(mut row) = slint::Model::row_data(&*m, i)
+            {
+                row.cover = img;
+                slint::Model::set_row_data(&*m, i, row);
+            }
+        });
+    }
+    data.set_moments(model_rc);
+}
+
+fn show_year(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
+    let data = ui.global::<StatsData>();
+    data.set_year_cover(slint::Image::default());
+    let year = (v.ask.period == Period::Year && v.total.plays > 0).then(|| civil(v.from).0);
+    let Some(year) = year else {
+        data.set_year_lines(ModelRc::default());
+        return;
+    };
+    data.set_year_title(tr!("Your {}", year).into());
+    let hours = v.total.heard / 3600;
+    let mut lines = vec![if hours > 0 {
+        tr!(
+            "You listened for {}.",
+            trn!("{n} hour" | "{n} hours" % hours)
+        )
+    } else {
+        tr!(
+            "You listened for {}.",
+            tr!("{} min", v.total.heard.div_ceil(60))
+        )
+    }];
+    if let Some(a) = v.artists.first() {
+        lines.push(tr!(
+            "{} was with you most: {}.",
+            a.name,
+            plays(a.tally.plays)
+        ));
+    }
+    if let Some(s) = v.songs.first() {
+        lines.push(tr!(
+            "Your song of the year: {}, {}.",
+            s.record.title,
+            plays(s.tally.plays)
+        ));
+        if let Some(url) = &s.record.thumb {
+            let weak = ui.as_weak();
+            ctx.covers.load(url, 112, move |img| {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<StatsData>().set_year_cover(img);
+                }
+            });
+        }
+    }
+    if let Some((name, at)) = &v.first_new_artist {
+        lines.push(format!(
+            "{} {}",
+            trn!(
+                "You found {n} artist new to you."
+                    | "You found {n} artists new to you." % v.new_artists
+            ),
+            tr!(
+                "The first was {}, on {}.",
+                name,
+                date(at.div_euclid(86_400))
+            )
+        ));
+    }
+    if let Some(first) = v
+        .first_day
+        .filter(|d| (v.from..v.to).contains(d) && *d > v.from)
+    {
+        lines.push(tr!("featherplay began keeping these on {}.", date(first)));
+    }
+    data.set_year_lines(strings(lines));
+}
+
+fn bars(v: &View) -> ModelRc<StatBar> {
+    let max = v.slots.iter().map(|s| s.heard).max().unwrap_or(0).max(1) as f32;
+    let n = v.slots.len();
+    let bars: Vec<StatBar> = v
+        .slots
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let (y, m, d) = civil(s.day);
+            let (name, axis) = match s.unit {
+                Unit::Day => (
+                    format!(
+                        "{} {} {}",
+                        weekday_short(weekday_of(s.day)),
+                        d,
+                        month_short(m)
+                    ),
+                    if v.ask.period == Period::Week {
+                        weekday_initial(weekday_of(s.day)).to_string()
+                    } else if i % 7 == 0 {
+                        d.to_string()
+                    } else {
+                        String::new()
+                    },
+                ),
+                Unit::Month => (
+                    format!("{} {y}", month(m)),
+                    if v.ask.period == Period::Year {
+                        month_initial(m).to_string()
+                    } else if m == 1 || i == 0 {
+                        y.to_string()
+                    } else {
+                        String::new()
+                    },
+                ),
+                Unit::Year => (y.to_string(), y.to_string()),
+            };
+            StatBar {
+                name: name.into(),
+                value: listened(s.heard).into(),
+                level: s.heard as f32 / max,
+                future: s.future,
+                axis: if n > 40 && i % 6 != 0 {
+                    String::new()
+                } else {
+                    axis
+                }
+                .into(),
+            }
+        })
+        .collect();
+    ModelRc::new(VecModel::from(bars))
+}
+
+/// "November 2026", "2026", "23–29 November"; all time has none.
+fn step_label(v: &View) -> String {
+    let (y, m, d) = civil(v.from);
+    match v.ask.period {
+        Period::Week => {
+            let (y2, m2, d2) = civil(v.to - 1);
+            if m == m2 {
+                format!("{d}–{d2} {}", month(m))
+            } else if y == y2 {
+                format!("{d} {} – {d2} {}", month(m), month(m2))
+            } else {
+                format!("{d} {} {y} – {d2} {} {y2}", month(m), month(m2))
+            }
+        }
+        Period::Month => format!("{} {y}", month(m)),
+        Period::Year => y.to_string(),
+        Period::All => String::new(),
+    }
+}
+
+/// Time listened: "38 h 20 min", "45 min".
+pub fn listened(secs: u64) -> String {
+    let minutes = secs / 60;
+    match (minutes / 60, minutes % 60) {
+        (0, m) => tr!("{} min", m),
+        (h, m) => tr!("{} h {} min", h, format!("{m:02}")),
+    }
+}
+
+fn plays(n: u32) -> String {
+    trn!("{n} play" | "{n} plays" % n)
+}
+
+/// "16 November".
+pub fn date(day: i64) -> String {
+    let (_, m, d) = civil(day);
+    format!("{d} {}", month(m))
+}
+
+/// Monday 0.
+fn weekday_of(day: i64) -> usize {
+    (day + 3).rem_euclid(7) as usize
+}
+
+fn month(m: u32) -> &'static str {
+    match m {
+        1 => tr!("January"),
+        2 => tr!("February"),
+        3 => tr!("March"),
+        4 => tr!("April"),
+        5 => tr!("May"),
+        6 => tr!("June"),
+        7 => tr!("July"),
+        8 => tr!("August"),
+        9 => tr!("September"),
+        10 => tr!("October"),
+        11 => tr!("November"),
+        _ => tr!("December"),
+    }
+}
+
+fn month_short(m: u32) -> &'static str {
+    match m {
+        1 => tr!("month" => "Jan"),
+        2 => tr!("month" => "Feb"),
+        3 => tr!("month" => "Mar"),
+        4 => tr!("month" => "Apr"),
+        5 => tr!("month" => "May"),
+        6 => tr!("month" => "Jun"),
+        7 => tr!("month" => "Jul"),
+        8 => tr!("month" => "Aug"),
+        9 => tr!("month" => "Sep"),
+        10 => tr!("month" => "Oct"),
+        11 => tr!("month" => "Nov"),
+        _ => tr!("month" => "Dec"),
+    }
+}
+
+fn month_initial(m: u32) -> &'static str {
+    match m {
+        1 => tr!("month initial" => "J"),
+        2 => tr!("month initial" => "F"),
+        3 => tr!("month initial" => "M"),
+        4 => tr!("month initial" => "A"),
+        5 => tr!("month initial" => "M"),
+        6 => tr!("month initial" => "J"),
+        7 => tr!("month initial" => "J"),
+        8 => tr!("month initial" => "A"),
+        9 => tr!("month initial" => "S"),
+        10 => tr!("month initial" => "O"),
+        11 => tr!("month initial" => "N"),
+        _ => tr!("month initial" => "D"),
+    }
+}
+
+fn weekday(d: usize) -> &'static str {
+    match d {
+        0 => tr!("Monday"),
+        1 => tr!("Tuesday"),
+        2 => tr!("Wednesday"),
+        3 => tr!("Thursday"),
+        4 => tr!("Friday"),
+        5 => tr!("Saturday"),
+        _ => tr!("Sunday"),
+    }
+}
+
+fn weekday_short(d: usize) -> &'static str {
+    match d {
+        0 => tr!("weekday" => "Mon"),
+        1 => tr!("weekday" => "Tue"),
+        2 => tr!("weekday" => "Wed"),
+        3 => tr!("weekday" => "Thu"),
+        4 => tr!("weekday" => "Fri"),
+        5 => tr!("weekday" => "Sat"),
+        _ => tr!("weekday" => "Sun"),
+    }
+}
+
+fn weekday_initial(d: usize) -> &'static str {
+    match d {
+        0 => tr!("weekday initial" => "M"),
+        1 => tr!("weekday initial" => "T"),
+        2 => tr!("weekday initial" => "W"),
+        3 => tr!("weekday initial" => "T"),
+        4 => tr!("weekday initial" => "F"),
+        5 => tr!("weekday initial" => "S"),
+        _ => tr!("weekday initial" => "S"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn time_listened_reads_in_hours_and_minutes() {
+        assert_eq!(listened(59), "0 min");
+        assert_eq!(listened(45 * 60), "45 min");
+        assert_eq!(listened(3 * 3600 + 5 * 60), "3 h 05 min");
+    }
+}

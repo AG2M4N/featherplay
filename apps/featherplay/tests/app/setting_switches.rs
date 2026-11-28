@@ -22,7 +22,15 @@ fn each_switch_starts_at_its_default_and_sets_its_setting() {
         fn() -> bool,
         &'static [bool],
     );
-    let cases: [Case; 5] = [
+    let cases: [Case; 6] = [
+        (
+            "Keep listening stats",
+            SettingKey::KeepListeningStats,
+            true,
+            |d| d.get_keep_listening_stats(),
+            pages::settings::keep_listening_stats,
+            &[false],
+        ),
         (
             "Add what I play to my history",
             SettingKey::PlayHistory,

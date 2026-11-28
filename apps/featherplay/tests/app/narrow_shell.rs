@@ -164,13 +164,13 @@ fn the_drawers_keys_reach_new_playlist_between_liked_songs_and_the_list() {
         }
         key(&scene, Key::Return);
     };
-    // Past Liked songs and New playlist: the list's first entry.
-    open_and_go(7);
+    // Past Stats, Liked songs and New playlist: the list's first entry.
+    open_and_go(8);
     let nav = scene.ui.global::<Nav>();
     assert_eq!(nav.get_page(), PageKind::Playlist, "the list's first entry");
     assert_eq!(nav.get_page_id(), first.id);
     // One fewer: New playlist's dialog.
-    open_and_go(6);
+    open_and_go(7);
     assert_eq!(
         scene.ui.global::<PlaylistMenu>().get_dialog(),
         PlaylistDialog::Create,

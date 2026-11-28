@@ -101,6 +101,8 @@ pub enum Change {
     Shortcuts(bool),
     /// "Suggest from what you play": Shortcuts' suggestions after the pins.
     ShortcutSuggestions(bool),
+    /// "Keep listening stats": songs heard go in the play record (`plays.rs`).
+    KeepListeningStats(bool),
     /// The equalizer's choice and the Custom bands (kept while another choice is picked).
     Equalizer(Equalizer, [i8; 5]),
     /// "Even out loudness", the compressor.
@@ -191,6 +193,7 @@ impl Change {
             Change::SettingsInSuggestions(v) => s.settings_in_suggestions = v,
             Change::Shortcuts(v) => s.shortcuts = v,
             Change::ShortcutSuggestions(v) => s.shortcut_suggestions = v,
+            Change::KeepListeningStats(v) => s.keep_listening_stats = v,
             Change::Equalizer(v, bands) => {
                 s.equalizer = v;
                 s.equalizer_bands = bands;

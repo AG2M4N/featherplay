@@ -18,6 +18,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use featherplay_controller::place::Place;
+use featherplay_controller::stats::CountOf;
 use featherplay_core::model::ArtistId;
 use featherplay_core::tr;
 use featherplay_ytm::{
@@ -359,6 +360,18 @@ pub fn open(ctx: &Rc<Ctx>, id: &ArtistId) {
             MORE.with_borrow_mut(|m| *m = Some(more));
             data.set_name(shown(&artist.summary.name));
             data.set_meta(tr!("Artist").into());
+            let wanted = data.get_id();
+            crate::pages::stats::header_line(
+                ctx,
+                CountOf::Artist,
+                wanted.to_string(),
+                move |ui, line| {
+                    let data = ui.global::<ArtistData>();
+                    if data.get_id() == wanted {
+                        data.set_meta(format!("{} · {line}", tr!("Artist")).into());
+                    }
+                },
+            );
             data.set_has_photo(artist.summary.thumbnail.is_some());
             if let Some(url) = &artist.summary.thumbnail {
                 // The banner's (`ask_banner`), made for its size once the page tells it.

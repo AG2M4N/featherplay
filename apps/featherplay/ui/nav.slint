@@ -1,7 +1,7 @@
 // Navigation: which page is shown, and the calls that change it. `src/router.rs` owns the
 // history; these callbacks are the only way Slint code navigates.
 
-export enum PageKind { home, explore, mood, history, library, album, playlist, artist, discography, search, now-playing, settings, about, sign-in }
+export enum PageKind { home, explore, mood, history, stats, library, album, playlist, artist, discography, search, now-playing, settings, about, sign-in }
 
 export global Nav {
     // Set by the router; read-only for pages.
@@ -11,7 +11,7 @@ export global Nav {
     in property <bool> can-back;
     in property <bool> can-forward;
 
-    // Pages without a parameter (home, explore, history, now-playing, settings, about,
+    // Pages without a parameter (home, explore, history, stats, now-playing, settings, about,
     // sign-in).
     callback go(PageKind);
     // 0 Liked, 1 Playlists, 2 Albums, 3 Artists.

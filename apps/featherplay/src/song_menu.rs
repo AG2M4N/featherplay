@@ -89,7 +89,7 @@ pub fn init(ctx: &Rc<Ctx>) {
     let menu = ui.global::<SongMenu>();
 
     let c = ctx.clone();
-    menu.on_opened(move |_| {
+    menu.on_opened(move |id| {
         let Some(ui) = c.window() else { return };
         // The library playlists the sidebar already shows, without Liked songs.
         let playlists: Vec<CardItem> = ui
@@ -101,6 +101,7 @@ pub fn init(ctx: &Rc<Ctx>) {
         let menu = ui.global::<SongMenu>();
         menu.set_signed_in(!c.signed_out());
         menu.set_playlists(ModelRc::new(VecModel::from(playlists)));
+        crate::pages::stats::menu_line(&c, id.to_string());
     });
 
     let c = ctx.clone();

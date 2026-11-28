@@ -59,7 +59,13 @@ pub struct PlayRecord {
     /// The account's identity key when signed in ("" for the cookies' own); none signed out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub who: Option<String>,
+    /// Where a line brought in came from ([`BROUGHT_IN`]): none for featherplay's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub src: Option<String>,
 }
+
+/// `src` of a listen brought in from ListenBrainz.
+pub const BROUGHT_IN: &str = "lb";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -146,8 +152,11 @@ impl PlayRecord {
     }
 
     /// Counts as a play: heard 30 s, or nine tenths of a shorter song
-    /// (`scrobble::play_threshold`).
+    /// (`scrobble::play_threshold`). A listen brought in is one.
     pub fn is_play(&self) -> bool {
+        if self.src.is_some() {
+            return true;
+        }
         let length = self.duration.map(|d| Duration::from_secs(d.into()));
         Duration::from_secs(self.heard.into()) >= play_threshold(length)
     }
@@ -182,25 +191,7 @@ pub fn parse(bytes: &[u8]) -> Vec<PlayRecord> {
 /// Appends `r` to its month's file. A file left without its last newline (a crash mid-line)
 /// gets one first, so the damage stays on that line.
 pub fn append(dir: &Path, r: &PlayRecord) -> io::Result<()> {
-    fs::create_dir_all(dir)?;
-    let (y, m) = month_of(r.start);
-    let mut f = OpenOptions::new()
-        .read(true)
-        .append(true)
-        .create(true)
-        .open(dir.join(format!("plays-{y:04}-{m:02}.jsonl")))?;
-    let mut line = String::new();
-    if f.seek(SeekFrom::End(0))? > 0 {
-        f.seek(SeekFrom::End(-1))?;
-        let mut last = [0u8];
-        f.read_exact(&mut last)?;
-        if last[0] != b'\n' {
-            line.push('\n');
-        }
-    }
-    line.push_str(&r.to_line());
-    line.push('\n');
-    f.write_all(line.as_bytes())
+    append_all(dir, std::slice::from_ref(r))
 }
 
 /// The records that started in `[from, to)` (UTC seconds), oldest month first. Months that
@@ -227,6 +218,81 @@ pub fn load(dir: &Path, from: i64, to: i64) -> Vec<PlayRecord> {
         .flat_map(|bytes| parse(&bytes))
         .filter(|r| (from..to).contains(&r.start))
         .collect()
+}
+
+/// The month files in `dir`.
+fn month_files(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_name().to_str().and_then(month_in_name).is_some())
+        .map(|e| e.path())
+        .collect()
+}
+
+/// Removes every record ("Clear listening stats").
+pub fn clear(dir: &Path) -> io::Result<()> {
+    month_files(dir).iter().try_for_each(fs::remove_file)
+}
+
+/// Rewrites each month without the lines `drop` picks (atomically, a file at a time); a month
+/// left empty goes. Lines this build can't read stay as they are.
+pub fn retain(dir: &Path, drop: impl Fn(&PlayRecord) -> bool) -> io::Result<()> {
+    for path in month_files(dir) {
+        let bytes = fs::read(&path)?;
+        let mut kept = Vec::with_capacity(bytes.len());
+        let mut dropped = false;
+        for line in bytes.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
+            if std::str::from_utf8(line)
+                .ok()
+                .and_then(parse_line)
+                .is_some_and(|r| drop(&r))
+            {
+                dropped = true;
+            } else {
+                kept.extend_from_slice(line);
+                kept.push(b'\n');
+            }
+        }
+        if kept.is_empty() {
+            fs::remove_file(&path)?;
+        } else if dropped {
+            crate::write_atomic(&path, &kept)?;
+        }
+    }
+    Ok(())
+}
+
+/// Appends `rows` to their months' files, each month in one write (as `append`).
+pub fn append_all(dir: &Path, rows: &[PlayRecord]) -> io::Result<()> {
+    let mut months: HashMap<(i64, u32), String> = HashMap::new();
+    for r in rows {
+        let text = months.entry(month_of(r.start)).or_default();
+        text.push_str(&r.to_line());
+        text.push('\n');
+    }
+    fs::create_dir_all(dir)?;
+    for ((y, m), text) in months {
+        let path = dir.join(format!("plays-{y:04}-{m:02}.jsonl"));
+        let mut f = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .create(true)
+            .open(path)?;
+        let mut lead = String::new();
+        if f.seek(SeekFrom::End(0))? > 0 {
+            f.seek(SeekFrom::End(-1))?;
+            let mut last = [0u8];
+            f.read_exact(&mut last)?;
+            if last[0] != b'\n' {
+                lead.push('\n');
+            }
+        }
+        f.write_all((lead + &text).as_bytes())?;
+    }
+    Ok(())
 }
 
 /// Plays and seconds heard.
@@ -339,16 +405,28 @@ fn month_in_name(name: &str) -> Option<(i64, u32)> {
     (1..=12).contains(&m).then_some((y, m))
 }
 
-/// The UTC year and month of `secs` since 1970 (Howard Hinnant's `civil_from_days`).
+/// The UTC year and month of `secs` since 1970.
 fn month_of(secs: i64) -> (i64, u32) {
-    let z = secs.div_euclid(86_400) + 719_468;
+    let (y, m, _) = civil(secs.div_euclid(86_400));
+    (y, m)
+}
+
+/// The date of `days` since 1970-01-01: year, month, day (Howard Hinnant's
+/// `civil_from_days`).
+pub fn civil(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    (yoe + era * 400 + i64::from(month <= 2), month as u32)
+    (
+        yoe + era * 400 + i64::from(month <= 2),
+        month as u32,
+        day as u32,
+    )
 }
 
 /// Days since 1970-01-01 of a date (`days_from_civil`).
@@ -413,11 +491,12 @@ mod tests {
                 0..7usize,
                 proptest::option::of(from),
                 opt_text(),
+                opt_text(),
             ),
         )
             .prop_map(
                 |((start, tz, id, play, list, title, artists, album), rest)| {
-                    let (duration, kind, thumb, heard, end, from, who) = rest;
+                    let (duration, kind, thumb, heard, end, from, who, src) = rest;
                     PlayRecord {
                         v: VERSION,
                         start,
@@ -449,6 +528,7 @@ mod tests {
                         ][end],
                         from,
                         who,
+                        src,
                     }
                 },
             )

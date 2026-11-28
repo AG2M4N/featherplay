@@ -41,6 +41,8 @@ pub(super) enum Msg {
     Refreshed(Result<Option<String>, ApiError>),
     /// The link for the "may need an update" toast, and a newer release if one is out.
     Help(Option<updates::Help>, Option<updates::Release>),
+    /// Bringing the ListenBrainz listens in (`plays.rs`).
+    PastListens(super::PastListens),
     /// The Amuse endpoint started, or why not; the number is the start's (`start_amuse`).
     Amuse(
         u32,
@@ -51,6 +53,10 @@ pub(super) enum Msg {
 impl Controller {
     pub(super) fn message(&mut self, msg: Msg) {
         let input = match msg {
+            Msg::PastListens(p) => {
+                self.past_listens_news(p);
+                return;
+            }
             Msg::HelpersWait(id) => {
                 self.helpers_wait(&id);
                 return;

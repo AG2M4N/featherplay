@@ -16,6 +16,7 @@ import { HomePage, ShortcutMoreLayer, HomeData } from "pages/home.slint";
 import { LibraryPage } from "pages/library.slint";
 import { ExplorePage, MoodPage } from "pages/explore.slint";
 import { HistoryPage } from "pages/history.slint";
+import { StatsPage } from "pages/stats.slint";
 import { AlbumPage } from "pages/album.slint";
 import { PlaylistPage, PlaylistData, ReorderKey } from "pages/playlist.slint";
 import { ArtistPage } from "pages/artist.slint";
@@ -77,6 +78,7 @@ export { Grid, CardLine } from "pages/content.slint";
 export { ExploreData, MoodData, ChartArtistRow, MoodTile, MoodGroup } from "pages/explore.slint";
 
 export { HistoryData } from "pages/history.slint";
+export { StatsData, StatSong, StatBar, StatMoment } from "pages/stats.slint";
 
 export { AlbumData } from "pages/album.slint";
 
@@ -695,6 +697,10 @@ export component AppWindow inherits Window {
                     height: parent.height;
                 }
                 if Nav.page == PageKind.history: HistoryPage {
+                    width: parent.width;
+                    height: parent.height;
+                }
+                if Nav.page == PageKind.stats: StatsPage {
                     width: parent.width;
                     height: parent.height;
                 }

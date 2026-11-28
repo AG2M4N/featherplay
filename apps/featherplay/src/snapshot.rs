@@ -450,6 +450,11 @@ fn render(o: &SnapshotOptions) -> Result<(), String> {
     if o.page.ends_with("-side-hidden") {
         ui.global::<Frame>().set_side_open(false);
     }
+    // The demo plays: a year and more of the radio's songs, or none.
+    if let Some(kind) = o.page.strip_prefix("stats") {
+        let tracks = scene.fixtures.radio().map_err(|e| e.to_string())?;
+        crate::pages::stats::show_for_snapshot(kind, &tracks);
+    }
     scene.open(&o.page)?;
     // After the page change's own handler, which closes the drawer and the sheet.
     scene.settle_once();

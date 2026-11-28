@@ -54,7 +54,7 @@ use tokio::sync::mpsc;
 pub use account::{
     AccountAction, AccountEvent, ApiKeys, Change, Cookies, LastfmStatus, ListenBrainzStatus, Token,
 };
-pub use interface::{Action, Options, PlayerState, SharedTracks, UiEvent, UiLink};
+pub use interface::{Action, Options, PastListens, PlayerState, SharedTracks, UiEvent, UiLink};
 pub use local_api::{LocalApiNotice, LocalApiStatus};
 pub use queue::{
     PlayingFrom, QueueAction, QueueInfo, add_input, back_to_inputs, play_after_inputs,
@@ -390,6 +390,7 @@ impl Controller {
             Action::Prepare(rows) => self.prepare(rows),
             Action::WakeOutput => self.audio.wake(),
             Action::Sleep(a) => self.sleep_action(a),
+            Action::PastListens(go) => self.past_listens(go),
             // `run` stops for it before it gets here.
             Action::Quit => {}
         }
