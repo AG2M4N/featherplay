@@ -205,7 +205,7 @@ fn the_card_shows_the_account_picture_while_signed_in() {
 #[test]
 fn the_discord_group_ends_with_its_rows() {
     // Tall enough for the Local API group under Discord.
-    let scene = settings(1568, 4400);
+    let scene = settings(1568, 4800);
     let discord = panel(&scene, "Discord");
     let local_api = panel(&scene, "Local API");
     assert!(
@@ -240,7 +240,7 @@ fn the_discord_group_ends_with_its_rows() {
 #[test]
 fn a_narrow_window_has_the_options_without_the_card() {
     // 1100 wide: the page is 860 px, too narrow for both side by side.
-    let scene = settings(1100, 3800);
+    let scene = settings(1100, 4200);
     assert!(
         shown(&scene, "Discord preview").is_none()
             && shown(&scene, "Preview · how friends see you").is_none(),
