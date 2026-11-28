@@ -18,11 +18,11 @@ use crate::support::{self, idle, resize, scene_at, step};
 const W: u32 = 1600;
 const H: u32 = 1000;
 
-/// The slice of the ground a frame shows: the stage's left edge, clear of the header row, the
-/// cover's block and the bar.
+/// The slice of the ground a frame shows: the stage's left part, clear of the header row, the
+/// cover's block and the bar, and of the sidebar's place (it fades out as the page opens).
 fn ground(scene: &Scene) -> RgbaImage {
     let shown = support::frame(scene);
-    image::imageops::crop_imm(&shown, 0, 120, 48, 640).to_image()
+    image::imageops::crop_imm(&shown, 244, 120, 32, 640).to_image()
 }
 
 /// How far two slices are apart: the mean and the largest difference of a channel, levels.

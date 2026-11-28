@@ -232,13 +232,16 @@ export component AppWindow inherits Window {
     property <bool> full-page: Frame.full-page;
     // Now playing's share of the frame as it's drawn: 1 on Now playing, 0 on the other pages,
     // easing as the page changes (at once without motion). One value moves the change both
-    // ways. Leaving, Now playing stays over the page rising under it, fading out, and the
-    // sidebar and the row at the top fade in; coming, Back fades in over the stage. With Up
+    // ways: Now playing fades in, its stage growing from the bar's cover, and fades out
+    // receding to it, over the page rising under it; the sidebar fades out or in, and the
+    // row at the top's Back or the page's row fades in. With Up
     // next open on both (`twin`), the panel morphs between Now playing's card and the side
     // panel (`card-k`). It reads `full-page` alone, so nothing drawn from it is marked dirty
     // but by this change.
     property <float> np-k: root.full-page ? 1 : 0;
     animate np-k { duration: Theme.t-panel; easing: Curves.ease-drawer; }
+    // Now playing's opacity as it leaves: over the clock's last 88 %, so it's gone by ~80 ms.
+    property <float> np-o: clamp((root.np-k - 0.12) / 0.88, 0, 1);
     // Up next is open on both sides of the change, as wide on both: the frame's side panel
     // and Now playing's card. Between `wide-min` and `panel-wide-min` the two widths differ,
     // and the panel slides as ever.
@@ -844,21 +847,23 @@ export component AppWindow inherits Window {
         }
 
         // Now playing takes the whole window, outside the page's box, so it keeps its place and
-        // size as it leaves: it stays while `np-k` eases back, fading out over the page rising
-        // in its box, and goes once it's gone. It fades in place, not shrinking: its card's
-        // place is the frame's panel's then, and a smaller page would show the gap beside it.
-        // Opaque at rest, so drawn without a layer then.
-        if root.full-page || root.np-k > 0: NowPlayingPage {
+        // size as it leaves. Its opening and its leaving are `np-k`'s (`k`): its stage grows
+        // from the bar's cover and fades in, over its field there from the first frame (that
+        // never fades: `tests/app/field_swap.rs`); leaving, the whole page fades out over the
+        // clock's last 88 %, its stage receding to the cover, so it's gone by ~80 ms while the
+        // page rises and the panel morphs on. Opaque at rest, so drawn without a layer then.
+        if root.full-page || root.np-k > 0.12: NowPlayingPage {
             x: 0;
             y: 0;
             width: root.width;
             height: root.height;
-            opacity: root.full-page ? 1 : root.np-k;
+            opacity: root.full-page ? 1 : root.np-o;
+            k: root.np-k;
         }
         // While it leaves, a click meant for the page under it goes nowhere rather than to its
         // buttons; the wheel passes through.
         TouchArea {
-            visible: !root.full-page && root.np-k > 0;
+            visible: !root.full-page && root.np-k > 0.12;
         }
 
         // The row at the window's top (`TopBar`), after the page so it lies over a page that
@@ -934,8 +939,8 @@ export component AppWindow inherits Window {
             clear: Theme.bar-clear;
             // Shown from the moment it opens, not from the slide's first frame: the keys it
             // takes from a key (`take-keys`) would leave a hidden scope at once.
-            visible: root.drawer ? root.drawer-shown || root.d-out < 1 : !root.full-page;
-            // Back from Now playing it fades in, as the row at the top does.
+            visible: root.drawer ? root.drawer-shown || root.d-out < 1 : !root.full-page || root.np-k < 1;
+            // It fades out as Now playing opens over it, and in as it leaves.
             opacity: root.drawer ? 1 : 1 - root.np-k;
             k: root.drawer ? 0 : root.side-k;
             o: root.drawer ? 1 : root.side-o;
@@ -946,6 +951,16 @@ export component AppWindow inherits Window {
             background: root.drawer || root.lifted ? Theme.solid-surface : Theme.surface;
             picked => { root.close-drawer(false); }
             escaped => { root.close-drawer(false); }
+        }
+
+        // Fading out over Now playing, the sidebar takes no clicks or wheel.
+        TouchArea {
+            visible: !root.drawer && root.full-page && root.np-k < 1;
+            x: 0;
+            y: sidebar.y;
+            width: sidebar.width;
+            height: sidebar.height;
+            scroll-event(e) => { accept }
         }
 
         // The sidebar's tips: the rail's names beside it, the toggle's under it. Its own

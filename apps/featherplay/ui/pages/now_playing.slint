@@ -7,10 +7,11 @@
 // both tinted from the page. The page sits on the cover's field (`follow::backdrop`): the
 // cover blurred wide into its own colours, darker or lighter and calm, the same in both views;
 // its colours as soft bands down the page until the picture is made. Shown full width,
-// without the sidebar; the bottom bar stays. It opens with a 200 ms fade and scale from the
-// bar's cover, the side panel following 40 ms later (a fade only without motion), or with Up
-// next open on the page it came from, the frame's panel becoming its card (app.slint's
-// `twin`); it leaves fading out over the next page. The Lyrics toggle glides the cover from the
+// without the sidebar; the bottom bar stays. It opens with a 240 ms fade and scale of its
+// stage from the bar's cover (`k`, at once without motion), the side panel following
+// 40 ms later, or with Up next open on the page it came from, the frame's panel becoming its
+// card (app.slint's `twin`); it leaves fading out and receding to the cover over the next
+// page. The Lyrics toggle glides the cover from the
 // centre to its column on the left over `t-lyrics`, the song's title and artist sliding
 // along, as the lines fade in; one eased value (`lyr`) drives all of it. On a stage under 800 px the lyrics view stacks instead: the song becomes a compact
 // header (the cover small in the top left, the title, artists, "album · year" and its buttons
@@ -649,6 +650,9 @@ export component FieldPiece inherits Rectangle {
 }
 
 export component NowPlayingPage inherits Rectangle {
+    // How far the page is open (app.slint's `np-k`): the stage grows from the bar's cover and
+    // fades in as it opens, and recedes to it as it leaves, while the window fades the page out.
+    in property <float> k: 1;
     // Immersive mode keeps this page's field, song information and lyrics, while its chrome
     // fades until the pointer moves. Up next stays away so revealing controls never relayouts
     // the song and lines.
@@ -756,6 +760,7 @@ export component NowPlayingPage inherits Rectangle {
     // opaque, so a ground here would only be one more 4K fill under them in every frame.
     init => {
         root.shown = true;
+        root.full-held = LyricsData.shown;
         root.side-in = root.side-shown;
         root.narrow = root.side-in;
         // Set here and by their handlers, never bound: a binding to the eased toggle would last
@@ -778,8 +783,17 @@ export component NowPlayingPage inherits Rectangle {
 
     // The full lyrics view: the cover small in a column on the left, the lyrics beside it.
     // Only with lines to show, or none by the user's choice (`LyricsData.showing`): a song
-    // with none found keeps the cover view.
-    property <bool> full: LyricsData.shown;
+    // with none found keeps the cover view. As the page fades out over the next one it stays
+    // as it was: the lyrics' end there would glide the cover back and drop the tools.
+    property <bool> full: Frame.full-page ? LyricsData.shown : root.full-held;
+    // Set by `init` and the handler, never bound: bound, it would follow the view's end too.
+    property <bool> full-held;
+    property <bool> shown-now: LyricsData.shown;
+    changed shown-now => {
+        if Frame.full-page {
+            root.full-held = root.shown-now;
+        }
+    }
     property <length> fl-pad: root.pad;
     property <length> fl-top: root.in-bar ? 56px : 72px;
     property <length> fl-cover: clamp(root.stage-w * 0.2, 160px, 280px);
@@ -945,11 +959,11 @@ export component NowPlayingPage inherits Rectangle {
     stage := Rectangle {
         x: 0;
         width: root.stage-w;
-        opacity: root.shown ? 1.0 : 0.0;
-        // From the bar's cover, bottom left.
+        // From the bar's cover, bottom left, and back to it (`k`; leaving, the fade is the
+        // window's, of the whole page).
+        opacity: Frame.full-page ? root.k : 1;
         transform-origin: { x: Theme.bar-inset + 44px, y: root.height - Theme.bar-inset - Theme.bar-h / 2 };
-        transform-scale: root.shown ? 1.0 : Theme.np-from;
-        animate opacity, transform-scale { duration: Theme.t-page; easing: Curves.ease-out; }
+        transform-scale: Theme.np-from + (1 - Theme.np-from) * root.k;
 
         IconButton {
             x: Theme.s5;

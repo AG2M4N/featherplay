@@ -1,9 +1,10 @@
 //! Now playing and a page, with Up next open on both, at 4K 150 % (`support::playing_4k`):
 //! the frame's panel morphs between the side panel and Now playing's card over several
-//! frames, both ways (leaving by Escape, as a click on Back does), its rows moved, never made again, and laid out again at most once; it
-//! hands over to the card's own rows (or takes over from them) where they are. Leaving, the
-//! page under it is laid out once, at its width beside the panel, and the frames after the
-//! change repaint little again.
+//! frames, both ways (leaving by Escape, as a click on Back does), its rows moved, never made
+//! again, and laid out again at most once; it hands over to the card's own rows (or takes
+//! over from them) where they are. Now playing fades in from the first frame, over several,
+//! and leaving it's gone by ~90 ms. Leaving, the page under it is laid out once, at its width
+//! beside the panel, and the frames after the change repaint little again.
 
 use featherplay::offscreen;
 use featherplay::snapshot::Scene;
@@ -30,14 +31,14 @@ fn change(
     scene: &Scene,
     page: &str,
     go: impl FnOnce(),
-    mut each: impl FnMut(),
+    mut each: impl FnMut(usize),
 ) -> (Vec<Frame1>, Vec<(ItemRc, LogicalRect)>) {
     go();
     let mut rows = Vec::new();
     let frames = (0..100)
         .map(|i| {
             let f = step(scene);
-            each();
+            each(i);
             if [0, 4, 8, 16, 32, 99].contains(&i) {
                 pixels::save(
                     &format!("{page}-{i}"),
@@ -92,6 +93,12 @@ fn morphs(rows: &[(ItemRc, LogicalRect)], way: &str) {
     }
 }
 
+/// Whether Now playing shows: its header's "Playing from …".
+fn now_playing_shows(scene: &Scene) -> bool {
+    let from = scene.ui.global::<QueueData>().get_playing_from();
+    label::shows(scene, &format!("Playing from {from}"))
+}
+
 /// The most a frame of `frames` from the 80th on repainted, % of the window.
 fn after(frames: &[Frame1]) -> f64 {
     frames[80..]
@@ -117,8 +124,10 @@ fn up_next_morphs_between_the_side_panel_and_now_playings_card() {
         w.dispatch_event(WindowEvent::KeyReleased { text: key });
     };
     let mut widths = Vec::new();
-    let (frames, rows) = change(&scene, "home", escape, || {
+    let mut shows = Vec::new();
+    let (frames, rows) = change(&scene, "home", escape, |_| {
         widths.push(ui.get_page_width());
+        shows.push(now_playing_shows(&scene));
     });
     assert_eq!(
         ui.global::<Nav>().get_page(),
@@ -130,6 +139,17 @@ fn up_next_morphs_between_the_side_panel_and_now_playings_card() {
         "Home was laid out at {widths:?}, not once beside the panel"
     );
     morphs(&rows, "leaving Now playing");
+    let worst = |f: &[Frame1]| f[..60].iter().map(|f| f.cpu).fold(0.0, f64::max);
+    println!(
+        "leaving Now playing: worst frame {:.2} ms (first {:.2})",
+        worst(&frames),
+        frames[0].cpu
+    );
+    // 240 Hz frames: 22 is ~92 ms.
+    assert!(
+        shows[0] && !shows[22..].contains(&true),
+        "Now playing wasn't there, then gone by ~90 ms: {shows:?}"
+    );
     assert!(
         after(&frames) < 5.0,
         "leaving Now playing: a frame after it repainted {:.1} %",
@@ -138,11 +158,31 @@ fn up_next_morphs_between_the_side_panel_and_now_playings_card() {
     idle(&scene, 20);
 
     // And to Now playing again: the panel becomes the card, then the page's own is there.
+    // The stage fades in from the first frame: its cover's middle, (1080, 600) logical px,
+    // comes in over several frames.
+    let mut cover = Vec::new();
     let (frames, rows) = change(
         &scene,
         "now-playing",
         || scene.open("now-playing").expect("now playing"),
-        || {},
+        |_| {
+            let shot = offscreen::shown(w).expect("shown");
+            let p = shot.as_slice()[900 * 3840 + 1620];
+            cover.push([p.r, p.g, p.b]);
+        },
+    );
+    let last = *cover.last().expect("frames");
+    let far = |c: &[u8; 3]| {
+        (0..3)
+            .map(|k| u32::from(c[k].abs_diff(last[k])))
+            .sum::<u32>()
+            > 30
+    };
+    let coming = cover.windows(2).filter(|w| w[0] != w[1]).count();
+    assert!(
+        far(&cover[0]) && coming > 5,
+        "Now playing didn't fade in over its first frames: {:?}",
+        &cover[..12]
     );
     assert_eq!(
         runs(&rows).len(),
@@ -150,6 +190,11 @@ fn up_next_morphs_between_the_side_panel_and_now_playings_card() {
         "opening Now playing: the card's row never came"
     );
     morphs(&rows, "opening Now playing");
+    println!(
+        "opening Now playing: worst frame {:.2} ms (first {:.2})",
+        worst(&frames),
+        frames[0].cpu
+    );
     assert!(
         after(&frames) < 5.0,
         "opening Now playing: a frame after it repainted {:.1} %",
