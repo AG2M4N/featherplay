@@ -83,12 +83,41 @@ pub fn apply(ui: &AppWindow, h: Option<Handle>, setting: Backdrop) {
     if now == was {
         return;
     }
-    theme.set_backdrop(now);
     log!("background: {material:?}");
+    show(ui, now);
     if let Some(h) = h {
         crate::title_bar::colours(ui, h);
     }
+}
+
+/// The window shows backdrop `now` (`Theme.backdrop`'s number): the whole window repaints,
+/// as every pixel's alpha changes, and on the GPU the bitmap under its frames is cleared
+/// (`clear_under`).
+pub fn show(ui: &AppWindow, now: i32) {
+    ui.global::<Theme>().set_backdrop(now);
+    clear_under();
     crate::repaint::all(ui.window());
+}
+
+/// On a system backdrop, a GPU surface's frames are see-through, and DWM composes them over
+/// the window's own bitmap: what GDI or the processor last put there (a frame drawn before a
+/// switch to the GPU, a restore's ground) would show through every frame, a still ghost of
+/// it. While the window shows a backdrop and draws on the GPU, that bitmap is cleared, each
+/// time either starts: a new GPU surface (`app::drawn_with`) or a backdrop picked (`show`).
+/// On Solid the frames are opaque and hide it, and the processor's frames are the bitmap.
+pub fn clear_under() {
+    let Some(ctx) = crate::app::Ctx::get() else {
+        return;
+    };
+    let (Some(ui), Some(native)) = (ctx.window(), ctx.native()) else {
+        return;
+    };
+    if ui.global::<Theme>().get_see_through()
+        && crate::app::draws_on_gpu()
+        && let Err(e) = native.paint(None)
+    {
+        log!("background: clearing the window's bitmap: {e}");
+    }
 }
 
 #[cfg(test)]

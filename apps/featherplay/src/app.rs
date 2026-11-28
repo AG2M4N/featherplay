@@ -62,6 +62,14 @@ pub trait NativeWindow {
     fn bring_forward(&self);
     /// Windows' "Animation effects" setting.
     fn animations_enabled(&self) -> bool;
+    /// Paints the window's own bitmap `ground`, or clears it to transparent (`None`): it shows
+    /// until a GPU surface's first frame, and under the GPU's frames wherever they're
+    /// see-through (a system backdrop's, `backdrop::clear_under`). A test's stand-in may keep
+    /// it to compose what the screen would show.
+    fn paint(&self, ground: Option<slint::Color>) -> Result<(), String> {
+        let _ = ground;
+        Ok(())
+    }
 }
 
 /// The real window, by its handle.
@@ -82,6 +90,10 @@ impl NativeWindow for Win32 {
 
     fn animations_enabled(&self) -> bool {
         window::animations_enabled()
+    }
+
+    fn paint(&self, ground: Option<slint::Color>) -> Result<(), String> {
+        chrome::fill(self.0, ground)
     }
 }
 
@@ -835,6 +847,7 @@ thread_local! {
 /// Settings › Window › Performance says so.
 pub fn drawn_with(adapter: Option<&str>) {
     DRAWN_WITH.set(adapter.map(adapter_label));
+    crate::backdrop::clear_under();
     // On the GPU, covers decoded from now on are kept once, as textures (the renderer's
     // change 40); any whose texture was lost before it could be read back are decoded again.
     i_slint_renderer_skia::keep_covers_once(adapter.is_some());
@@ -848,6 +861,11 @@ pub fn drawn_with(adapter: Option<&str>) {
     if let Some(ui) = Ctx::get().and_then(|ctx| ctx.window()) {
         show_drawing(&ui.global::<crate::ui::SettingsData>());
     }
+}
+
+/// Whether the main window's last surface draws on the GPU (`drawn_with`).
+pub fn draws_on_gpu() -> bool {
+    DRAWN_WITH.with_borrow(Option::is_some)
 }
 
 /// Settings' status line: what drew the main window last, by its name: the graphics card's,
@@ -1173,6 +1191,8 @@ fn run_window(
     let tray_now = start == Start::Tray || !cfg!(windows);
     shell::start(find_handle, tx, hotkeys, tray_now, move |handle| {
         c.handle.set(Some(handle));
+        // Before the backdrop and the first surface, which paint its bitmap through it.
+        c.set_native(Rc::new(Win32(handle)));
         // Before a window that opens maximised is first shown (`window_place::made`).
         if let Some(ui) = weak.upgrade() {
             crate::title_bar::install(&ui, handle);
@@ -1196,7 +1216,6 @@ fn run_window(
         {
             ui.window().set_minimized(true);
         }
-        c.set_native(Rc::new(Win32(handle)));
         #[cfg(feature = "perf-harness")]
         crate::perf::start(&c, handle);
         if timing {
@@ -1228,7 +1247,7 @@ fn run_window(
                     .window()
                     .is_some_and(|ui| ui.global::<Frame>().get_hidden())
             {
-                memory::restored(&ctx, handle);
+                memory::restored(&ctx);
             }
             slint::Timer::single_shot(std::time::Duration::ZERO, move || {
                 let Some(ctx) = parked.upgrade() else { return };

@@ -280,7 +280,7 @@ pub fn maximise_quietly(_h: Handle, _normal: Option<ScreenRect>) -> Result<(u32,
 }
 
 /// Nothing to do: the window draws in software here, and its surface stays while hidden.
-pub fn fill(_h: Handle, _colour: Rgb) -> Result<(), String> {
+pub fn fill(_h: Handle, _colour: Option<Rgb>) -> Result<(), String> {
     Ok(())
 }
 

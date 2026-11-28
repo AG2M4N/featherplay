@@ -983,10 +983,15 @@ fn client_size(hwnd: HWND) -> (u32, u32) {
 
 /// Paints the window's client area `colour` with GDI, into the bitmap Windows shows of it
 /// while no GPU surface covers it: a window back on screen whose surface went while it was
-/// hidden shows this, not black, until its first frame. A GPU surface still there covers it.
-pub fn fill(h: Handle, colour: Rgb) -> Result<(), String> {
+/// hidden shows this, not black, until its first frame. A GPU surface still there covers it,
+/// but only where its frame is opaque: on a system backdrop the frame is see-through and DWM
+/// composes it over this bitmap, so there it's cleared instead (`None`), to transparent black.
+/// GDI writes every pixel's alpha as 0, which DWM reads as premultiplied over the backdrop:
+/// black is the one colour that adds nothing.
+pub fn fill(h: Handle, colour: Option<Rgb>) -> Result<(), String> {
     use windows::Win32::Graphics::Gdi::{
-        CreateSolidBrush, DeleteObject, FillRect, GetDC, ReleaseDC,
+        BLACK_BRUSH, CreateSolidBrush, DeleteObject, FillRect, GetDC, GetStockObject, HBRUSH,
+        ReleaseDC,
     };
     let hwnd = h.hwnd();
     let (width, height) = client_size(hwnd);
@@ -998,15 +1003,22 @@ pub fn fill(h: Handle, colour: Rgb) -> Result<(), String> {
         bottom: height as i32,
         ..Default::default()
     };
-    // SAFETY: a live HWND's own DC, released below; the brush is made, used and deleted here.
+    // SAFETY: a live HWND's own DC, released below; a brush made here is deleted here, a
+    // stock one isn't.
     unsafe {
         let dc = GetDC(Some(hwnd));
         if dc.is_invalid() {
             return Err("GetDC failed".into());
         }
-        let brush = CreateSolidBrush(colorref(colour));
-        let filled = FillRect(dc, &rect, brush) != 0;
-        let _ = DeleteObject(brush.into());
+        let filled = match colour {
+            Some(colour) => {
+                let brush = CreateSolidBrush(colorref(colour));
+                let filled = FillRect(dc, &rect, brush) != 0;
+                let _ = DeleteObject(brush.into());
+                filled
+            }
+            None => FillRect(dc, &rect, HBRUSH(GetStockObject(BLACK_BRUSH).0)) != 0,
+        };
         ReleaseDC(Some(hwnd), dc);
         if filled {
             Ok(())

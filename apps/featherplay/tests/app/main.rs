@@ -23,6 +23,7 @@ mod artist_old_id;
 mod artist_rows;
 mod artist_show_all;
 mod backdrop;
+mod backdrop_frames;
 mod bar_clock;
 mod bar_field;
 mod bar_mini_button;

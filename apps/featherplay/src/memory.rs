@@ -170,16 +170,20 @@ pub fn restoring() {
 /// The window is back on screen, restored from the taskbar or the tray (its WM_SIZE), before
 /// its first frame. If its GPU surface went while it was hidden, Windows would show the window
 /// black until the new surface's first frame: it's painted the theme's ground for that, once,
-/// and the device starts (`restoring`). A surface kept draws at once and needs neither.
-pub fn restored(ctx: &Ctx, handle: featherplay_platform::window::Handle) {
+/// and the device starts (`restoring`). A surface kept draws at once and needs neither. On a
+/// system backdrop it's cleared instead: the GPU's frames are see-through there, composed over
+/// what's painted (`backdrop::clear_under`), so a ground would stay under every frame after.
+pub fn restored(ctx: &Ctx) {
     restoring();
     if !ground_due() {
         return;
     }
-    let Some(ui) = ctx.window() else { return };
+    let (Some(ui), Some(native)) = (ctx.window(), ctx.native()) else {
+        return;
+    };
     let started = Instant::now();
-    // On a system backdrop, the opaque colour the tempered layer comes to (`solid-ground`).
-    match crate::chrome::fill(handle, ui.global::<Theme>().get_solid_ground()) {
+    let theme = ui.global::<Theme>();
+    match native.paint((!theme.get_see_through()).then(|| theme.get_ground())) {
         Ok(()) => log!(
             "window back after its GPU surface went: ground painted in {:.1} ms",
             started.elapsed().as_secs_f64() * 1000.0

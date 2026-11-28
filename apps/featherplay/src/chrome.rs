@@ -44,10 +44,10 @@ pub fn set_icon(h: Handle, scale: f32) -> Result<(), String> {
     window::set_icon(h, scale, ico)
 }
 
-/// The window's client area painted `ground`, what shows until the GPU's first frame
-/// (`memory::restored`).
-pub fn fill(h: Handle, ground: Color) -> Result<(), String> {
-    window::fill(h, rgb(ground))
+/// The window's own bitmap painted `ground`, or cleared to transparent (`None`): what shows
+/// until the GPU's first frame, and under its frames where they're see-through (`window::fill`).
+pub fn fill(h: Handle, ground: Option<Color>) -> Result<(), String> {
+    window::fill(h, ground.map(rgb))
 }
 
 /// The border Windows 11 draws around a rounded popup, in the app's hairline colour rather
