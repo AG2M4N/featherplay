@@ -673,17 +673,21 @@ export component QuickSearch inherits Window {
                     keys: ["↵"];
                     primary: true;
                 }
-                if !root.on-search: VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 1px;
-                        height: 16px;
-                        background: Theme.hairline;
+                // Shown together: one `if` for the divider and the action after it.
+                if !root.on-search: HorizontalLayout {
+                    spacing: Theme.s3;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 1px;
+                            height: 16px;
+                            background: Theme.hairline;
+                        }
                     }
-                }
-                if !root.on-search: Action {
-                    label: @tr("Play next");
-                    keys: ["⇧", "↵"];
+                    Action {
+                        label: @tr("Play next");
+                        keys: ["⇧", "↵"];
+                    }
                 }
             }
         }

@@ -606,20 +606,24 @@ component MatchRow inherits Rectangle {
             width: 72px;
             spacing: 4px;
             alignment: start;
-            if root.m.in-use: Icon {
-                y: (parent.height - self.height) / 2;
-                width: 16px;
-                height: 16px;
-                commands: LyricsIcons.check;
-                stroke: Theme.text1;
-                stroke-width: 2px;
-            }
-            if root.m.in-use: Body {
-                text: @tr("In use");
-                font-size: Theme.t-meta;
-                font-weight: 600;
-                color: Theme.text1;
-                vertical-alignment: center;
+            // Shown together: one `if` for the mark and its word.
+            if root.m.in-use: HorizontalLayout {
+                spacing: 4px;
+                Icon {
+                    y: (parent.height - self.height) / 2;
+                    width: 16px;
+                    height: 16px;
+                    commands: LyricsIcons.check;
+                    stroke: Theme.text1;
+                    stroke-width: 2px;
+                }
+                Body {
+                    text: @tr("In use");
+                    font-size: Theme.t-meta;
+                    font-weight: 600;
+                    color: Theme.text1;
+                    vertical-alignment: center;
+                }
             }
         }
     }

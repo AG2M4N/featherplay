@@ -1116,30 +1116,34 @@ export component NowPlayingPage inherits Rectangle {
             width: self.preferred-width;
             height: self.preferred-height;
             spacing: Theme.s1;
-            if Player.has-track: NotForMeButton {
-                size: 40px;
-                visible: stage.buttons-fade > 0;
-                fade: stage.buttons-fade;
-                ink: root.ink1;
-                quiet: root.ink2;
-            }
-            if Player.has-track: LikeButton {
-                size: 40px;
-                visible: stage.buttons-fade > 0;
-                fade: stage.buttons-fade;
-                tint: Player.liked ? root.ink1 : root.ink2;
-            }
-            if Player.has-track: IconButton {
-                width: 40px;
-                height: 40px;
-                visible: stage.buttons-fade > 0;
-                fade: stage.buttons-fade;
-                tint: root.ink2;
-                icon: Icons.more;
-                label: @tr("More");
-                filled: true;
-                clicked => {
-                    NowPlayingData.more(self.absolute-position.x + self.width - 4px, self.absolute-position.y + self.height, self.absolute-position.y);
+            // Shown together: one `if` for the three.
+            if Player.has-track: HorizontalLayout {
+                spacing: Theme.s1;
+                NotForMeButton {
+                    size: 40px;
+                    visible: stage.buttons-fade > 0;
+                    fade: stage.buttons-fade;
+                    ink: root.ink1;
+                    quiet: root.ink2;
+                }
+                LikeButton {
+                    size: 40px;
+                    visible: stage.buttons-fade > 0;
+                    fade: stage.buttons-fade;
+                    tint: Player.liked ? root.ink1 : root.ink2;
+                }
+                IconButton {
+                    width: 40px;
+                    height: 40px;
+                    visible: stage.buttons-fade > 0;
+                    fade: stage.buttons-fade;
+                    tint: root.ink2;
+                    icon: Icons.more;
+                    label: @tr("More");
+                    filled: true;
+                    clicked => {
+                        NowPlayingData.more(self.absolute-position.x + self.width - 4px, self.absolute-position.y + self.height, self.absolute-position.y);
+                    }
                 }
             }
         }

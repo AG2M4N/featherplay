@@ -88,16 +88,20 @@ export component ScrobblingSection inherits Group {
                         label: @tr("Connect");
                         clicked => { SettingsData.lastfm-connect(); }
                     }
-                    if SettingsData.lastfm-state == LastfmState.waiting: Pill {
-                        height: 32px;
-                        label: @tr("Cancel");
-                        clicked => { SettingsData.lastfm-cancel(); }
-                    }
-                    if SettingsData.lastfm-state == LastfmState.waiting: Pill {
-                        height: 32px;
-                        label: @tr("I've approved it");
-                        solid: true;
-                        clicked => { SettingsData.lastfm-approved(); }
+                    // Shown together: one `if` for them, spaced as the row spaces them.
+                    if SettingsData.lastfm-state == LastfmState.waiting: HorizontalLayout {
+                        spacing: Theme.s2;
+                        Pill {
+                            height: 32px;
+                            label: @tr("Cancel");
+                            clicked => { SettingsData.lastfm-cancel(); }
+                        }
+                        Pill {
+                            height: 32px;
+                            label: @tr("I've approved it");
+                            solid: true;
+                            clicked => { SettingsData.lastfm-approved(); }
+                        }
                     }
                     if root.lastfm-on: Pill {
                         height: 32px;
@@ -148,20 +152,24 @@ export component ScrobblingSection inherits Group {
                     label: @tr("Add token…");
                     clicked => { SettingsData.open-dialog(SettingsDialog.listenbrainz-token); }
                 }
-                if SettingsData.listenbrainz-state == ListenBrainzState.signed-in: Pill {
-                    height: 32px;
-                    label: @tr("Change token…");
-                    clicked => { SettingsData.open-dialog(SettingsDialog.listenbrainz-token); }
-                }
-                if SettingsData.listenbrainz-state == ListenBrainzState.signed-in: Pill {
-                    height: 32px;
-                    label: @tr("Remove");
-                    clicked => { SettingsData.listenbrainz-remove(); }
-                }
-                if SettingsData.listenbrainz-state == ListenBrainzState.signed-in: ExpandButton {
-                    label: "ListenBrainz";
-                    open: listenbrainz.open;
-                    clicked => { listenbrainz.flip(); }
+                // Shown together: one `if` for them, spaced as the row spaces them.
+                if SettingsData.listenbrainz-state == ListenBrainzState.signed-in: HorizontalLayout {
+                    spacing: Theme.s2;
+                    Pill {
+                        height: 32px;
+                        label: @tr("Change token…");
+                        clicked => { SettingsData.open-dialog(SettingsDialog.listenbrainz-token); }
+                    }
+                    Pill {
+                        height: 32px;
+                        label: @tr("Remove");
+                        clicked => { SettingsData.listenbrainz-remove(); }
+                    }
+                    ExpandButton {
+                        label: "ListenBrainz";
+                        open: listenbrainz.open;
+                        clicked => { listenbrainz.flip(); }
+                    }
                 }
             }
             listenbrainz := ExpanderBody {
@@ -249,18 +257,22 @@ export component ScrobblingSection inherits Group {
                     label: @tr("Clear…");
                     clicked => { root.confirm-clear = true; }
                 }
-                if root.confirm-clear: Pill {
-                    height: 32px;
-                    label: @tr("Cancel");
-                    clicked => { root.confirm-clear = false; }
-                }
-                if root.confirm-clear: Pill {
-                    height: 32px;
-                    label: @tr("Clear");
-                    solid: true;
-                    clicked => {
-                        root.confirm-clear = false;
-                        SettingsData.clear-stats();
+                // Shown together: one `if` for them, spaced as the row spaces them.
+                if root.confirm-clear: HorizontalLayout {
+                    spacing: Theme.s2;
+                    Pill {
+                        height: 32px;
+                        label: @tr("Cancel");
+                        clicked => { root.confirm-clear = false; }
+                    }
+                    Pill {
+                        height: 32px;
+                        label: @tr("Clear");
+                        solid: true;
+                        clicked => {
+                            root.confirm-clear = false;
+                            SettingsData.clear-stats();
+                        }
                     }
                 }
             }

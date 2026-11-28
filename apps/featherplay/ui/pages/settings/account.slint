@@ -1,4 +1,5 @@
 // Settings' Account section, one card: the music account, updates, and About.
+import { Theme } from "../../theme.slint";
 import { Nav, PageKind } from "../../nav.slint";
 import { SettingId, SettingKey, SettingsData } from "data.slint";
 import { Group, SettingRow, Topic, ToggleRow } from "rows.slint";
@@ -32,18 +33,22 @@ export component AccountSection inherits Group {
                 label: @tr("Sign out");
                 clicked => { root.confirm-sign-out = true; }
             }
-            if SettingsData.signed-in && root.confirm-sign-out: Pill {
-                height: 32px;
-                label: @tr("Cancel");
-                clicked => { root.confirm-sign-out = false; }
-            }
-            if SettingsData.signed-in && root.confirm-sign-out: Pill {
-                height: 32px;
-                label: @tr("Sign out");
-                solid: true;
-                clicked => {
-                    root.confirm-sign-out = false;
-                    SettingsData.sign-out();
+            // Shown together: one `if` for them, spaced as the row spaces them.
+            if SettingsData.signed-in && root.confirm-sign-out: HorizontalLayout {
+                spacing: Theme.s2;
+                Pill {
+                    height: 32px;
+                    label: @tr("Cancel");
+                    clicked => { root.confirm-sign-out = false; }
+                }
+                Pill {
+                    height: 32px;
+                    label: @tr("Sign out");
+                    solid: true;
+                    clicked => {
+                        root.confirm-sign-out = false;
+                        SettingsData.sign-out();
+                    }
                 }
             }
         }
