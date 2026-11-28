@@ -6,6 +6,77 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-11-28
+
+### Added
+
+- **Stats**: a new page under History shows what you've played on this PC, by Week, Month,
+  Year or All time, and lets you step back through earlier ones. It shows the time you
+  listened, your plays, the artists and songs new to you, and your daily average. A bar
+  stands for each day, and the page lists your top songs, artists and albums and your
+  listening by hour and by weekday. Year adds a short summary. A song counts as a play after
+  30 seconds. Artist and album pages and the song menu show how often you've played them,
+  and when you first did. The record stays on this PC and nothing is sent. Settings ›
+  Scrobbling › Stats turns it off (**Keep listening stats**, on by default) or clears it. It
+  can also bring in your past listens from ListenBrainz, each marked as brought in, and take
+  them out again.
+- **Fold the sidebar at any width** ([#19](https://github.com/candygoogy/featherplay/issues/19)):
+  the new button before Back and Forward, or `Ctrl+B`, folds the sidebar to its icons and
+  back. The page glides with it, and the choice is kept for the next start. Folded, each icon
+  shows a tip with its name. In a narrow window, where the sidebar is already folded, the
+  button opens the full sidebar over the page.
+- **Mica backgrounds on Windows 11** ([#13](https://github.com/candygoogy/featherplay/issues/13)):
+  Settings › Window › Background offers Solid (as before, the default), Mica and Mica Alt,
+  which tint the window with your wallpaper, Mica Alt more strongly. As in Windows' own apps,
+  the sidebar, the top row and Up next sit on the material, the page sits on a layer of its
+  own, and the player bar floats as a layer under it. With Windows' transparency effects off,
+  or a contrast theme, the window stays Solid, and Settings says why. The choice needs
+  Windows 11 22H2 or later and isn't shown elsewhere.
+
+### Changed
+
+- **Smoother throughout**: drawing with the graphics card, a frame now draws only what
+  changed, and each cover is kept once on the graphics card. The shaders it compiles are kept
+  on disk, so later starts and the first opening of a page skip that step. The window sends
+  frames to the display one at a time, without a frame of delay. Home, Explore and the artist
+  page make the cards past the window's edge in the frames after the first, so they open
+  sooner. Settings skips its sections far out of view while it scrolls, and the seek line
+  moves a pixel at a time, at most 30 times a second.
+- **Less memory**: featherplay lets go of graphics memory it no longer uses. That includes the
+  kept frame when the window is idle, the leftovers of a run of resizes, and textures unused
+  for 15 seconds. A hidden window lets go of all of it at once. It also runs fewer background
+  threads.
+- **Keys move things as their click does**: `Ctrl+B`'s sidebar, the drawer, `Alt+←`'s page
+  and `Esc` animate as their buttons do. `Esc` closes a little quicker than it opens. A key
+  held down, or pressed again before the move ends, still lands at once, and with animations
+  off nothing moves.
+- **Now playing opens and closes in one movement**: with Up next open, its panel eases from the
+  side into Now playing's card and back, keeping its rows. The page fades over the next one
+  as it rises.
+- **Settings' fold-outs, chips and switches**: opening a fold-out no longer moves the rows
+  beside it, a chip's label eases with its fill, and a switch's knob eases its colour and size
+  as it slides.
+- **Last.fm**: scrobbling works as in 0.8.0, with featherplay's own key. Should Last.fm ever
+  refuse that key, featherplay stops sending to it and keeps your scrobbles waiting. The
+  Last.fm row then says so, and a dialog tells you once. The API settings dialog notes that a
+  new Last.fm key needs Last.fm Pro, while existing keys keep working.
+
+### Fixed
+
+- **The seek bar on Windows' media card works**: dragging it in the taskbar's media flyout,
+  or the quick settings' (`Win+A`), now moves through the song.
+- **A window back from the tray shows its covers at once**, instead of blank tiles that faded
+  in one by one.
+- **"Timed by line" waits for lyrics timed by the word**: it showed as soon as lyrics timed by
+  the line arrived, while Lyrictified or Unison could still answer. When better-timed lyrics
+  replace them, the lines keep their translation and romanization.
+- **Hover fades**: a song row's heart and menu button, and a card's title underline, fade in
+  and out with the row's or card's hover, instead of appearing at once.
+- **A playlist drag scrolls evenly at the list's edge**, and the lists' scroll bars follow
+  reduced motion.
+- **Sound no longer stalls while the disk is busy**: the decoder tops up its buffer earlier,
+  and bringing in past listens no longer holds up the music.
+
 ## [0.8.0] - 2026-11-27
 
 ### Added
@@ -1125,7 +1196,8 @@ as a per-user installer or a portable exe.
 - A Language setting. featherplay ships in English and is ready for translations
   (CONTRIBUTING.md says how to add one).
 
-[Unreleased]: https://github.com/candygoogy/featherplay/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/candygoogy/featherplay/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/candygoogy/featherplay/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/candygoogy/featherplay/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/candygoogy/featherplay/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/candygoogy/featherplay/compare/v0.6.1...v0.6.2
