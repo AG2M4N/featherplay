@@ -1,7 +1,7 @@
 # Vendored: i-slint-renderer-skia 1.19.1
 
-This is the crate as published on crates.io, with thirty changes. They keep the numbers they
-had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 36 came after); 1, 2, 3, 20, 21 and 23
+This is the crate as published on crates.io, with thirty-one changes. They keep the numbers they
+had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 37 came after); 1, 2, 3, 20, 21 and 23
 went with 1.19 (see the end). The workspace `Cargo.toml` swaps it in with `[patch.crates-io]`.
 
 4. `software_surface.rs`: `PRESENTED_PIXELS`, a process-wide count of the physical pixels the
@@ -412,6 +412,21 @@ Change 36 makes the device without wgpu's indirect-call checks (2026-11-28):
     the earlier "no change" with that variable measured nothing. To check: the log's `window
     ready` and `Play taken`, starts n=6.
 
+Change 37 turns off Skia's internal multisampling on D3D12 (2026-11-28):
+
+37. `wgpu_30_surface/dx12.rs`, `make_dx12_context` (marked `featherplay patch (GPU)`): the Skia
+    context is made with `internal_multisample_count = 0` instead of Skia's default of 4, so
+    Ganesh takes no code path that draws through an MSAA target of its own. Slint sets it only
+    for drivers that get it wrong (GL, and Vulkan on Vivante). Checked with offscreen GPU
+    snapshots (a temporary hook giving the offscreen window a wgpu surface; 11 pages, dark at
+    1568x980 and light at 2x): pixel for pixel the same, and Skia's resource cache held the
+    same resources and bytes (Home, the lyrics and the album's menu at 2560x1440, 1.5x), so on
+    these pages Skia made no MSAA target either way; the option keeps it from making one
+    where a path would. Not taken: `reduced_shader_variations`, which changed 900 to 4,100
+    pixels a page (antialiased corners and icon edges, up to 108 of 255 at the title bar's
+    maximise square) and didn't make the first frame any quicker. To check: the dedicated
+    GPU memory shown (PDH).
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -466,6 +481,7 @@ featherplay uses.
 | 34 one GPU frame queued | Windows | By the `gpu` feature, as 29 | The window's wgpu surface; software has no swapchain. |
 | 35 no optional wgpu feature, FXC | Windows | By the `gpu` feature, as 29 | The GPU's device; the compiler option is D3D12's. |
 | 36 no indirect-call validation | Windows | By the `gpu` feature, as 29 | The GPU's device. |
+| 37 no internal MSAA on D3D12 | Windows | `target_family = "windows"` (the D3D12 module), reached by the `gpu` feature | Skia's D3D12 context. |
 
 ## Why
 

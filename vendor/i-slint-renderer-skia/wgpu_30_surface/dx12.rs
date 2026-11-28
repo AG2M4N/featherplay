@@ -172,5 +172,9 @@ pub unsafe fn make_dx12_context(
         })
     };
 
-    unsafe { skia_safe::gpu::direct_contexts::make_d3d(&backend.unwrap(), None) }
+    // featherplay patch (GPU): no internal multisampling, so Skia never makes a window-sized
+    // MSAA target of its own (frames came out the same, pixel for pixel, without it).
+    let mut options = skia_safe::gpu::ContextOptions::new();
+    options.internal_multisample_count = 0;
+    unsafe { skia_safe::gpu::direct_contexts::make_d3d(&backend.unwrap(), Some(&options)) }
 }
