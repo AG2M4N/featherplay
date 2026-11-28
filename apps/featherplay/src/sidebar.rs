@@ -278,10 +278,9 @@ fn load_library(ctx: &Rc<Ctx>) {
         l.session
     });
     if let Some(key) = key {
-        let task = ctx
-            .catalog
-            .runtime()
-            .spawn_blocking(move || Kept::load(&LibraryCache::new(&Paths::resolve()), &key));
+        let task = featherplay_controller::task::blocking_on(ctx.catalog.runtime(), move || {
+            Kept::load(&LibraryCache::new(&Paths::resolve()), &key)
+        });
         let c = ctx.clone();
         let spawned = slint::spawn_local(async move {
             let kept = task.await.unwrap_or_default();

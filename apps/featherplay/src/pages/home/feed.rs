@@ -218,7 +218,7 @@ pub(super) fn show_cached(ctx: &Rc<Ctx>) {
     let started = Instant::now();
     let busy = Busy::start();
     let key = owner.key.clone();
-    let task = ctx.catalog.runtime().spawn_blocking(move || {
+    let task = featherplay_controller::task::blocking_on(ctx.catalog.runtime(), move || {
         LibraryCache::new(&Paths::resolve()).load::<CachedFeed>(&key, LibraryList::Home)
     });
     let ctx = ctx.clone();

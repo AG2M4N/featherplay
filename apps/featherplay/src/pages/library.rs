@@ -235,7 +235,7 @@ fn show_cached(ctx: &Rc<Ctx>, tab: LibraryTab, started: Instant) {
     };
     let (visit, generation_then) = (ctx.visit(), generation());
     let busy = Busy::start();
-    let task = ctx.catalog.runtime().spawn_blocking(move || {
+    let task = featherplay_controller::task::blocking_on(ctx.catalog.runtime(), move || {
         let paths = Paths::resolve();
         let key = key.resolve(&paths);
         Lists::read(&LibraryCache::new(&paths), &key, tab)

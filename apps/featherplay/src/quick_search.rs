@@ -878,7 +878,7 @@ fn load_kept(ctx: &Rc<Ctx>, then: impl FnOnce(&Rc<Ctx>) + 'static) {
         return;
     }
     let busy = crate::busy::Busy::start();
-    let task = ctx.catalog.runtime().spawn_blocking(load_recent);
+    let task = featherplay_controller::task::blocking_on(ctx.catalog.runtime(), load_recent);
     let c = ctx.clone();
     let spawned = slint::spawn_local(async move {
         let read = task.await.unwrap_or_default();

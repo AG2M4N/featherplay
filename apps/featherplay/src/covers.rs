@@ -925,7 +925,7 @@ async fn off_thread<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
     let _permit = DECODING.acquire().await.map_err(|e| e.to_string())?;
-    tokio::task::spawn_blocking(work)
+    featherplay_controller::task::blocking(work)
         .await
         .map_err(|e| e.to_string())
 }

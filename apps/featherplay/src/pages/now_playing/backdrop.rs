@@ -233,7 +233,7 @@ fn make(ctx: &Rc<Ctx>, want: Key, small: Vec<Rgb>) {
     let key = want.clone();
     ctx.load(
         move |_| async move {
-            tokio::task::spawn_blocking(move || bake(&small, &key, 1))
+            featherplay_controller::task::blocking(move || bake(&small, &key, 1))
                 .await
                 .ok()
                 .flatten()
@@ -374,7 +374,7 @@ pub fn prepare(ctx: &Rc<Ctx>, url: &str, small: [Vec<Rgb>; 2], cards: [Rgb; 2]) 
     let made_for = key.clone();
     ctx.load(
         move |_| async move {
-            tokio::task::spawn_blocking(move || bake(&small, &made_for, 1))
+            featherplay_controller::task::blocking(move || bake(&small, &made_for, 1))
                 .await
                 .ok()
                 .flatten()

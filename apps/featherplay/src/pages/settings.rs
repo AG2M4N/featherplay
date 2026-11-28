@@ -509,7 +509,7 @@ pub fn open(ctx: &Rc<Ctx>) {
     ctx.send(Action::Account(AccountAction::LocalApiCheck));
     ctx.load_for_page(
         |_| async {
-            tokio::task::spawn_blocking(featherplay_audio::output_devices)
+            featherplay_controller::task::blocking(featherplay_audio::output_devices)
                 .await
                 .unwrap_or_default()
         },

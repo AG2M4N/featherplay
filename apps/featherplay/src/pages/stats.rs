@@ -119,7 +119,7 @@ pub fn open(ctx: &Rc<Ctx>) {
     let dir = featherplay_store::stats::dir(&Paths::resolve());
     ctx.load_for_page(
         move |_| async move {
-            tokio::task::spawn_blocking(move || {
+            featherplay_controller::task::blocking(move || {
                 let now = Now::current();
                 match demo {
                     Some(rows) => stats::view_of(&rows, ask, now),
@@ -143,7 +143,7 @@ pub fn clear(ctx: &Rc<Ctx>) {
     let dir = featherplay_store::stats::dir(&Paths::resolve());
     ctx.load(
         move |_| async move {
-            tokio::task::spawn_blocking(move || stats::remove(&dir, None))
+            featherplay_controller::task::blocking(move || stats::remove(&dir, None))
                 .await
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()))
@@ -224,7 +224,7 @@ fn show_brought_in_quietly(ctx: &Rc<Ctx>) {
     let dir = featherplay_store::stats::dir(&Paths::resolve());
     ctx.load(
         move |_| async move {
-            tokio::task::spawn_blocking(move || stats::brought_in(&dir))
+            featherplay_controller::task::blocking(move || stats::brought_in(&dir))
                 .await
                 .unwrap_or_default()
         },
@@ -251,7 +251,7 @@ pub fn take_out(ctx: &Rc<Ctx>) {
     let dir = featherplay_store::stats::dir(&Paths::resolve());
     ctx.load(
         move |_| async move {
-            tokio::task::spawn_blocking(move || {
+            featherplay_controller::task::blocking(move || {
                 stats::remove(&dir, Some(&|r: &PlayRecord| r.src.is_some()))
             })
             .await
@@ -282,7 +282,7 @@ pub fn header_line(
     }
     ctx.load_for_page(
         move |_| async move {
-            tokio::task::spawn_blocking(move || stats::counts(&dir, of, &key))
+            featherplay_controller::task::blocking(move || stats::counts(&dir, of, &key))
                 .await
                 .ok()
                 .flatten()
@@ -320,7 +320,7 @@ pub fn menu_line(ctx: &Rc<Ctx>, id: String) {
     let key = id.clone();
     ctx.load(
         move |_| async move {
-            tokio::task::spawn_blocking(move || stats::counts(&dir, CountOf::Song, &key))
+            featherplay_controller::task::blocking(move || stats::counts(&dir, CountOf::Song, &key))
                 .await
                 .ok()
                 .flatten()

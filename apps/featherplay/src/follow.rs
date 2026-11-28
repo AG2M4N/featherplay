@@ -537,7 +537,7 @@ fn extract(ctx: &Rc<Ctx>, url: String, generation: u64) {
         };
         c.load(
             move |_| async move {
-                tokio::task::spawn_blocking(move || work(&buffer))
+                featherplay_controller::task::blocking(move || work(&buffer))
                     .await
                     .ok()
                     .flatten()
@@ -635,7 +635,7 @@ pub fn prepare(ctx: &Rc<Ctx>, url: &str) {
         };
         c.load(
             move |_| async move {
-                tokio::task::spawn_blocking(move || work(&buffer))
+                featherplay_controller::task::blocking(move || work(&buffer))
                     .await
                     .ok()
                     .flatten()
@@ -883,7 +883,7 @@ pub fn washes(ctx: &Rc<Ctx>, img: &slint::Image, done: impl FnOnce(Washes) + 'st
     };
     ctx.load(
         move |_| async move {
-            tokio::task::spawn_blocking(move || {
+            featherplay_controller::task::blocking(move || {
                 Some(colour::washes(colour::dominant(&rgba_view(&buffer)?)))
             })
             .await
@@ -956,10 +956,12 @@ pub fn cover_seed(ctx: &Rc<Ctx>, img: &slint::Image, done: impl FnOnce(Lch) + 's
     };
     ctx.load(
         move |_| async move {
-            tokio::task::spawn_blocking(move || Some(colour::dominant(&rgba_view(&buffer)?)))
-                .await
-                .ok()
-                .flatten()
+            featherplay_controller::task::blocking(move || {
+                Some(colour::dominant(&rgba_view(&buffer)?))
+            })
+            .await
+            .ok()
+            .flatten()
         },
         move |_, _, seed| {
             if let Some(seed) = seed {
