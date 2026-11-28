@@ -1588,6 +1588,7 @@ dependencies = [
  "featherplay-core",
  "featherplay-proxy",
  "md-5",
+ "proptest",
  "reqwest",
  "serde",
  "serde_json",

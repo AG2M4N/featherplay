@@ -13,7 +13,10 @@
 //!   read of the account switcher: one it no longer lists falls back to the session's own.
 //!   A new sign-in starts on the session's own identity. Last.fm and ListenBrainz stay.
 //! - Last.fm: `get_token`, the approval page in the default browser, then `get_session`
-//!   when the user says they approved it; the key goes to `set_secret(LastfmSession)`.
+//!   when the user says they approved it; the key goes to `set_secret(LastfmSession)`. A key
+//!   Last.fm refused (`scrobbler::Refused`) isn't tried, and one it refuses now goes on that
+//!   list. When a connected built-in key is refused, the window says so until it reports it
+//!   showed it (`UiEvent::LastfmKeyRefused`, `LastfmRefusalShown`).
 //! - Last.fm API settings: the user's own key and secret go to `set_secret(LastfmApiKey,
 //!   LastfmApiSecret)` and replace the build's (`scrobbler::pick_keys`). Saving or removing
 //!   them signs out of Last.fm, since a session belongs to the key it was made with.
@@ -45,7 +48,10 @@ pub(super) use sign_in::saved_identity;
 use super::{Controller, Msg, UiEvent};
 use crate::catalog::Source;
 use crate::presence::{self, Presence};
-use crate::scrobbler::{LastfmKeys, Scrobblers, build_keys, lastfm_keys};
+use crate::scrobbler::{
+    KeyRefusal, KeySource, LastfmKeys, Scrobblers, build_keys, builtin_key_refused, fingerprint,
+    key_refused_text, lastfm_keys,
+};
 
 /// A cookie header. Its `Debug` never shows the value.
 pub struct Cookies(pub String);
@@ -88,6 +94,8 @@ pub enum AccountAction {
     Set(Change),
     /// The Settings page opened: report the Last.fm state.
     LastfmStatus,
+    /// The window showed `UiEvent::LastfmKeyRefused`: it isn't sent again.
+    LastfmRefusalShown,
     LastfmConnect,
     /// The user approved featherplay on the Last.fm page.
     LastfmApproved,
@@ -144,6 +152,8 @@ pub enum AccountEvent {
     Lastfm(LastfmStatus, Option<String>),
     /// Whether the user's own Last.fm API key is stored (else the build's is used).
     LastfmKeys { custom: bool },
+    /// Whether Last.fm refused featherplay's built-in key (for the Settings card).
+    BuiltinKeyRefused(bool),
     /// The ListenBrainz state, with a line to show if any.
     ListenBrainz(ListenBrainzStatus, Option<String>),
 }
@@ -168,6 +178,8 @@ pub(super) enum AccountMsg {
     ListenbrainzSaved(Result<String, String>),
     /// `Err((message, keep_token))`.
     LastfmSession(Result<(), (String, bool)>),
+    /// Last.fm refused the key with this fingerprint, from this source, while signing in.
+    LastfmKeyRefused(String, KeySource),
 }
 
 /// The account's own state in the controller.
@@ -190,6 +202,9 @@ impl Controller {
                 if self.account.lastfm_token.is_some() {
                     self.lastfm_event(LastfmStatus::Waiting, None);
                 }
+                (self.ui.events)(UiEvent::AccountNotice(AccountEvent::BuiltinKeyRefused(
+                    self.scrobblers.builtin_refused(),
+                )));
                 let tx = self.tx.clone();
                 crate::task::blocking_detached(&tokio::runtime::Handle::current(), move || {
                     let checked = AccountMsg::Checked {
@@ -201,6 +216,7 @@ impl Controller {
                 });
             }
             AccountAction::LastfmConnect => self.lastfm_connect(),
+            AccountAction::LastfmRefusalShown => self.scrobblers.told(),
             AccountAction::DiscordClear => {
                 if let Some(p) = &self.presence {
                     p.clear();
@@ -381,6 +397,10 @@ impl Controller {
                 self.restart_scrobbler();
                 self.lastfm_event(LastfmStatus::SignedIn, None);
             }
+            AccountMsg::LastfmKeyRefused(fp, source) => {
+                let refusal = self.scrobblers.refuse(fp, source, false);
+                self.key_refused(refusal);
+            }
             AccountMsg::LastfmSession(Err((why, keep))) => {
                 log!("Last.fm: no session: {why}");
                 if keep {
@@ -408,10 +428,23 @@ impl Controller {
         self.scrobblers.flush();
     }
 
+    /// Last.fm refused a key just now: the Settings card's flag, and the first time it's
+    /// the built-in key, the window says so.
+    pub(super) fn key_refused(&self, refusal: KeyRefusal) {
+        let builtin = refusal.builtin || self.scrobblers.builtin_refused();
+        (self.ui.events)(UiEvent::AccountNotice(AccountEvent::BuiltinKeyRefused(
+            builtin,
+        )));
+        if refusal.tell {
+            (self.ui.events)(UiEvent::LastfmKeyRefused(builtin_key_refused()));
+        }
+    }
+
     fn lastfm_connect(&mut self) {
         log!("Last.fm: asking for a token");
         self.lastfm_event(LastfmStatus::Opening, None);
         let tx = self.tx.clone();
+        let refused = self.scrobblers.refused().keys();
         crate::task::spawn_detached(async move {
             let keys = tokio::task::spawn_blocking(lastfm_keys)
                 .await
@@ -424,6 +457,13 @@ impl Controller {
                 let _ = tx.send(Msg::Account(AccountMsg::LastfmToken(Err(why.into()))));
                 return;
             };
+            let fp = fingerprint(&keys.key);
+            if refused.contains(&fp) {
+                log!("Last.fm: the API key was refused before; not asking");
+                let why = key_refused_text(keys.source).into();
+                let _ = tx.send(Msg::Account(AccountMsg::LastfmToken(Err(why))));
+                return;
+            }
             let asked = async {
                 let client = LastFm::new(&keys.key, &keys.secret, None)?;
                 let token = client.get_token().await?;
@@ -440,6 +480,12 @@ impl Controller {
                         Ok(()) => Ok((token, keys)),
                         Err(e) => Err(tr!("The browser didn't open: {}", e)),
                     }
+                }
+                Err(e) if e.is_key_refused() => {
+                    log!("Last.fm: the API key is refused ({e})");
+                    let refused = AccountMsg::LastfmKeyRefused(fp, keys.source);
+                    let _ = tx.send(Msg::Account(refused));
+                    Err(key_refused_text(keys.source).into())
                 }
                 Err(e) => Err(lastfm_error(&e)),
             };
@@ -478,6 +524,12 @@ impl Controller {
                     tr!("That approval expired. Connect again.").into(),
                     false,
                 )),
+                Err(e) if e.is_key_refused() => {
+                    log!("Last.fm: the API key is refused ({e})");
+                    let refused = AccountMsg::LastfmKeyRefused(fingerprint(&keys.key), keys.source);
+                    let _ = tx.send(Msg::Account(refused));
+                    Err((key_refused_text(keys.source).into(), false))
+                }
                 Err(e @ LastFmError::Http(_)) => Err((lastfm_error(&e), true)),
                 Err(e) => Err((lastfm_error(&e), false)),
             };
@@ -498,6 +550,9 @@ impl Controller {
             "Last.fm: {} the user's API key",
             if keys.is_some() { "saving" } else { "removing" }
         );
+        if let Some(k) = &keys {
+            self.scrobblers.forgive(&k.key);
+        }
         self.account.lastfm_token = None;
         self.settings.lastfm_enabled = false;
         self.save_settings();

@@ -326,6 +326,8 @@ export global SettingsData {
     // This build has a Last.fm API key of its own; the user has entered theirs.
     in property <bool> lastfm-builtin-key;
     in property <bool> lastfm-custom-key;
+    // Last.fm refused the build's key (it needs a paid plan since December 2026).
+    in property <bool> lastfm-builtin-refused;
     in property <LastfmState> lastfm-state;
     in property <string> lastfm-message;
     in property <bool> scrobble;

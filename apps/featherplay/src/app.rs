@@ -688,6 +688,7 @@ pub fn on_event(ev: UiEvent) {
         UiEvent::Toast(text) => toast::show(&ctx, text),
         UiEvent::AgeRestricted { signed_in } => crate::age_note::skipped(&ctx, signed_in),
         UiEvent::ToastError(text) => toast::show_error(&ctx, text),
+        UiEvent::LastfmKeyRefused(text) => pages::settings::key_refused(&ctx, text),
         UiEvent::RefusedByDns(text) => toast::show_error_with(
             &ctx,
             text,

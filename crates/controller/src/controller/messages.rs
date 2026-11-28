@@ -213,7 +213,9 @@ impl Controller {
                 return;
             }
             Msg::Scrobbled(sent) => {
-                self.scrobblers.sent(sent);
+                if let Some(refusal) = self.scrobblers.sent(sent) {
+                    self.key_refused(refusal);
+                }
                 return;
             }
             Msg::Radio(seed, result) => match result {

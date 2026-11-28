@@ -262,6 +262,10 @@ pub enum UiEvent {
     },
     /// A toast saying something went wrong: no sound output.
     ToastError(&'static str),
+    /// Last.fm refused featherplay's built-in key while connected with it: the text to show.
+    /// Sent at the refusal and at each start until the window answers
+    /// `AccountAction::LastfmRefusalShown` (`scrobbler::Refused`).
+    LastfmKeyRefused(&'static str),
     /// YouTube refuses songs while the DNS sends its hosts abroad: an error toast whose
     /// button turns on "Look up YouTube directly" (`Change::DnsOverHttps`).
     RefusedByDns(&'static str),

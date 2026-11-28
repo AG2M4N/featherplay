@@ -8,67 +8,67 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: ../../crates/controller/src/controller.rs:683
+#: ../../crates/controller/src/controller.rs:688
 msgid "No sound output found. Connect speakers or headphones."
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:330
+#: ../../crates/controller/src/controller/account.rs:346
 msgid "Your API key is saved. Connect to sign in to Last.fm with it."
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:332
+#: ../../crates/controller/src/controller/account.rs:348
 msgid "Using featherplay's API key again. Connect to sign in."
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:333
+#: ../../crates/controller/src/controller/account.rs:349
 msgid "Your API key is removed. Last.fm needs one to connect."
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:341
+#: ../../crates/controller/src/controller/account.rs:357
 msgid "Saving the API key failed: {}"
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:352
+#: ../../crates/controller/src/controller/account.rs:368
 msgid "Connected as {}. Listens go to your ListenBrainz profile."
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:441
+#: ../../crates/controller/src/controller/account.rs:481
 msgid "The browser didn't open: {}"
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:467
+#: ../../crates/controller/src/controller/account.rs:513
 msgid "Saving the session failed: {}"
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:473
+#: ../../crates/controller/src/controller/account.rs:519
 msgid ""
 "Last.fm hasn't been approved yet. Approve featherplay in the browser, then "
 "try again."
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:478
+#: ../../crates/controller/src/controller/account.rs:524
 msgid "That approval expired. Connect again."
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:526
+#: ../../crates/controller/src/controller/account.rs:581
 msgid "Saving the token failed: {}"
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:559
+#: ../../crates/controller/src/controller/account.rs:614
 msgid ""
 "ListenBrainz didn't accept that token. Copy it again from listenbrainz.org/"
 "settings."
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:564
+#: ../../crates/controller/src/controller/account.rs:619
 msgid "Couldn't reach ListenBrainz. Check the connection and try again."
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:585
+#: ../../crates/controller/src/controller/account.rs:640
 msgid "Couldn't reach Last.fm. Check the connection and try again."
 msgstr ""
 
-#: ../../crates/controller/src/controller/account.rs:587
+#: ../../crates/controller/src/controller/account.rs:642
 msgid "Last.fm said: {0} ({1})"
 msgstr ""
 
@@ -111,6 +111,19 @@ msgstr ""
 
 #: ../../crates/controller/src/controller/queue.rs:347
 msgid "Autoplay"
+msgstr ""
+
+#: ../../crates/controller/src/scrobbler.rs:91
+msgid ""
+"Last.fm now asks apps to pay for their keys, so featherplay's built-in key "
+"stopped working. To keep scrobbling to Last.fm, add your own API key "
+"(Last.fm Pro) in Settings › Last.fm, or switch to ListenBrainz (free)."
+msgstr ""
+
+#: ../../crates/controller/src/scrobbler.rs:100
+msgid ""
+"Last.fm refused this API key. Check it under API settings, or switch to "
+"ListenBrainz."
 msgstr ""
 
 #: ../../crates/controller/src/updates.rs:830 src/updates.rs:199
@@ -695,8 +708,8 @@ msgid "Check for updates"
 msgstr ""
 
 #: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:150
-#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:150 ui/pages/home.slint:837 ui/pages/lyrics.slint:780
-#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:150 ui/pages/home.slint:837 ui/pages/lyrics.slint:780
+#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:150 ui/pages/home.slint:838 ui/pages/lyrics.slint:780
+#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:150 ui/pages/home.slint:838 ui/pages/lyrics.slint:780
 msgid "Try again"
 msgstr ""
 
@@ -937,17 +950,21 @@ msgstr ""
 msgid "Another app already uses {}. Pick another key."
 msgstr ""
 
-#: src/pages/settings/scrobbling.rs:107
+#: src/pages/settings/scrobbling.rs:64
+msgid "Open Settings"
+msgstr ""
+
+#: src/pages/settings/scrobbling.rs:134
 msgid "Enter both the API key and the shared secret."
 msgstr ""
 
-#: src/pages/settings/scrobbling.rs:108
+#: src/pages/settings/scrobbling.rs:135
 msgid ""
 "A Last.fm API key and its shared secret are 32 letters and digits each. Copy "
 "them again from last.fm/api/accounts."
 msgstr ""
 
-#: src/pages/settings/scrobbling.rs:123
+#: src/pages/settings/scrobbling.rs:150
 msgid "Paste your user token first."
 msgstr ""
 
@@ -1622,8 +1639,8 @@ msgctxt "search keywords"
 msgid "launcher, hotkey, shortcut"
 msgstr ""
 
-#: src/pages/settings/search.rs:617 ui/pages/home.slint:699
-#: src/pages/settings/search.rs:617 ui/pages/home.slint:699
+#: src/pages/settings/search.rs:617 ui/pages/home.slint:700
+#: src/pages/settings/search.rs:617 ui/pages/home.slint:700
 msgid "Shortcuts"
 msgstr ""
 
@@ -2252,101 +2269,101 @@ msgstr ""
 msgid "That sign-in didn't work"
 msgstr ""
 
-#: src/pages/sign_in.rs:246
+#: src/pages/sign_in.rs:247
 msgid "The sign-in window didn't open"
 msgstr ""
 
-#: src/pages/sign_in.rs:247
+#: src/pages/sign_in.rs:248
 msgid "Try again, or use another way below."
 msgstr ""
 
-#: src/pages/sign_in.rs:264
+#: src/pages/sign_in.rs:265
 msgid "Finish signing in in the other window. It closes by itself."
 msgstr ""
 
-#: src/pages/sign_in.rs:266
+#: src/pages/sign_in.rs:267
 msgid "Pick or add a Google account in the sign-in window"
 msgstr ""
 
-#: src/pages/sign_in.rs:294 src/pages/sign_in.rs:523 src/pages/sign_in.rs:597
+#: src/pages/sign_in.rs:295 src/pages/sign_in.rs:524 src/pages/sign_in.rs:598
 msgid "Checking the session…"
 msgstr ""
 
-#: src/pages/sign_in.rs:299
+#: src/pages/sign_in.rs:300
 msgid "The sign-in window closed"
 msgstr ""
 
-#: src/pages/sign_in.rs:300 src/pages/sign_in.rs:519
+#: src/pages/sign_in.rs:301 src/pages/sign_in.rs:520
 msgid "It closed before you finished signing in. Try again when you're ready."
 msgstr ""
 
-#: src/pages/sign_in.rs:311
+#: src/pages/sign_in.rs:312
 msgid "The sign-in window stopped"
 msgstr ""
 
-#: src/pages/sign_in.rs:312
+#: src/pages/sign_in.rs:313
 msgid "Something went wrong inside it. Try again, or use another way below."
 msgstr ""
 
-#: src/pages/sign_in.rs:477
+#: src/pages/sign_in.rs:478
 msgid ""
 "Sign in in {}, then close that window. featherplay picks up the session once "
 "it's closed."
 msgstr ""
 
-#: src/pages/sign_in.rs:506
+#: src/pages/sign_in.rs:507
 msgid "Closing {}…"
 msgstr ""
 
-#: src/pages/sign_in.rs:541
+#: src/pages/sign_in.rs:542
 msgid "{} closed"
 msgstr ""
 
-#: src/pages/sign_in.rs:544
+#: src/pages/sign_in.rs:545
 msgid "{} closed after 15 minutes"
 msgstr ""
 
-#: src/pages/sign_in.rs:545
+#: src/pages/sign_in.rs:546
 msgid ""
 "featherplay closes it when it stays open that long, and found no sign-in in "
 "it. Try again when you're ready."
 msgstr ""
 
-#: src/pages/sign_in.rs:554
+#: src/pages/sign_in.rs:555
 msgid "{} isn't on this PC"
 msgstr ""
 
-#: src/pages/sign_in.rs:561
+#: src/pages/sign_in.rs:562
 msgid "{} didn't start"
 msgstr ""
 
-#: src/pages/sign_in.rs:565
+#: src/pages/sign_in.rs:566
 msgid "{} didn't let featherplay in"
 msgstr ""
 
-#: src/pages/sign_in.rs:567
+#: src/pages/sign_in.rs:568
 msgid "A setting on this PC may block it. Sign in with Google works without it."
 msgstr ""
 
-#: src/pages/sign_in.rs:569
+#: src/pages/sign_in.rs:570
 msgid ""
 "A setting on this PC may block it. Pasting from any browser works without it."
 msgstr ""
 
-#: src/pages/sign_in.rs:576
+#: src/pages/sign_in.rs:577
 msgid "featherplay couldn't read the sign-in from {}"
 msgstr ""
 
-#: src/pages/sign_in.rs:631
+#: src/pages/sign_in.rs:632
 msgid "Paste what you copied first."
 msgstr ""
 
-#: src/pages/sign_in.rs:634
+#: src/pages/sign_in.rs:635
 msgid ""
 "featherplay can't read that. Right-click the request and pick Copy as cURL."
 msgstr ""
 
-#: src/pages/sign_in.rs:642
+#: src/pages/sign_in.rs:643
 msgid ""
 "That isn't from a signed-in tab. Copy it again from music.youtube.com while "
 "you're signed in."
@@ -3330,31 +3347,31 @@ msgstr ""
 msgid "Pinned"
 msgstr ""
 
-#: ui/pages/home.slint:571 ui/pages/home.slint:607
+#: ui/pages/home.slint:572 ui/pages/home.slint:608
 msgid "{} more"
 msgstr ""
 
-#: ui/pages/home.slint:642 ui/pages/home.slint:656
+#: ui/pages/home.slint:643 ui/pages/home.slint:657
 msgid "Pin what you play most"
 msgstr ""
 
-#: ui/pages/home.slint:643 ui/pages/home.slint:663
+#: ui/pages/home.slint:644 ui/pages/home.slint:664
 msgid "Right-click a playlist, album or artist"
 msgstr ""
 
-#: ui/pages/home.slint:802
+#: ui/pages/home.slint:803
 msgid "Loading more of Home"
 msgstr ""
 
-#: ui/pages/home.slint:827 ui/pages/home.slint:832
+#: ui/pages/home.slint:828 ui/pages/home.slint:833
 msgid "More of Home didn’t load"
 msgstr ""
 
-#: ui/pages/home.slint:926
+#: ui/pages/home.slint:927
 msgid "Nothing on Home yet"
 msgstr ""
 
-#: ui/pages/home.slint:927
+#: ui/pages/home.slint:928
 msgid "Home fills in as you listen. Use Search to find something to play."
 msgstr ""
 

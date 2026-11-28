@@ -189,6 +189,7 @@ pub fn notice(ctx: &Rc<Ctx>, ev: AccountEvent) {
         AccountEvent::SessionExpired => data.set_expired(true),
         AccountEvent::Lastfm(status, message) => settings::lastfm_changed(ctx, status, message),
         AccountEvent::LastfmKeys { custom } => settings::lastfm_keys_changed(ctx, custom),
+        AccountEvent::BuiltinKeyRefused(refused) => settings::builtin_key_refused(ctx, refused),
         AccountEvent::ListenBrainz(status, message) => {
             settings::listenbrainz_changed(ctx, status, message)
         }

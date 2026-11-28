@@ -41,6 +41,33 @@ pub fn lastfm_keys_changed(ctx: &Rc<Ctx>, custom: bool) {
     ui.global::<SettingsData>().set_lastfm_custom_key(custom);
 }
 
+/// Whether Last.fm refused featherplay's built-in key.
+pub fn builtin_key_refused(ctx: &Rc<Ctx>, refused: bool) {
+    let Some(ui) = ctx.window() else { return };
+    ui.global::<SettingsData>()
+        .set_lastfm_builtin_refused(refused);
+}
+
+/// Last.fm refused the built-in key while connected (`UiEvent::LastfmKeyRefused`): a
+/// placeholder toast with a button to Settings > Last.fm, then the controller hears it was
+/// shown. With the window away (the tray), nothing: the next start asks again.
+pub fn key_refused(ctx: &Rc<Ctx>, text: &str) {
+    let Some(ui) = ctx.window() else { return };
+    let w = ui.window();
+    if !w.is_visible() || w.is_minimized() || ui.global::<crate::ui::Frame>().get_hidden() {
+        return;
+    }
+    crate::toast::show_for(
+        ctx,
+        crate::ui::ToastTone::Error,
+        text,
+        tr!("Open Settings"),
+        |c| super::search::open_at(c, crate::ui::SettingId::Lastfm, false),
+        std::time::Duration::from_secs(15),
+    );
+    ctx.send(Action::Account(AccountAction::LastfmRefusalShown));
+}
+
 /// The controller's ListenBrainz news.
 pub fn listenbrainz_changed(ctx: &Rc<Ctx>, status: ListenBrainzStatus, message: Option<String>) {
     let was = LISTENBRAINZ.with(|l| l.replace(status));
