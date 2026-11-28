@@ -316,8 +316,13 @@ pub(super) fn fetch(ctx: &Rc<Ctx>, track: Track) {
     }
     let use_lrclib = settings::lyrics_lrclib();
     let word_timed = settings::lyrics_word_timed();
-    LOOKUPS.with(|n| n.set(n.get() + 1));
+    let lookup = LOOKUPS.with(|n| {
+        n.set(n.get() + 1);
+        n.get()
+    });
     let id = track.id.clone();
+    // The fixtures ask neither.
+    let asks_words = word_timed && ctx.catalog.fixtures().is_none();
     let generation = STATE.with(|s| {
         let mut s = s.borrow_mut();
         if s.cache.len() >= MAX_CACHED {
@@ -325,6 +330,7 @@ pub(super) fn fetch(ctx: &Rc<Ctx>, track: Track) {
             s.cache.retain(|k, _| Some(k) == shown.as_ref());
         }
         s.cache.insert(id.clone(), Entry::Loading);
+        s.words_pending.start(id.clone(), lookup, asks_words);
         s.generation
     });
     let (stop, stopped) = oneshot::channel::<()>();
@@ -335,22 +341,44 @@ pub(super) fn fetch(ctx: &Rc<Ctx>, track: Track) {
             let stopped = async move {
                 let _ = stopped.await;
             };
-            look_up(source, use_lrclib, word_timed, track, stopped, move |a| {
-                answers.send(a).is_ok()
-            })
+            async move {
+                let each = answers.clone();
+                look_up(source, use_lrclib, word_timed, track, stopped, move |a| {
+                    each.send(Some(a)).is_ok()
+                })
+                .await;
+                // Every source answered or was dropped: none is pending any more.
+                let _ = answers.send(None);
+            }
         },
         move |ctx, ui, answer| {
-            if STATE.with(|s| s.borrow().generation != generation) {
-                return ControlFlow::Break(());
+            let flow = match answer {
+                _ if STATE.with(|s| s.borrow().generation != generation) => ControlFlow::Break(()),
+                None => ControlFlow::Break(()),
+                Some(answer) if std::mem::take(&mut first) => {
+                    first_answer(ctx, ui, &id, answer);
+                    ControlFlow::Continue(())
+                }
+                Some(answer) => better_answer(ctx, ui, &id, answer),
+            };
+            if flow.is_break() {
+                words_settled(ui, &id, lookup);
             }
-            if std::mem::take(&mut first) {
-                first_answer(ctx, ui, &id, answer);
-                ControlFlow::Continue(())
-            } else {
-                better_answer(ctx, ui, &id, answer)
-            }
+            flow
         },
     );
+}
+
+/// Lookup `lookup` for `id` ended, or its answers are no longer taken: if its lines show,
+/// the header may now say they have no timing by the word (`LyricsData.timed-by-line`).
+fn words_settled(ui: &crate::ui::AppWindow, id: &TrackId, lookup: u64) {
+    let shown = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.words_pending.ended(lookup) && s.shown.as_ref() == Some(id)
+    });
+    if shown {
+        ui.global::<LyricsData>().set_words_pending(false);
+    }
 }
 
 thread_local! {
@@ -1091,6 +1119,32 @@ mod tests {
         ])
         .await;
         assert_eq!(got, [("lrclib", ms(100)), ("lyrictified", ms(8000))]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_lookup_should_end_only_once_every_source_of_word_timing_said_none() {
+        // LRCLIB's lines show at 100 ms; "no timing by the word" only once Lyrictified's
+        // miss comes too, at 1.5 s (the lookup's end, `words_settled`).
+        let sources = vec![
+            after(1500, None),
+            after(300, None),
+            after(100, Some(("lrclib", false))),
+        ];
+        let (got, ended) = shown_until(sources, std::future::pending(), || {}).await;
+        assert_eq!(got, [("lrclib", ms(100))]);
+        assert_eq!(ended, ms(1500));
+        let mut pending = super::super::WordsPending::default();
+        let a = TrackId("a".into());
+        pending.start(a.clone(), 1, true);
+        assert!(pending.for_track(&a), "said while Lyrictified may answer");
+        assert!(!pending.ended(0), "ended by an older lookup");
+        assert!(
+            pending.ended(1) && !pending.for_track(&a),
+            "still waiting once the lookup ended"
+        );
+        // Lyrics timed by the word off: nothing is waited for.
+        pending.start(a.clone(), 2, false);
+        assert!(!pending.for_track(&a));
     }
 
     #[tokio::test(start_paused = true)]

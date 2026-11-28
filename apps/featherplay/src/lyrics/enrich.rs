@@ -25,11 +25,86 @@ const MAX_CACHED: usize = 64;
 const FEED_ROWS: usize = 4;
 const FEED_EVERY: Duration = Duration::from_millis(4);
 
+/// A song's lines and what was found for each of them: `None` for a line not asked for yet.
 #[derive(Clone, Debug, Default)]
 struct Cached {
     source: Vec<String>,
-    translation: Option<Vec<String>>,
-    romanization: Option<Vec<String>>,
+    translation: Vec<Option<String>>,
+    romanization: Vec<Option<String>>,
+}
+
+impl Cached {
+    /// `source`'s lines, each with what `old` (the song's lines before others took their
+    /// place) found for a line of the same text (`same_text`), so only new or changed lines
+    /// are asked for. A blank line needs nothing, nor one in Latin script a romanization.
+    fn new(source: Vec<String>, old: Option<&Cached>) -> Cached {
+        let mut known: HashMap<String, (Option<String>, Option<String>)> = HashMap::new();
+        if let Some(old) = old {
+            for ((line, translation), romanization) in old
+                .source
+                .iter()
+                .zip(&old.translation)
+                .zip(&old.romanization)
+            {
+                let found = known.entry(same_text(line)).or_default();
+                if found.0.is_none() {
+                    found.0.clone_from(translation);
+                }
+                if found.1.is_none() {
+                    found.1.clone_from(romanization);
+                }
+            }
+        }
+        let (translation, romanization) = source
+            .iter()
+            .map(|line| {
+                let (translation, romanization) =
+                    known.get(&same_text(line)).cloned().unwrap_or_default();
+                let none = || Some(String::new());
+                (
+                    translation.or_else(|| line.trim().is_empty().then(none).flatten()),
+                    romanization.or_else(|| (!service::has_non_latin(line)).then(none).flatten()),
+                )
+            })
+            .unzip();
+        Cached {
+            source,
+            translation,
+            romanization,
+        }
+    }
+}
+
+/// A line's text as lines are matched across a swap: without spaces, in lower case.
+fn same_text(line: &str) -> String {
+    line.chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// What to send for the lines with nothing `found` yet: those lines, the others blank (so
+/// not sent). `None` when every line has its answer.
+fn to_ask(source: &[String], found: &[Option<String>]) -> Option<Vec<String>> {
+    found.iter().any(Option::is_none).then(|| {
+        source
+            .iter()
+            .zip(found)
+            .map(|(line, found)| match found {
+                None => line.clone(),
+                Some(_) => String::new(),
+            })
+            .collect()
+    })
+}
+
+/// `batch`'s answers into the lines that had none; those already found stay.
+fn merge(found: &mut [Option<String>], batch: Batch) {
+    for (slot, answer) in found.iter_mut().zip(batch.lines) {
+        if slot.is_none() {
+            *slot = Some(answer.unwrap_or_default());
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -86,7 +161,7 @@ pub(super) fn init(ctx: &Rc<Ctx>, data: &LyricsData) {
         STATE.with(|state| state.borrow_mut().live = live);
         if live {
             if let Some(ui) = c.window() {
-                show_cached(&ui.global::<LyricsData>());
+                show_cached(&ui.global::<LyricsData>(), false);
             }
             request(&c);
         }
@@ -99,7 +174,7 @@ fn set_translation(ctx: &Rc<Ctx>, on: bool) {
     data.set_translation_on(on);
     settings::set_lyrics_translation(ctx, on);
     if on {
-        show_cached(&data);
+        show_cached(&data, false);
         request(ctx);
     } else {
         refresh_loading(&data);
@@ -112,7 +187,7 @@ fn set_romanization(ctx: &Rc<Ctx>, on: bool) {
     data.set_romanization_on(on);
     settings::set_lyrics_romanization(ctx, on);
     if on {
-        show_cached(&data);
+        show_cached(&data, false);
         request(ctx);
     } else {
         refresh_loading(&data);
@@ -122,12 +197,16 @@ fn set_romanization(ctx: &Rc<Ctx>, on: bool) {
 /// Another song or another set of words for this song came to the view.
 pub(super) fn lines_changed(ctx: &Rc<Ctx>, data: &LyricsData, id: &TrackId, source: Vec<String>) {
     let has_non_latin = source.iter().any(|line| service::has_non_latin(line));
-    STATE.with(|state| {
+    // Other lines for the song showing (better ones swapped in, or chosen): they come at once,
+    // with what is kept for them, so no line loses its added text for a moment.
+    let swapped = STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let same = state
-            .current
-            .as_ref()
-            .is_some_and(|current| current.id == *id && current.source == source);
+        let (swapped, same) = state.current.as_ref().map_or((false, false), |current| {
+            (
+                current.id == *id,
+                current.id == *id && current.source == source,
+            )
+        });
         if !same {
             state.generation = state.generation.wrapping_add(1);
             let generation = state.generation;
@@ -137,23 +216,19 @@ pub(super) fn lines_changed(ctx: &Rc<Ctx>, data: &LyricsData, id: &TrackId, sour
                 generation,
             });
         }
-        let stale = state
-            .cache
-            .get(id)
-            .is_some_and(|cached| cached.source != source);
-        if stale {
-            state.cache.remove(id);
+        // Lines whose text stays keep what was found for them.
+        let cached = match state.cache.remove(id) {
+            Some(cached) if cached.source == source => cached,
+            old => Cached::new(source, old.as_ref()),
+        };
+        if state.cache.len() >= MAX_CACHED {
+            state.cache.clear();
         }
-        if state.cache.len() >= MAX_CACHED && !state.cache.contains_key(id) {
-            state.cache.retain(|cached_id, _| cached_id == id);
-        }
-        state.cache.entry(id.clone()).or_insert_with(|| Cached {
-            source,
-            ..Cached::default()
-        });
+        state.cache.insert(id.clone(), cached);
+        swapped
     });
     data.set_has_non_latin(has_non_latin);
-    show_cached(data);
+    show_cached(data, swapped);
     request(ctx);
 }
 
@@ -204,16 +279,17 @@ fn request(ctx: &Rc<Ctx>) {
             generation: current.generation,
             kind: Kind::Romanization,
         };
-        let translation = translation_on
-            && cached.translation.is_none()
-            && !state.jobs.contains(&translation_job);
-        let romanization = romanization_on
-            && cached.romanization.is_none()
-            && !state.jobs.contains(&romanization_job);
-        if translation {
+        // Only the lines with nothing found yet are sent.
+        let translation = (translation_on && !state.jobs.contains(&translation_job))
+            .then(|| to_ask(&cached.source, &cached.translation))
+            .flatten();
+        let romanization = (romanization_on && !state.jobs.contains(&romanization_job))
+            .then(|| to_ask(&cached.source, &cached.romanization))
+            .flatten();
+        if translation.is_some() {
             state.jobs.insert(translation_job);
         }
-        if romanization {
+        if romanization.is_some() {
             state.jobs.insert(romanization_job);
         }
         Some((current, translation, romanization))
@@ -222,42 +298,33 @@ fn request(ctx: &Rc<Ctx>) {
     };
 
     refresh_loading(&data);
-    if !translation && !romanization {
+    if translation.is_none() && romanization.is_none() {
         return;
     }
 
-    let id = current.id;
-    let source = current.source;
     let generation = current.generation;
-    let work_id = id.clone();
-    let work_source = source.clone();
     ctx.load(
         move |_| async move {
             let client = client();
-            let translation_result = if translation {
-                Some(match &client {
-                    Ok(client) => translate_song(client, &work_source)
+            let translation_result = match (&translation, &client) {
+                (None, _) => None,
+                (Some(lines), Ok(client)) => Some(
+                    translate_song(client, lines)
                         .await
                         .map_err(|e| e.to_string()),
-                    Err(e) => Err(e.clone()),
-                })
-            } else {
-                None
+                ),
+                (Some(_), Err(e)) => Some(Err(e.clone())),
             };
-            let romanization_result = if romanization {
-                Some(match &client {
-                    Ok(client) => client
-                        .romanize(&work_source)
-                        .await
-                        .map_err(|e| e.to_string()),
-                    Err(e) => Err(e.clone()),
-                })
-            } else {
-                None
+            let romanization_result = match (&romanization, &client) {
+                (None, _) => None,
+                (Some(lines), Ok(client)) => {
+                    Some(client.romanize(lines).await.map_err(|e| e.to_string()))
+                }
+                (Some(_), Err(e)) => Some(Err(e.clone())),
             };
             Answer {
-                id: work_id,
-                source: work_source,
+                id: current.id,
+                source: current.source,
                 generation,
                 translation: translation_result,
                 romanization: romanization_result,
@@ -291,13 +358,13 @@ fn apply(_: &Rc<Ctx>, ui: &crate::ui::AppWindow, answer: Answer) {
         {
             if let Some(result) = answer.translation {
                 match result {
-                    Ok(batch) => cached.translation = Some(strings(batch)),
+                    Ok(batch) => merge(&mut cached.translation, batch),
                     Err(e) => translation_error = Some(e),
                 }
             }
             if let Some(result) = answer.romanization {
                 match result {
-                    Ok(batch) => cached.romanization = Some(strings(batch)),
+                    Ok(batch) => merge(&mut cached.romanization, batch),
                     Err(e) => romanization_error = Some(e),
                 }
             }
@@ -314,7 +381,7 @@ fn apply(_: &Rc<Ctx>, ui: &crate::ui::AppWindow, answer: Answer) {
     if !current {
         return;
     }
-    show_cached(&data);
+    show_cached(&data, false);
     // A failure shows nothing: the lines stay as they are, and the next time these lyrics
     // come on screen they are asked for again.
     if let Some(error) = translation_error {
@@ -382,14 +449,6 @@ fn is_english(batch: &Batch) -> bool {
         .is_some_and(|language| language.starts_with("en"))
 }
 
-fn strings(batch: Batch) -> Vec<String> {
-    batch
-        .lines
-        .into_iter()
-        .map(Option::unwrap_or_default)
-        .collect()
-}
-
 fn client() -> Result<Client, String> {
     static CLIENT: OnceLock<Result<Client, String>> = OnceLock::new();
     CLIENT
@@ -416,36 +475,26 @@ fn refresh_loading(data: &LyricsData) {
     data.set_romanization_loading(romanization && data.get_romanization_on());
 }
 
-fn show_cached(data: &LyricsData) {
+/// Hands the views what is kept for the lines showing; `at_once` for lines just swapped in.
+fn show_cached(data: &LyricsData, at_once: bool) {
     let rows = STATE.with(|state| {
         let state = state.borrow();
         let current = state.current.as_ref()?;
         let cached = state.cache.get(&current.id)?;
         // Answered, with no line to add: an English song (or one Google left as it is). A
         // failure keeps no answer, so it never says so.
-        let needless = cached
-            .translation
-            .as_ref()
-            .is_some_and(|lines| lines.iter().all(String::is_empty));
+        let needless = !cached.translation.is_empty()
+            && cached.translation.iter().all(|t| t.as_deref() == Some(""));
+        let text = |found: &Option<String>| found.as_deref().unwrap_or("").into();
         Some((
             needless,
             cached
-                .source
+                .translation
                 .iter()
-                .enumerate()
-                .map(|(index, _)| LyricDecoration {
-                    translation: cached
-                        .translation
-                        .as_ref()
-                        .and_then(|lines| lines.get(index))
-                        .map_or("", String::as_str)
-                        .into(),
-                    romanization: cached
-                        .romanization
-                        .as_ref()
-                        .and_then(|lines| lines.get(index))
-                        .map_or("", String::as_str)
-                        .into(),
+                .zip(&cached.romanization)
+                .map(|(translation, romanization)| LyricDecoration {
+                    translation: text(translation),
+                    romanization: text(romanization),
                 })
                 .collect::<Vec<_>>(),
         ))
@@ -454,7 +503,7 @@ fn show_cached(data: &LyricsData) {
         data.set_translation_needless(needless);
         data.set_has_translation(rows.iter().any(|row| !row.translation.is_empty()));
         data.set_has_romanization(rows.iter().any(|row| !row.romanization.is_empty()));
-        feed(data, rows);
+        feed(data, rows, at_once);
     }
 }
 
@@ -465,11 +514,26 @@ fn blank() -> LyricDecoration {
     }
 }
 
-fn feed(data: &LyricsData, rows: Vec<LyricDecoration>) {
+/// Hands `rows` over a few per frame (all `at_once`). Until its turn, a row keeps what the
+/// views show for it (the same lines' rows, fewer answers), so a line never loses its text.
+fn feed(data: &LyricsData, rows: Vec<LyricDecoration>, at_once: bool) {
     FEED.with(Timer::stop);
-    let first = rows.len().min(FEED_ROWS);
-    let mut shown = vec![blank(); rows.len()];
-    shown[..first].clone_from_slice(&rows[..first]);
+    let first = if at_once {
+        rows.len()
+    } else {
+        rows.len().min(FEED_ROWS)
+    };
+    let showing = data.get_decorations();
+    let same_lines = showing.row_count() == rows.len();
+    let shown: Vec<LyricDecoration> = rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| match index < first {
+            true => row.clone(),
+            false if same_lines => showing.row_data(index).unwrap_or_else(blank),
+            false => blank(),
+        })
+        .collect();
     let model = Rc::new(VecModel::from(shown));
     data.set_decorations(ModelRc::from(model.clone()));
     if first == rows.len() {
@@ -570,13 +634,13 @@ pub(super) fn show_for_snapshot(data: &LyricsData, translating: bool) {
             return false;
         };
         if !translating {
-            cached.romanization = Some(SNAPSHOT_LINES.iter().map(|l| l.1.into()).collect());
-            cached.translation = Some(SNAPSHOT_LINES.iter().map(|l| l.2.into()).collect());
+            cached.romanization = SNAPSHOT_LINES.iter().map(|l| Some(l.1.into())).collect();
+            cached.translation = SNAPSHOT_LINES.iter().map(|l| Some(l.2.into())).collect();
         }
         true
     });
     if kept {
-        show_cached(data);
+        show_cached(data, false);
         refresh_loading(data);
     }
 }
@@ -585,13 +649,65 @@ pub(super) fn show_for_snapshot(data: &LyricsData, translating: bool) {
 mod tests {
     use super::*;
 
+    fn lines(texts: &[&str]) -> Vec<String> {
+        texts.iter().map(|t| (*t).to_string()).collect()
+    }
+
     #[test]
-    fn batch_entries_become_empty_strings_without_losing_their_indices() {
+    fn lines_swapped_in_keep_what_was_found_for_the_same_text_and_ask_only_for_the_rest() {
+        let old = Cached {
+            source: lines(&["朝起きて 今日は", "", "好奇心"]),
+            translation: vec![Some("This morning".into()), Some(String::new()), None],
+            romanization: vec![Some("asa okite".into()), Some(String::new()), None],
+        };
+        // The same lines, spaced otherwise: nothing found is asked for again.
+        let same = Cached::new(lines(&["朝起きて今日は", ""]), Some(&old));
+        assert_eq!(
+            same.translation,
+            [Some("This morning".into()), Some(String::new())]
+        );
+        assert_eq!(
+            same.romanization,
+            [Some("asa okite".into()), Some(String::new())]
+        );
+        assert_eq!(to_ask(&same.source, &same.translation), None, "asked again");
+        assert_eq!(
+            to_ask(&same.source, &same.romanization),
+            None,
+            "asked again"
+        );
+        // A new line (and one never answered): only those are sent, the rest blank.
+        let mut swapped = Cached::new(lines(&["♪", "朝起きて今日は", "好奇心", "Hey"]), Some(&old));
+        assert_eq!(
+            to_ask(&swapped.source, &swapped.translation),
+            Some(lines(&["♪", "", "好奇心", "Hey"]))
+        );
+        assert_eq!(
+            to_ask(&swapped.source, &swapped.romanization),
+            Some(lines(&["", "", "好奇心", ""])),
+            "a line in Latin script needs no romanization"
+        );
+        // Their answers fill those lines only, no answer as nothing to add.
         let batch = Batch {
-            lines: vec![Some("ichi".into()), None, Some("san".into())],
+            lines: vec![
+                None,
+                Some("Not this".into()),
+                Some("Curiosity".into()),
+                None,
+            ],
             detected_language: Some("ja".into()),
         };
-        assert_eq!(strings(batch), ["ichi", "", "san"]);
+        merge(&mut swapped.translation, batch);
+        assert_eq!(
+            swapped.translation,
+            [
+                Some(String::new()),
+                Some("This morning".into()),
+                Some("Curiosity".into()),
+                Some(String::new())
+            ]
+        );
+        assert_eq!(to_ask(&swapped.source, &swapped.translation), None);
     }
 
     #[test]

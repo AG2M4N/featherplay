@@ -133,9 +133,13 @@ export global LyricsData {
     in property <bool> lrclib: true;
     // Lyrictified and Unison are asked too (Settings' "Lyrics timed by the word").
     in property <bool> word-timed;
-    // Lyrics timed by the word were asked for, but the song's synced lines have none: they
-    // light up whole, and the full view's header says so ("Timed by line").
-    out property <bool> timed-by-line: self.word-timed && self.state == LyricsState.synced && self.word-lines.length == 0;
+    // Lyrictified or Unison may still answer for the lines showing (Rust's lookup, up to its
+    // 15 s): nobody says yet that they have no timing by the word.
+    in property <bool> words-pending;
+    // Lyrics timed by the word were asked for, every source of them answered, and the song's
+    // synced lines have none: they light up whole, and the full view's header says so
+    // ("Timed by line").
+    out property <bool> timed-by-line: self.word-timed && !self.words-pending && self.state == LyricsState.synced && self.word-lines.length == 0;
     // The full view is asked for and Now playing shows: Rust looks the song up.
     out property <bool> wanted: self.on && self.full && Nav.page == PageKind.now-playing;
     // Lines to show, or a lookup for them still going.

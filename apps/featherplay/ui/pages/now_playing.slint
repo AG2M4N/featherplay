@@ -1252,7 +1252,10 @@ export component NowPlayingPage inherits Rectangle {
             height: root.head-control;
             ink: root.ink2;
             visible: stage.by-line-shown && root.chrome > 0;
-            opacity: root.chrome;
+            opacity: root.chrome * self.appear;
+            // Fades in, said once Lyrictified and Unison have answered after the lines showed.
+            property <float> appear: stage.by-line-shown ? 1 : 0;
+            animate appear { duration: Theme.t-fast; easing: Curves.ease-out; }
         }
         lyrics-actions := HorizontalLayout {
             x: lyrics-pill.x - Theme.s3 - self.preferred-width;

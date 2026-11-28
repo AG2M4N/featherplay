@@ -469,6 +469,13 @@ fn lyrics_asked_by_the_word_but_timed_by_line_say_so_beside_the_tools() {
         .invoke_toggled(featherplay::ui::SettingKey::LyricsWordTimed, true);
     scene.settle();
     assert_eq!(data.get_state(), LyricsState::Synced);
+    // Lyrictified or Unison may still answer with timing by the word: not said yet.
+    data.set_words_pending(true);
+    scene.settle();
+    assert!(!data.get_timed_by_line(), "said while a source may answer");
+    assert_eq!(shown(&scene), 0, "said while a source may answer");
+    data.set_words_pending(false);
+    scene.settle();
     assert!(
         data.get_timed_by_line(),
         "the demo song's lines have no word timing"

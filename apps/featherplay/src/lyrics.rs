@@ -92,6 +92,34 @@ struct State {
     /// Bumped when the setting changes, so an answer to the old setting is dropped.
     generation: u64,
     retry: Retry,
+    words_pending: WordsPending,
+}
+
+/// The lookup whose sources of timing by the word (Lyrictified, Unison) may still answer,
+/// though lines show already: its track and number. Until it ends, nobody says the lines
+/// have no timing by the word ("Timed by line").
+#[derive(Debug, Default)]
+struct WordsPending(Option<(TrackId, u64)>);
+
+impl WordsPending {
+    /// Lookup `lookup` for `id` starts; `asks` whether it asks Lyrictified and Unison.
+    fn start(&mut self, id: TrackId, lookup: u64, asks: bool) {
+        self.0 = asks.then_some((id, lookup));
+    }
+
+    /// Lookup `lookup` ended (every source answered or was dropped): whether it was pending.
+    fn ended(&mut self, lookup: u64) -> bool {
+        let was = self.0.as_ref().is_some_and(|(_, n)| *n == lookup);
+        if was {
+            self.0 = None;
+        }
+        was
+    }
+
+    /// Whether `id`'s timing by the word may still come.
+    fn for_track(&self, id: &TrackId) -> bool {
+        self.0.as_ref().is_some_and(|(t, _)| t == id)
+    }
 }
 
 /// When a failed lookup is asked again: once each time the view opens on its track, and on
@@ -420,6 +448,7 @@ fn fill(ctx: &Rc<Ctx>, data: &LyricsData, id: &TrackId, found: &Found, in_place:
     show_credit(data, found, nudge_ms);
     data.set_picked(found.picked);
     data.set_synced_unavailable(found.synced_unavailable());
+    data.set_words_pending(STATE.with(|s| s.borrow().words_pending.for_track(id)));
     // Lines timed by the word are drawn word by word; any other lyrics start clean. The words
     // go with the lines they were made with (`Found::timed`): one entry each, or none at all.
     // A line that can't be drawn piece by piece (`drawn_by_the_word`) has none, and shows whole.
