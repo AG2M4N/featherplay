@@ -149,6 +149,7 @@ mod skeleton_sweep;
 mod sleep_timer;
 mod smoothness;
 mod song_menu_place;
+mod song_row_hover;
 mod space_play;
 mod start_with_system;
 mod startup_session;

@@ -283,7 +283,14 @@ export component SongListRow inherits Rectangle {
     // on hover in the duration's place, the ⋯ beside it, and the title takes the room.
     property <bool> narrow: root.width < 520px;
     property <length> right-w: root.narrow ? 100px : 156px;
-    property <bool> heart-shown: root.hovered || (root.track.liked && root.show-liked && !root.narrow);
+    property <bool> heart-kept: root.track.liked && root.show-liked && !root.narrow;
+    property <bool> heart-shown: root.hovered || root.heart-kept;
+    // The heart and the ⋯ fade in and out with the hover, as the row's tile and the album rows'
+    // buttons do. They're made only while they show or fade, and only the hover eases: a liked
+    // row's heart is there at once, also in a row the list reuses for another song as it scrolls.
+    property <float> tools: root.hovered ? 1 : 0;
+    animate tools { duration: Theme.t-hover; easing: Curves.ease-hover; }
+    property <float> heart: root.heart-kept ? 1 : root.tools;
     property <length> text-x: 8px + Theme.row-cover + 12px;
     // The album column starts where it does in every list. A row without a duration (an
     // artist's top songs) moves the heart into the duration's slot and gives the room it
@@ -306,7 +313,7 @@ export component SongListRow inherits Rectangle {
     // The playing row rests on a light tile; hover and press show over it.
     // Animated as a private property: a root animating a public one is copied into each use.
     property <brush> ground: root.lifted || root.copy ? transparent : root.track.selected ? Theme.state-on(true, ta.pressed, root.hovered) : root.track.playing && !ta.pressed && !root.hovered ? Theme.playing-row : Theme.state(ta.pressed, root.hovered);
-    animate ground { duration: Theme.t-hover; }
+    animate ground { duration: Theme.t-hover; easing: Curves.ease-hover; }
     background: root.ground;
     opacity: root.lifted ? 0.35 : 1;
     accessible-role: list-item;
@@ -365,21 +372,25 @@ export component SongListRow inherits Rectangle {
             play => { root.activated(); }
             right-clicked(x, y) => { root.menu-requested(x, y, y); }
         }
-        if root.heart-shown: IconButton {
+        if root.heart > 0: IconButton {
             x: root.narrow ? parent.width - 90px : parent.width - 140px + root.duration-w;
             y: (parent.height - self.height) / 2;
             icon: Icons.heart;
             label: root.track.liked ? @tr("Remove like") : @tr("Like");
             filled: root.track.liked;
             tint: root.track.liked ? Theme.text1 : Theme.text2;
+            enabled: root.heart-shown;
+            fade: root.heart;
             clicked => { root.like-clicked(); }
         }
-        if root.hovered: IconButton {
+        if root.tools > 0: IconButton {
             x: parent.width - 44px;
             y: (parent.height - self.height) / 2;
             icon: Icons.more;
             label: @tr("More");
             filled: true;
+            enabled: root.hovered;
+            fade: root.tools;
             clicked => {
                 root.menu-requested(self.absolute-position.x + self.width - 4px, self.absolute-position.y + self.height, root.absolute-position.y);
             }
