@@ -238,7 +238,7 @@ msgstr ""
 #: ../../crates/platform/src/common/tray.rs:198
 #: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:284
 #: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:284 ui/not_for_me.slint:20 ui/pages/content.slint:372
-#: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:284 ui/not_for_me.slint:20 ui/pages/content.slint:372 ui/parts/rows.slint:226 ui/song_menu.slint:276
+#: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:284 ui/not_for_me.slint:20 ui/pages/content.slint:372 ui/parts/rows.slint:226 ui/song_menu.slint:292
 msgid "Like"
 msgstr ""
 
@@ -407,7 +407,7 @@ msgstr[1] ""
 msgid "Remove likes"
 msgstr ""
 
-#: src/album_actions.rs:286 ui/song_menu.slint:285
+#: src/album_actions.rs:286 ui/song_menu.slint:301
 msgid "Dislike"
 msgstr ""
 
@@ -510,7 +510,7 @@ msgstr ""
 msgid "Copy diagnostics"
 msgstr ""
 
-#: src/bar.rs:124 src/song_menu.rs:162
+#: src/bar.rs:124 src/song_menu.rs:171
 msgid "Sign in to like songs"
 msgstr ""
 
@@ -546,11 +546,11 @@ msgstr ""
 msgid "Finding lyrics…"
 msgstr ""
 
-#: src/item_menu.rs:79 src/playlist_menu.rs:169 src/song_menu.rs:110
+#: src/item_menu.rs:79 src/playlist_menu.rs:169 src/song_menu.rs:111
 msgid "Playing next: {}"
 msgstr ""
 
-#: src/item_menu.rs:88 src/playlist_menu.rs:176 src/song_menu.rs:118
+#: src/item_menu.rs:88 src/playlist_menu.rs:176 src/song_menu.rs:119
 msgid "Added to queue: {}"
 msgstr ""
 
@@ -763,13 +763,13 @@ msgid "Diagnostics copied"
 msgstr ""
 
 #. Two or more say how many.
-#: src/pages/content.rs:439 src/pages/stats.rs:574 ui/pages/playlist.slint:340
+#: src/pages/content.rs:439 src/pages/stats.rs:672 ui/pages/playlist.slint:340
 msgid "{n} song"
 msgid_plural "{n} songs"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/content.rs:451 src/pages/stats.rs:629
+#: src/pages/content.rs:451 src/pages/stats.rs:727
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] ""
@@ -1235,7 +1235,7 @@ msgctxt "search keywords"
 msgid "karaoke, overlay, floating, on top, strip"
 msgstr ""
 
-#: src/pages/settings/search.rs:336 ui/pages/settings/scrobbling.slint:19
+#: src/pages/settings/search.rs:336 ui/pages/settings/scrobbling.slint:20
 msgid "Scrobble"
 msgstr ""
 
@@ -1244,7 +1244,7 @@ msgctxt "search keywords"
 msgid "Last.fm, ListenBrainz, listening history"
 msgstr ""
 
-#: src/pages/settings/search.rs:343 ui/pages/settings/scrobbling.slint:26
+#: src/pages/settings/search.rs:343 ui/pages/settings/scrobbling.slint:27
 msgid "Scrobble other media"
 msgstr ""
 
@@ -1253,7 +1253,7 @@ msgctxt "search keywords"
 msgid "podcast, uploads"
 msgstr ""
 
-#: src/pages/settings/search.rs:350 ui/pages/settings/scrobbling.slint:34
+#: src/pages/settings/search.rs:350 ui/pages/settings/scrobbling.slint:35
 msgid "Use alternative titles"
 msgstr ""
 
@@ -1262,7 +1262,7 @@ msgctxt "search keywords"
 msgid "original title, romanised, romanized"
 msgstr ""
 
-#: src/pages/settings/search.rs:357 ui/pages/settings/scrobbling.slint:42
+#: src/pages/settings/search.rs:357 ui/pages/settings/scrobbling.slint:43
 msgid "Use alternative artists"
 msgstr ""
 
@@ -1276,7 +1276,7 @@ msgctxt "search keywords"
 msgid "scrobble, API key"
 msgstr ""
 
-#: src/pages/settings/search.rs:371 ui/pages/settings/scrobbling.slint:97
+#: src/pages/settings/search.rs:371 ui/pages/settings/scrobbling.slint:98
 msgid "Scrobble to Last.fm"
 msgstr ""
 
@@ -1290,11 +1290,11 @@ msgctxt "search keywords"
 msgid "scrobble, token"
 msgstr ""
 
-#: src/pages/settings/search.rs:385 ui/pages/settings/scrobbling.slint:136
+#: src/pages/settings/search.rs:385 ui/pages/settings/scrobbling.slint:137
 msgid "Scrobble to ListenBrainz"
 msgstr ""
 
-#: src/pages/settings/search.rs:393 ui/pages/settings/scrobbling.slint:151
+#: src/pages/settings/search.rs:393 ui/pages/settings/scrobbling.slint:152
 msgid "Keep listening stats"
 msgstr ""
 
@@ -1303,7 +1303,7 @@ msgctxt "search keywords"
 msgid "stats, statistics, listening time, top songs, plays, privacy"
 msgstr ""
 
-#: src/pages/settings/search.rs:400 ui/pages/settings/scrobbling.slint:159
+#: src/pages/settings/search.rs:400 ui/pages/settings/scrobbling.slint:166
 msgid "Past listens"
 msgstr ""
 
@@ -1312,11 +1312,11 @@ msgctxt "search keywords"
 msgid "stats, ListenBrainz import, bring in, history, scrobbles"
 msgstr ""
 
-#: src/pages/settings/search.rs:407 ui/pages/settings/scrobbling.slint:178
+#: src/pages/settings/search.rs:407 ui/pages/settings/scrobbling.slint:203
 msgid "Clear listening stats"
 msgstr ""
 
-#: src/pages/settings/search.rs:408 ui/pages/settings/scrobbling.slint:183
+#: src/pages/settings/search.rs:408 ui/pages/settings/scrobbling.slint:208
 msgid "Clear…"
 msgstr ""
 
@@ -1929,74 +1929,74 @@ msgid ""
 "it where you like; lock it to let clicks through."
 msgstr ""
 
-#: src/pages/settings/search.rs:883 ui/pages/settings/scrobbling.slint:21
+#: src/pages/settings/search.rs:883 ui/pages/settings/scrobbling.slint:22
 msgid ""
 "Send what you play to Last.fm and ListenBrainz, once you've played half a "
 "track or 4 minutes of it."
 msgstr ""
 
-#: src/pages/settings/search.rs:886 ui/pages/settings/scrobbling.slint:28
+#: src/pages/settings/search.rs:886 ui/pages/settings/scrobbling.slint:29
 msgid ""
 "Also scrobble user uploads and podcasts, not only songs and official music "
 "videos."
 msgstr ""
 
-#: src/pages/settings/search.rs:889 ui/pages/settings/scrobbling.slint:36
+#: src/pages/settings/search.rs:889 ui/pages/settings/scrobbling.slint:37
 msgid ""
 "Send the video's original title rather than the translated or romanised one "
 "shown here."
 msgstr ""
 
-#: src/pages/settings/search.rs:892 ui/pages/settings/scrobbling.slint:44
+#: src/pages/settings/search.rs:892 ui/pages/settings/scrobbling.slint:45
 msgid ""
 "Send the artist from the video's tags, spelled as the label has it, rather "
 "than the first artist shown."
 msgstr ""
 
-#: src/pages/settings/search.rs:897 ui/pages/settings/scrobbling.slint:58
+#: src/pages/settings/search.rs:897 ui/pages/settings/scrobbling.slint:59
 msgid "Connected. Scrobbles go to your Last.fm profile."
 msgstr ""
 
-#: src/pages/settings/search.rs:898 ui/pages/settings/scrobbling.slint:62
+#: src/pages/settings/search.rs:898 ui/pages/settings/scrobbling.slint:63
 msgid ""
 "Scrobble to your Last.fm profile. Enter an API key under API settings first."
 msgstr ""
 
-#: src/pages/settings/search.rs:901 ui/pages/settings/scrobbling.slint:63
+#: src/pages/settings/search.rs:901 ui/pages/settings/scrobbling.slint:64
 msgid "Scrobble what you play to your Last.fm profile."
 msgstr ""
 
-#: src/pages/settings/search.rs:904 ui/pages/settings/scrobbling.slint:99
+#: src/pages/settings/search.rs:904 ui/pages/settings/scrobbling.slint:100
 msgid "Off keeps the connection."
 msgstr ""
 
-#: src/pages/settings/search.rs:908 ui/pages/settings/scrobbling.slint:110
+#: src/pages/settings/search.rs:908 ui/pages/settings/scrobbling.slint:111
 msgid "Connected. Listens go to your ListenBrainz profile."
 msgstr ""
 
-#: src/pages/settings/search.rs:911 ui/pages/settings/scrobbling.slint:111
+#: src/pages/settings/search.rs:911 ui/pages/settings/scrobbling.slint:112
 msgid "Send listens to your ListenBrainz profile with your user token."
 msgstr ""
 
-#: src/pages/settings/search.rs:915 ui/pages/settings/scrobbling.slint:138
+#: src/pages/settings/search.rs:915 ui/pages/settings/scrobbling.slint:139
 msgid "Off keeps the token."
 msgstr ""
 
-#: src/pages/settings/search.rs:917 ui/pages/settings/scrobbling.slint:153
+#: src/pages/settings/search.rs:917 ui/pages/settings/scrobbling.slint:154
 msgid "What you play, kept on this PC for the Stats page. Nothing is sent."
 msgstr ""
 
-#: src/pages/settings/search.rs:920 ui/pages/settings/scrobbling.slint:162
+#: src/pages/settings/search.rs:920 ui/pages/settings/scrobbling.slint:169
 msgid "Bring in your ListenBrainz listens from before featherplay."
 msgstr ""
 
-#: src/pages/settings/search.rs:922 ui/pages/settings/scrobbling.slint:163
+#: src/pages/settings/search.rs:922 ui/pages/settings/scrobbling.slint:170
 msgid ""
 "Connect ListenBrainz under Services to bring in your listens from before "
 "featherplay."
 msgstr ""
 
-#: src/pages/settings/search.rs:926 ui/pages/settings/scrobbling.slint:181
+#: src/pages/settings/search.rs:926 ui/pages/settings/scrobbling.slint:206
 msgid ""
 "Removes every play kept on this PC. Scrobbles you sent stay where they are."
 msgstr ""
@@ -2417,442 +2417,446 @@ msgstr ""
 msgid "That command is for another site. Copy it from a YouTube Music tab."
 msgstr ""
 
-#: src/pages/stats.rs:142
+#: src/pages/stats.rs:48
+msgid "Bringing in your ListenBrainz listens…"
+msgstr ""
+
+#: src/pages/stats.rs:152
 msgid "Listening stats cleared"
 msgstr ""
 
-#: src/pages/stats.rs:149
+#: src/pages/stats.rs:159
 msgid "The listening stats couldn't be cleared"
 msgstr ""
 
-#: src/pages/stats.rs:161
+#: src/pages/stats.rs:171
 msgid "Asking ListenBrainz…"
 msgstr ""
 
-#: src/pages/stats.rs:174
+#: src/pages/stats.rs:189
 msgid "Bringing in… {} of {}"
 msgstr ""
 
-#: src/pages/stats.rs:175
+#: src/pages/stats.rs:190
 msgid "Bringing in… {}"
 msgstr ""
 
-#: src/pages/stats.rs:183
+#: src/pages/stats.rs:205
 msgid "The listens couldn't be brought in. Try again later."
 msgstr ""
 
-#: src/pages/stats.rs:213
+#: src/pages/stats.rs:235
 msgid "{n} listen brought in, the latest from {}."
 msgid_plural "{n} listens brought in, the latest from {}."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/stats.rs:241
+#: src/pages/stats.rs:263
 msgid "The listens couldn't be taken out"
 msgstr ""
 
-#: src/pages/stats.rs:282
+#: src/pages/stats.rs:304
 msgid "Played {n} time"
 msgid_plural "Played {n} times"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/stats.rs:283
+#: src/pages/stats.rs:305
 msgid "first on {}"
 msgstr ""
 
-#: src/pages/stats.rs:317
+#: src/pages/stats.rs:339
 msgid "{} from you · first heard {}"
 msgstr ""
 
-#: src/pages/stats.rs:352
+#: src/pages/stats.rs:378
 msgid "Nothing played yet in this period."
 msgstr ""
 
-#: src/pages/stats.rs:354
+#: src/pages/stats.rs:380
 msgid "Nothing played in this period."
 msgstr ""
 
-#: src/pages/stats.rs:360
+#: src/pages/stats.rs:386
 msgid "Includes {n} listen brought in from ListenBrainz."
 msgid_plural "Includes {n} listens brought in from ListenBrainz."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/stats.rs:374
+#: src/pages/stats.rs:400
 msgid "Listened"
 msgstr ""
 
-#: src/pages/stats.rs:375
+#: src/pages/stats.rs:401
 msgid "Plays"
 msgstr ""
 
-#: src/pages/stats.rs:376 ui/pages/library.slint:51 ui/pages/search.slint:60
-#: src/pages/stats.rs:376 ui/pages/library.slint:51 ui/pages/search.slint:60
+#: src/pages/stats.rs:402 ui/pages/library.slint:51 ui/pages/search.slint:60
+#: src/pages/stats.rs:402 ui/pages/library.slint:51 ui/pages/search.slint:60
 msgid "Artists"
 msgstr ""
 
-#: src/pages/stats.rs:377
+#: src/pages/stats.rs:403
 msgid "Songs new to you"
 msgstr ""
 
-#: src/pages/stats.rs:389
+#: src/pages/stats.rs:415
 msgid "{} a day on average"
 msgstr ""
 
-#: src/pages/stats.rs:411 src/pages/stats.rs:634 src/pages/stats.rs:760
-#: src/pages/stats.rs:411 src/pages/stats.rs:634 src/pages/stats.rs:760
+#: src/pages/stats.rs:437 src/pages/stats.rs:732 src/pages/stats.rs:858
+#: src/pages/stats.rs:437 src/pages/stats.rs:732 src/pages/stats.rs:858
 msgid "{} min"
 msgstr ""
 
-#: src/pages/stats.rs:521
+#: src/pages/stats.rs:619
 msgid "Most on {}"
 msgstr ""
 
-#: src/pages/stats.rs:531
+#: src/pages/stats.rs:629
 msgid "Mostly in the morning, {} to {}"
 msgstr ""
 
-#: src/pages/stats.rs:532
+#: src/pages/stats.rs:630
 msgid "Mostly in the afternoon, {} to {}"
 msgstr ""
 
-#: src/pages/stats.rs:533
+#: src/pages/stats.rs:631
 msgid "Mostly in the evening, {} to {}"
 msgstr ""
 
-#: src/pages/stats.rs:534
+#: src/pages/stats.rs:632
 msgid "Mostly at night, {} to {}"
 msgstr ""
 
-#: src/pages/stats.rs:552
+#: src/pages/stats.rs:650
 msgid "You've played something every day since {}."
 msgstr ""
 
-#: src/pages/stats.rs:554
+#: src/pages/stats.rs:652
 msgid "From {} to {}."
 msgstr ""
 
-#: src/pages/stats.rs:557
+#: src/pages/stats.rs:655
 msgid "Days in a row"
 msgstr ""
 
-#: src/pages/stats.rs:559
+#: src/pages/stats.rs:657
 msgid "{n} day"
 msgid_plural "{n} days"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/stats.rs:564
+#: src/pages/stats.rs:662
 msgid "Busiest day"
 msgstr ""
 
-#: src/pages/stats.rs:571
+#: src/pages/stats.rs:669
 msgid "New to you"
 msgstr ""
 
-#: src/pages/stats.rs:572
+#: src/pages/stats.rs:670
 msgid "Songs and artists you played for the first time."
 msgstr ""
 
-#: src/pages/stats.rs:575
+#: src/pages/stats.rs:673
 msgid "{n} artist"
 msgid_plural "{n} artists"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/stats.rs:582
+#: src/pages/stats.rs:680
 msgid "First song of the week"
 msgstr ""
 
-#: src/pages/stats.rs:583
+#: src/pages/stats.rs:681
 msgid "First song of the month"
 msgstr ""
 
-#: src/pages/stats.rs:584
+#: src/pages/stats.rs:682
 msgid "First song of the year"
 msgstr ""
 
-#: src/pages/stats.rs:585
+#: src/pages/stats.rs:683
 msgid "The first song kept"
 msgstr ""
 
-#: src/pages/stats.rs:595
+#: src/pages/stats.rs:693
 msgid "{}, {} at {}"
 msgstr ""
 
-#: src/pages/stats.rs:624
+#: src/pages/stats.rs:722
 msgid "Your {}"
 msgstr ""
 
-#: src/pages/stats.rs:627 src/pages/stats.rs:632
+#: src/pages/stats.rs:725 src/pages/stats.rs:730
 msgid "You listened for {}."
 msgstr ""
 
-#: src/pages/stats.rs:638
+#: src/pages/stats.rs:736
 msgid "{} was with you most: {}."
 msgstr ""
 
-#: src/pages/stats.rs:645
+#: src/pages/stats.rs:743
 msgid "Your song of the year: {}, {}."
 msgstr ""
 
-#: src/pages/stats.rs:662
+#: src/pages/stats.rs:760
 msgid "You found {n} artist new to you."
 msgid_plural "You found {n} artists new to you."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/stats.rs:666
+#: src/pages/stats.rs:764
 msgid "The first was {}, on {}."
 msgstr ""
 
-#: src/pages/stats.rs:677
+#: src/pages/stats.rs:775
 msgid "featherplay began keeping these on {}."
 msgstr ""
 
-#: src/pages/stats.rs:761
+#: src/pages/stats.rs:859
 msgid "{} h {} min"
 msgstr ""
 
-#: src/pages/stats.rs:766
+#: src/pages/stats.rs:864
 msgid "{n} play"
 msgid_plural "{n} plays"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/pages/stats.rs:782
+#: src/pages/stats.rs:880
 msgid "January"
 msgstr ""
 
-#: src/pages/stats.rs:783
+#: src/pages/stats.rs:881
 msgid "February"
 msgstr ""
 
-#: src/pages/stats.rs:784
+#: src/pages/stats.rs:882
 msgid "March"
 msgstr ""
 
-#: src/pages/stats.rs:785
+#: src/pages/stats.rs:883
 msgid "April"
 msgstr ""
 
-#: src/pages/stats.rs:786
+#: src/pages/stats.rs:884
 msgid "May"
 msgstr ""
 
-#: src/pages/stats.rs:787
+#: src/pages/stats.rs:885
 msgid "June"
 msgstr ""
 
-#: src/pages/stats.rs:788
+#: src/pages/stats.rs:886
 msgid "July"
 msgstr ""
 
-#: src/pages/stats.rs:789
+#: src/pages/stats.rs:887
 msgid "August"
 msgstr ""
 
-#: src/pages/stats.rs:790
+#: src/pages/stats.rs:888
 msgid "September"
 msgstr ""
 
-#: src/pages/stats.rs:791
+#: src/pages/stats.rs:889
 msgid "October"
 msgstr ""
 
-#: src/pages/stats.rs:792
+#: src/pages/stats.rs:890
 msgid "November"
 msgstr ""
 
-#: src/pages/stats.rs:793
+#: src/pages/stats.rs:891
 msgid "December"
 msgstr ""
 
-#: src/pages/stats.rs:799
+#: src/pages/stats.rs:897
 msgctxt "month"
 msgid "Jan"
 msgstr ""
 
-#: src/pages/stats.rs:800
+#: src/pages/stats.rs:898
 msgctxt "month"
 msgid "Feb"
 msgstr ""
 
-#: src/pages/stats.rs:801
+#: src/pages/stats.rs:899
 msgctxt "month"
 msgid "Mar"
 msgstr ""
 
-#: src/pages/stats.rs:802
+#: src/pages/stats.rs:900
 msgctxt "month"
 msgid "Apr"
 msgstr ""
 
-#: src/pages/stats.rs:803
+#: src/pages/stats.rs:901
 msgctxt "month"
 msgid "May"
 msgstr ""
 
-#: src/pages/stats.rs:804
+#: src/pages/stats.rs:902
 msgctxt "month"
 msgid "Jun"
 msgstr ""
 
-#: src/pages/stats.rs:805
+#: src/pages/stats.rs:903
 msgctxt "month"
 msgid "Jul"
 msgstr ""
 
-#: src/pages/stats.rs:806
+#: src/pages/stats.rs:904
 msgctxt "month"
 msgid "Aug"
 msgstr ""
 
-#: src/pages/stats.rs:807
+#: src/pages/stats.rs:905
 msgctxt "month"
 msgid "Sep"
 msgstr ""
 
-#: src/pages/stats.rs:808
+#: src/pages/stats.rs:906
 msgctxt "month"
 msgid "Oct"
 msgstr ""
 
-#: src/pages/stats.rs:809
+#: src/pages/stats.rs:907
 msgctxt "month"
 msgid "Nov"
 msgstr ""
 
-#: src/pages/stats.rs:810
+#: src/pages/stats.rs:908
 msgctxt "month"
 msgid "Dec"
 msgstr ""
 
-#: src/pages/stats.rs:816 src/pages/stats.rs:821 src/pages/stats.rs:822
+#: src/pages/stats.rs:914 src/pages/stats.rs:919 src/pages/stats.rs:920
 msgctxt "month initial"
 msgid "J"
 msgstr ""
 
-#: src/pages/stats.rs:817
+#: src/pages/stats.rs:915
 msgctxt "month initial"
 msgid "F"
 msgstr ""
 
-#: src/pages/stats.rs:818 src/pages/stats.rs:820
+#: src/pages/stats.rs:916 src/pages/stats.rs:918
 msgctxt "month initial"
 msgid "M"
 msgstr ""
 
-#: src/pages/stats.rs:819 src/pages/stats.rs:823
+#: src/pages/stats.rs:917 src/pages/stats.rs:921
 msgctxt "month initial"
 msgid "A"
 msgstr ""
 
-#: src/pages/stats.rs:824
+#: src/pages/stats.rs:922
 msgctxt "month initial"
 msgid "S"
 msgstr ""
 
-#: src/pages/stats.rs:825
+#: src/pages/stats.rs:923
 msgctxt "month initial"
 msgid "O"
 msgstr ""
 
-#: src/pages/stats.rs:826
+#: src/pages/stats.rs:924
 msgctxt "month initial"
 msgid "N"
 msgstr ""
 
-#: src/pages/stats.rs:827
+#: src/pages/stats.rs:925
 msgctxt "month initial"
 msgid "D"
 msgstr ""
 
-#: src/pages/stats.rs:833
+#: src/pages/stats.rs:931
 msgid "Monday"
 msgstr ""
 
-#: src/pages/stats.rs:834
+#: src/pages/stats.rs:932
 msgid "Tuesday"
 msgstr ""
 
-#: src/pages/stats.rs:835
+#: src/pages/stats.rs:933
 msgid "Wednesday"
 msgstr ""
 
-#: src/pages/stats.rs:836
+#: src/pages/stats.rs:934
 msgid "Thursday"
 msgstr ""
 
-#: src/pages/stats.rs:837
+#: src/pages/stats.rs:935
 msgid "Friday"
 msgstr ""
 
-#: src/pages/stats.rs:838
+#: src/pages/stats.rs:936
 msgid "Saturday"
 msgstr ""
 
-#: src/pages/stats.rs:839
+#: src/pages/stats.rs:937
 msgid "Sunday"
 msgstr ""
 
-#: src/pages/stats.rs:845
+#: src/pages/stats.rs:943
 msgctxt "weekday"
 msgid "Mon"
 msgstr ""
 
-#: src/pages/stats.rs:846
+#: src/pages/stats.rs:944
 msgctxt "weekday"
 msgid "Tue"
 msgstr ""
 
-#: src/pages/stats.rs:847
+#: src/pages/stats.rs:945
 msgctxt "weekday"
 msgid "Wed"
 msgstr ""
 
-#: src/pages/stats.rs:848
+#: src/pages/stats.rs:946
 msgctxt "weekday"
 msgid "Thu"
 msgstr ""
 
-#: src/pages/stats.rs:849
+#: src/pages/stats.rs:947
 msgctxt "weekday"
 msgid "Fri"
 msgstr ""
 
-#: src/pages/stats.rs:850
+#: src/pages/stats.rs:948
 msgctxt "weekday"
 msgid "Sat"
 msgstr ""
 
-#: src/pages/stats.rs:851
+#: src/pages/stats.rs:949
 msgctxt "weekday"
 msgid "Sun"
 msgstr ""
 
-#: src/pages/stats.rs:857
+#: src/pages/stats.rs:955
 msgctxt "weekday initial"
 msgid "M"
 msgstr ""
 
-#: src/pages/stats.rs:858 src/pages/stats.rs:860
+#: src/pages/stats.rs:956 src/pages/stats.rs:958
 msgctxt "weekday initial"
 msgid "T"
 msgstr ""
 
-#: src/pages/stats.rs:859
+#: src/pages/stats.rs:957
 msgctxt "weekday initial"
 msgid "W"
 msgstr ""
 
-#: src/pages/stats.rs:861
+#: src/pages/stats.rs:959
 msgctxt "weekday initial"
 msgid "F"
 msgstr ""
 
-#: src/pages/stats.rs:862 src/pages/stats.rs:863
+#: src/pages/stats.rs:960 src/pages/stats.rs:961
 msgctxt "weekday initial"
 msgid "S"
 msgstr ""
@@ -2917,12 +2921,12 @@ msgstr ""
 msgid "Couldn't rename {}."
 msgstr ""
 
-#: src/playlist_menu.rs:399 src/song_menu.rs:151
+#: src/playlist_menu.rs:399 src/song_menu.rs:152
 msgid "Saved to {}"
 msgstr ""
 
-#: src/playlist_menu.rs:400 src/song_menu.rs:151 src/updates.rs:180
-#: src/playlist_menu.rs:400 src/song_menu.rs:151 src/updates.rs:180
+#: src/playlist_menu.rs:400 src/song_menu.rs:152 src/updates.rs:180
+#: src/playlist_menu.rs:400 src/song_menu.rs:152 src/updates.rs:180
 msgid "View"
 msgstr ""
 
@@ -3039,15 +3043,15 @@ msgstr ""
 msgid "Pauses when this playlist ends (in {} min)"
 msgstr ""
 
-#: src/song_menu.rs:133
+#: src/song_menu.rs:134
 msgid "Sign in to add songs to your playlists"
 msgstr ""
 
-#: src/song_menu.rs:172
+#: src/song_menu.rs:181
 msgid "Added to Liked songs"
 msgstr ""
 
-#: src/song_menu.rs:174
+#: src/song_menu.rs:183
 msgid "Removed from Liked songs"
 msgstr ""
 
@@ -3358,7 +3362,7 @@ msgid "Shuffle"
 msgstr ""
 
 #: ui/item_menu_layer.slint:163 ui/playlist_menu_layer.slint:217
-#: ui/item_menu_layer.slint:163 ui/playlist_menu_layer.slint:217 ui/song_menu.slint:256
+#: ui/item_menu_layer.slint:163 ui/playlist_menu_layer.slint:217 ui/song_menu.slint:272
 msgid "Play next"
 msgstr ""
 
@@ -3514,7 +3518,7 @@ msgid "Keeps the mini player open and above other windows"
 msgstr ""
 
 #: ui/mini_player.slint:231 ui/not_for_me.slint:20 ui/pages/content.slint:372
-#: ui/mini_player.slint:231 ui/not_for_me.slint:20 ui/pages/content.slint:372 ui/parts/rows.slint:226 ui/song_menu.slint:276
+#: ui/mini_player.slint:231 ui/not_for_me.slint:20 ui/pages/content.slint:372 ui/parts/rows.slint:226 ui/song_menu.slint:292
 msgid "Remove like"
 msgstr ""
 
@@ -3669,7 +3673,7 @@ msgstr ""
 msgid "More"
 msgstr ""
 
-#: ui/pages/artist.slint:306 ui/pages/stats.slint:587
+#: ui/pages/artist.slint:306 ui/pages/stats.slint:600
 msgid "Top songs"
 msgstr ""
 
@@ -3735,7 +3739,7 @@ msgstr ""
 msgid "{0}. {1}, down"
 msgstr ""
 
-#: ui/pages/explore.slint:382 ui/pages/stats.slint:628
+#: ui/pages/explore.slint:382 ui/pages/stats.slint:641
 msgid "Top artists"
 msgstr ""
 
@@ -3874,7 +3878,7 @@ msgstr ""
 msgid "Open playlist"
 msgstr ""
 
-#: ui/pages/home/hero.slint:1021 ui/song_menu.slint:295 ui/song_menu.slint:349
+#: ui/pages/home/hero.slint:1021 ui/song_menu.slint:311 ui/song_menu.slint:365
 msgid "Add to playlist"
 msgstr ""
 
@@ -3923,7 +3927,7 @@ msgstr ""
 msgid "Songs you like show up here"
 msgstr ""
 
-#: ui/pages/library.slint:105 ui/song_menu.slint:398
+#: ui/pages/library.slint:105 ui/song_menu.slint:414
 msgid "No playlists yet"
 msgstr ""
 
@@ -4236,8 +4240,8 @@ msgstr ""
 
 #. "Change" opens the list of browsers, to sign in with another one.
 #: ui/pages/settings/account.slint:33 ui/pages/settings/dialog.slint:105
-#: ui/pages/settings/account.slint:33 ui/pages/settings/dialog.slint:105 ui/pages/settings/scrobbling.slint:187
-#: ui/pages/settings/account.slint:33 ui/pages/settings/dialog.slint:105 ui/pages/settings/scrobbling.slint:187
+#: ui/pages/settings/account.slint:33 ui/pages/settings/dialog.slint:105 ui/pages/settings/scrobbling.slint:212
+#: ui/pages/settings/account.slint:33 ui/pages/settings/dialog.slint:105 ui/pages/settings/scrobbling.slint:212
 msgid "Cancel"
 msgstr ""
 
@@ -4286,7 +4290,7 @@ msgstr ""
 msgid "Not connected. Discord isn't running, or it closed."
 msgstr ""
 
-#: ui/pages/settings/discord.slint:118 ui/pages/settings/scrobbling.slint:69
+#: ui/pages/settings/discord.slint:118 ui/pages/settings/scrobbling.slint:70
 msgid "Connect"
 msgstr ""
 
@@ -4298,8 +4302,8 @@ msgstr ""
 msgid "Clearing"
 msgstr ""
 
-#: ui/pages/settings/discord.slint:209 ui/pages/settings/scrobbling.slint:191
-#: ui/pages/settings/discord.slint:209 ui/pages/settings/scrobbling.slint:191
+#: ui/pages/settings/discord.slint:209 ui/pages/settings/scrobbling.slint:216
+#: ui/pages/settings/discord.slint:209 ui/pages/settings/scrobbling.slint:216
 msgid "Clear"
 msgstr ""
 
@@ -4518,73 +4522,73 @@ msgid ""
 "your desktop's keyboard settings instead, with this command:"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:15
+#: ui/pages/settings/scrobbling.slint:16
 msgid "What's sent"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:51
+#: ui/pages/settings/scrobbling.slint:52
 msgid "Services"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:59
+#: ui/pages/settings/scrobbling.slint:60
 msgid "Opening Last.fm in your browser…"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:60
+#: ui/pages/settings/scrobbling.slint:61
 msgid ""
 "Approve featherplay on the Last.fm page in your browser, then come back here."
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:61
+#: ui/pages/settings/scrobbling.slint:62
 msgid "Connecting…"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:65
+#: ui/pages/settings/scrobbling.slint:66
 msgid "API settings…"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:77
+#: ui/pages/settings/scrobbling.slint:78
 msgid "I've approved it"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:82
+#: ui/pages/settings/scrobbling.slint:83
 msgid "Disconnect"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:109
+#: ui/pages/settings/scrobbling.slint:110
 msgid "Checking the token with ListenBrainz…"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:113
+#: ui/pages/settings/scrobbling.slint:114
 msgid "Add token…"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:117
+#: ui/pages/settings/scrobbling.slint:118
 msgid "Change token…"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:121
+#: ui/pages/settings/scrobbling.slint:122
 msgid "Remove"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:147 ui/pages/stats.slint:488
-#: ui/pages/settings/scrobbling.slint:147 ui/pages/stats.slint:488
+#: ui/pages/settings/scrobbling.slint:148 ui/pages/stats.slint:493
+#: ui/pages/settings/scrobbling.slint:148 ui/pages/stats.slint:493
 msgid "Stats"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:165
+#: ui/pages/settings/scrobbling.slint:173
 msgid "Stop"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:169
+#: ui/pages/settings/scrobbling.slint:177
 msgid "Take them out"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:173
+#: ui/pages/settings/scrobbling.slint:181
 msgid "Bring in"
 msgstr ""
 
-#: ui/pages/settings/scrobbling.slint:180
+#: ui/pages/settings/scrobbling.slint:205
 msgid "Clear every play kept on this PC? This can't be undone."
 msgstr ""
 
@@ -4856,65 +4860,69 @@ msgstr ""
 msgid "Continue without signing in"
 msgstr ""
 
-#: ui/pages/stats.slint:325
+#: ui/pages/stats.slint:330
 msgid "By hour"
 msgstr ""
 
-#: ui/pages/stats.slint:352
+#: ui/pages/stats.slint:357
 msgid "By day"
 msgstr ""
 
-#: ui/pages/stats.slint:495
+#: ui/pages/stats.slint:500
 msgid "Week"
 msgstr ""
 
-#: ui/pages/stats.slint:495
+#: ui/pages/stats.slint:500
 msgid "Month"
 msgstr ""
 
-#: ui/pages/stats.slint:495
+#: ui/pages/stats.slint:500
 msgid "Year"
 msgstr ""
 
-#: ui/pages/stats.slint:495
+#: ui/pages/stats.slint:500
 msgid "All time"
 msgstr ""
 
-#: ui/pages/stats.slint:513
+#: ui/pages/stats.slint:518
 msgid "Earlier"
 msgstr ""
 
-#: ui/pages/stats.slint:533
+#: ui/pages/stats.slint:538
 msgid "Later"
 msgstr ""
 
-#: ui/pages/stats.slint:549
+#: ui/pages/stats.slint:554
 msgid "Nothing played yet"
 msgstr ""
 
-#: ui/pages/stats.slint:554
+#: ui/pages/stats.slint:559
 msgid ""
 "Your stats are made from what you play here, and kept on this PC. Nothing is "
 "sent."
 msgstr ""
 
-#: ui/pages/stats.slint:572
+#: ui/pages/stats.slint:568
+msgid "Bring in past listens from ListenBrainz"
+msgstr ""
+
+#: ui/pages/stats.slint:585
 msgid "Listening time"
 msgstr ""
 
-#: ui/pages/stats.slint:598
+#: ui/pages/stats.slint:611
 msgid "Show fewer"
 msgstr ""
 
-#: ui/pages/stats.slint:637
+#: ui/pages/stats.slint:650
 msgid "Top albums"
 msgstr ""
 
-#: ui/pages/stats.slint:646
+#: ui/pages/stats.slint:659
 msgid "When you listen"
 msgstr ""
 
-#: ui/pages/stats.slint:653
+#: ui/pages/stats.slint:666
 msgid "Moments"
 msgstr ""
 
@@ -5203,11 +5211,15 @@ msgstr ""
 msgid "+15 min"
 msgstr ""
 
-#: ui/song_menu.slint:190
+#: ui/song_menu.slint:194
 msgid "Song menu"
 msgstr ""
 
-#: ui/song_menu.slint:360 ui/song_menu.slint:384
+#: ui/song_menu.slint:253
+msgid "Search for this song"
+msgstr ""
+
+#: ui/song_menu.slint:376 ui/song_menu.slint:400
 msgid "New playlist…"
 msgstr ""
 

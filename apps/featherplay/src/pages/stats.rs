@@ -3,31 +3,36 @@
 //! opens or the period changes. The period picked stays for the session.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use featherplay_controller::stats::{
     self, Ask, CountOf, Now, Period, Seen, Top, Unit, View, import,
 };
-use featherplay_core::model::Track;
+use featherplay_core::model::{ArtistId, Track};
 use featherplay_core::{tr, trn};
 use featherplay_store::Paths;
 use featherplay_store::stats::{PlayRecord, civil};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::app::Ctx;
 use crate::controller::{Action, PastListens, PlayerState};
+use crate::library_list::Kind;
 use crate::pages::content::{self, TrackList};
 use crate::router::Page;
+use crate::sidebar;
 use crate::ui::{
-    AppWindow, CardItem, ItemKind, SettingsData, SongMenu, StatBar, StatFigure, StatMoment,
-    StatSong, StatsData,
+    AppWindow, CardItem, ItemKind, ListenBrainzState, SettingsData, SongMenu, StatBar, StatFigure,
+    StatMoment, StatSong, StatsData,
 };
 use crate::ui_bridge::{artist_names, model};
 
 thread_local! {
     static ASK: Cell<Ask> = Cell::new(Ask::default());
     static LIST: RefCell<Option<TrackList>> = const { RefCell::new(None) };
+    /// Artists' photos found this session (`None`: the artist has none), by id.
+    static PHOTOS: RefCell<HashMap<String, Option<String>>> = RefCell::new(HashMap::new());
     /// The snapshots' plays, in place of the record on disk.
     static DEMO: RefCell<Option<Arc<Vec<PlayRecord>>>> = const { RefCell::new(None) };
 }
@@ -37,6 +42,11 @@ const PERIODS: [Period; 4] = [Period::Week, Period::Month, Period::Year, Period:
 pub fn init(ctx: &Rc<Ctx>) {
     let Some(ui) = ctx.window() else { return };
     let data = ui.global::<StatsData>();
+    let c = ctx.clone();
+    data.on_bring_in(move || {
+        bring_in(&c, true);
+        c.toast(tr!("Bringing in your ListenBrainz listens…"));
+    });
     let c = ctx.clone();
     data.on_pick(move |i| {
         let period = PERIODS[i.clamp(0, 3) as usize];
@@ -169,6 +179,11 @@ pub fn past_listens(ctx: &Rc<Ctx>, p: &PastListens) {
     match *p {
         PastListens::Going(n, total) => {
             data.set_past_going(true);
+            data.set_past_progress(
+                total
+                    .filter(|&t| t > 0)
+                    .map_or(-1.0, |t| n as f32 / t as f32),
+            );
             data.set_past_line(
                 match total {
                     Some(t) => tr!("Bringing in… {} of {}", n, t),
@@ -177,9 +192,16 @@ pub fn past_listens(ctx: &Rc<Ctx>, p: &PastListens) {
                 .into(),
             );
         }
-        PastListens::Done(_) => show_brought_in(ctx),
+        PastListens::Done(_) => {
+            data.set_past_progress(-1.0);
+            show_brought_in(ctx);
+            if ctx.current_page() == Page::Stats {
+                open(ctx);
+            }
+        }
         PastListens::Failed => {
             data.set_past_going(false);
+            data.set_past_progress(-1.0);
             data.set_past_line(tr!("The listens couldn't be brought in. Try again later.").into());
             data.set_past_brought(0);
             show_brought_in_quietly(ctx);
@@ -344,6 +366,10 @@ fn show(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
     data.set_can_back(v.can_back);
     data.set_can_forward(v.can_forward());
     data.set_nothing(v.nothing);
+    data.set_can_bring_in(
+        v.nothing
+            && ui.global::<SettingsData>().get_listenbrainz_state() == ListenBrainzState::SignedIn,
+    );
     let empty = !v.nothing && v.first.is_none();
     data.set_empty_line(
         if !empty {
@@ -409,6 +435,7 @@ fn show_songs(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
         .map(|t| StatSong {
             plays: plays(t.tally.plays).into(),
             time: tr!("{} min", t.tally.heard.div_ceil(60)).into(),
+            named: t.record.id.starts_with(import::NAMED),
         })
         .collect();
     let (mut list, rows) = TrackList::new(tracks, ctx);
@@ -432,7 +459,10 @@ fn show_tiles(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
             ..CardItem::default()
         })
         .collect();
-    data.set_artists(ModelRc::new(VecModel::from(artists)));
+    let ids: Vec<String> = artists.iter().map(|a| a.id.to_string()).collect();
+    let (artists, rows) = model(artists);
+    data.set_artists(rows);
+    artist_photos(ctx, &artists, ids);
     let albums: Vec<CardItem> = v
         .albums
         .iter()
@@ -468,6 +498,74 @@ fn show_tiles(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
         },
     );
     data.set_albums(rows);
+}
+
+/// The photos of the artists that have an id, into `cards` (`ids[i]` is card `i`'s): what
+/// the library already knows (`sidebar::known_thumbnail`) or this session found at once; the
+/// rest from their artist pages, off the UI thread, one after another. An artist without a
+/// photo keeps the placeholder.
+fn artist_photos(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>, ids: Vec<String>) {
+    let mut missing = Vec::new();
+    for (i, id) in ids.into_iter().enumerate().filter(|(_, id)| !id.is_empty()) {
+        let known = PHOTOS
+            .with_borrow(|p| p.get(&id).cloned())
+            .or_else(|| sidebar::known_thumbnail(Kind::Artist, &id).map(Some));
+        match known {
+            Some(Some(url)) => artist_photo(ctx, cards, i, &id, &url),
+            Some(None) => {}
+            None => missing.push((i, id)),
+        }
+    }
+    if missing.is_empty() {
+        return;
+    }
+    let weak = Rc::downgrade(cards);
+    ctx.load(
+        move |source| async move {
+            let mut found = Vec::with_capacity(missing.len());
+            for (i, id) in missing {
+                // Fixtures answer any artist with theirs: only a page of this artist counts.
+                let photo = match source.artist(&ArtistId(id.clone())).await {
+                    Ok(a) if a.summary.id.0 == id => Ok(a.summary),
+                    Ok(_) => Err(()),
+                    Err(e) => {
+                        log!("stats: no photo for an artist: {e}");
+                        continue;
+                    }
+                };
+                found.push((i, id, photo));
+            }
+            found
+        },
+        move |ctx, _, found| {
+            let Some(cards) = weak.upgrade() else { return };
+            for (i, id, photo) in found {
+                let url = photo.as_ref().ok().and_then(|a| a.thumbnail.clone());
+                if let Ok(a) = &photo {
+                    sidebar::seen([sidebar::artist_entry(a)]);
+                }
+                PHOTOS.with_borrow_mut(|p| p.insert(id.clone(), url.clone()));
+                if let Some(url) = url {
+                    artist_photo(ctx, &cards, i, &id, &url);
+                }
+            }
+        },
+    );
+}
+
+/// Card `i`'s photo, if it's still `id`'s.
+fn artist_photo(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>, i: usize, id: &str, url: &str) {
+    let weak = Rc::downgrade(cards);
+    let id = id.to_string();
+    ctx.covers.load(url, content::CARD_COVER, move |img| {
+        if let Some(cards) = weak.upgrade()
+            && let Some(mut card) = cards.row_data(i)
+            && card.id.as_str() == id
+        {
+            card.cover = img;
+            cards.set_row_data(i, card);
+        }
+    });
 }
 
 /// The artist's channel id, when the line had one (its key is then the id).
@@ -603,10 +701,10 @@ fn show_moments(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
         let weak = Rc::downgrade(&moments);
         ctx.covers.load(&url, content::ROW_COVER, move |img| {
             if let Some(m) = weak.upgrade()
-                && let Some(mut row) = slint::Model::row_data(&*m, i)
+                && let Some(mut row) = m.row_data(i)
             {
                 row.cover = img;
-                slint::Model::set_row_data(&*m, i, row);
+                m.set_row_data(i, row);
             }
         });
     }

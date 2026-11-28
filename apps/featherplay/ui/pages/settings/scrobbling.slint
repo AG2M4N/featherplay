@@ -1,6 +1,7 @@
 // Settings' Scrobbling section: What's sent, the Services (ListenBrainz, free, then Last.fm,
 // which needs a Last.fm Pro key; each an expander holding its own switch while connected), and
 // Stats (the play record on this PC).
+import { Theme } from "../../theme.slint";
 import { LastfmState, ListenBrainzState, SettingId, SettingKey, SettingsData, SettingsDialog } from "data.slint";
 import { ExpandButton, ExpanderBody, Group, RowButton, SettingRow, StatusLine, Topic, ToggleRow } from "rows.slint";
 
@@ -190,24 +191,48 @@ export component ScrobblingSection inherits Group {
                 key: SettingKey.keep-listening-stats;
                 checked: SettingsData.keep-listening-stats;
             }
-            // Once: the listens from before featherplay, from ListenBrainz.
-            SettingRow {
-                label: @tr("Past listens");
-                search: SettingId.past-listens;
-                detail: SettingsData.past-line != "" ? SettingsData.past-line
-                    : SettingsData.listenbrainz-state == ListenBrainzState.signed-in ? @tr("Bring in your ListenBrainz listens from before featherplay.")
-                    : @tr("Connect ListenBrainz under Services to bring in your listens from before featherplay.");
-                if SettingsData.past-going: RowButton {
-                    label: @tr("Stop");
-                    clicked => { SettingsData.past-stop(); }
+            // Once: the listens from before featherplay, from ListenBrainz. While they come,
+            // a thin line under the row's text says how far (the accent's one place here).
+            Rectangle {
+                min-height: past.min-height;
+                preferred-height: past.preferred-height;
+                past := SettingRow {
+                    width: parent.width;
+                    height: parent.height;
+                    label: @tr("Past listens");
+                    search: SettingId.past-listens;
+                    detail: SettingsData.past-line != "" ? SettingsData.past-line
+                        : SettingsData.listenbrainz-state == ListenBrainzState.signed-in ? @tr("Bring in your ListenBrainz listens from before featherplay.")
+                        : @tr("Connect ListenBrainz under Services to bring in your listens from before featherplay.");
+                    under-h: SettingsData.past-progress >= 0 ? 10px : 0px;
+                    if SettingsData.past-going: RowButton {
+                        label: @tr("Stop");
+                        clicked => { SettingsData.past-stop(); }
+                    }
+                    if !SettingsData.past-going && SettingsData.past-brought > 0: RowButton {
+                        label: @tr("Take them out");
+                        clicked => { SettingsData.past-take-out(); }
+                    }
+                    if !SettingsData.past-going && SettingsData.past-brought == 0 && SettingsData.listenbrainz-state == ListenBrainzState.signed-in: RowButton {
+                        label: @tr("Bring in");
+                        clicked => { SettingsData.past-bring-in(); }
+                    }
                 }
-                if !SettingsData.past-going && SettingsData.past-brought > 0: RowButton {
-                    label: @tr("Take them out");
-                    clicked => { SettingsData.past-take-out(); }
-                }
-                if !SettingsData.past-going && SettingsData.past-brought == 0 && SettingsData.listenbrainz-state == ListenBrainzState.signed-in: RowButton {
-                    label: @tr("Bring in");
-                    clicked => { SettingsData.past-bring-in(); }
+                if SettingsData.past-progress >= 0 && !past.hidden: Rectangle {
+                    x: 0;
+                    y: past.under-y + 8px;
+                    width: min(300px, past.label-w);
+                    height: 2px;
+                    border-radius: 1px;
+                    background: Theme.track;
+                    accessible-role: progress-indicator;
+                    accessible-value: round(SettingsData.past-progress * 100) + "%";
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * clamp(SettingsData.past-progress, 0, 1);
+                        border-radius: 1px;
+                        background: Theme.accent;
+                    }
                 }
             }
             SettingRow {

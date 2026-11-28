@@ -1,12 +1,17 @@
-//! The Stats page (`pages::stats`) over a record of the test's own: its period chips, and
-//! the line it shows with nothing played.
+//! The Stats page (`pages::stats`) over a record of the test's own: its period chips, the
+//! line it shows with nothing played, the artists' photos and the songs known by name only.
 
 use featherplay::snapshot::Scene;
+use featherplay::ui::{ListenBrainzState, SettingsData, SongMenu, StatsData};
+use featherplay_controller::fixtures::Fixtures;
 use featherplay_controller::stats::Now;
 use featherplay_store::Paths;
 use featherplay_store::stats::{self, Artist, PlayRecord};
 
-use crate::support::label;
+use image::{Rgb, RgbImage};
+use slint::{ComponentHandle, Model};
+
+use crate::support::{self, label};
 
 /// A play of `id` this long ago, in local time (the offset 0, so the start is the wall
 /// clock's).
@@ -59,4 +64,82 @@ fn nothing_played_is_a_line_of_text() {
     let scene = stats_page();
     assert!(label::shows(&scene, "Nothing played yet"));
     assert!(!label::shows(&scene, "Month"), "no chips");
+}
+
+/// A top artist's tile shows the photo from the artist's page (the fixture's, its art a
+/// stand-in): asked off the UI thread, as nothing had shown that artist yet.
+#[test]
+fn an_artist_tile_gets_the_photo_from_its_page() {
+    let artist = Fixtures::load()
+        .expect("fixtures")
+        .artist()
+        .expect("the artist");
+    let url = artist.summary.thumbnail.clone().expect("a photo");
+    support::home_with_covers(
+        "stats-photo",
+        &[(
+            url.as_str(),
+            RgbImage::from_pixel(64, 64, Rgb([200, 40, 40])),
+        )],
+    );
+    let mut r = play("song", 60);
+    r.artists = vec![Artist {
+        name: artist.summary.name.clone(),
+        id: Some(artist.summary.id.0.clone()),
+    }];
+    stats::append(&stats::dir(&Paths::resolve()), &r).expect("a play");
+    let scene = stats_page();
+    let card = scene
+        .ui
+        .global::<StatsData>()
+        .get_artists()
+        .row_data(0)
+        .expect("the artist's tile");
+    assert_eq!(card.id.as_str(), artist.summary.id.0);
+    assert!(card.cover.size().width > 0, "no photo on the tile");
+}
+
+/// A listen brought in by name only: its menu offers a search, nothing that needs a video.
+#[test]
+fn a_song_known_by_name_only_offers_a_search() {
+    let mut r = play("lb:Artist – Song", 60);
+    r.src = Some(stats::BROUGHT_IN.into());
+    stats::append(&stats::dir(&Paths::resolve()), &r).expect("a listen");
+    let scene = stats_page();
+    let row = scene
+        .ui
+        .global::<StatsData>()
+        .get_songs()
+        .row_data(0)
+        .expect("the song");
+    scene
+        .ui
+        .global::<SongMenu>()
+        .invoke_show(row, 300.0, 300.0, 300.0);
+    scene.settle();
+    assert!(label::shows(&scene, "Search for this song"));
+    assert!(
+        !label::shows(&scene, "Play next"),
+        "an action needing a video"
+    );
+    assert!(
+        !label::shows(&scene, "Start radio"),
+        "an action needing a video"
+    );
+}
+
+/// With a ListenBrainz token, the empty page offers to bring its listens in.
+#[test]
+fn nothing_played_offers_the_listenbrainz_listens() {
+    let scene = Scene::new(1100, 900, true, false).expect("scene");
+    scene
+        .ui
+        .global::<SettingsData>()
+        .set_listenbrainz_state(ListenBrainzState::SignedIn);
+    scene.open("stats").expect("stats");
+    scene.settle();
+    assert!(label::shows(
+        &scene,
+        "Bring in past listens from ListenBrainz"
+    ));
 }

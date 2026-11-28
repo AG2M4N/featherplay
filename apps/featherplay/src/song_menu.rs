@@ -101,6 +101,7 @@ pub fn init(ctx: &Rc<Ctx>) {
         let menu = ui.global::<SongMenu>();
         menu.set_signed_in(!c.signed_out());
         menu.set_playlists(ModelRc::new(VecModel::from(playlists)));
+        menu.set_named(id.starts_with(featherplay_controller::stats::import::NAMED));
         crate::pages::stats::menu_line(&c, id.to_string());
     });
 
@@ -155,6 +156,14 @@ pub fn init(ctx: &Rc<Ctx>) {
     });
     let c = ctx.clone();
     menu.on_start_radio(move |id| c.send(Action::Radio(TrackId(id.into()))));
+    let c = ctx.clone();
+    menu.on_search_named(move |id| {
+        if let Some(t) = find(&id) {
+            c.navigate(Page::Search {
+                query: format!("{} {}", crate::ui_bridge::artist_names(&t.artists), t.title),
+            });
+        }
+    });
 }
 
 /// Likes (`true`) or removes the like of a track.

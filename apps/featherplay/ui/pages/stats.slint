@@ -6,7 +6,7 @@
 // accent. No skeleton: the page shows what it has, and a short line when there's nothing.
 // Data comes from `src/pages/stats.rs`.
 import { Theme, Icons } from "../theme.slint";
-import { TrackRow, CardItem, ItemKind, Body, Display, PageTitle, ShelfTitle, Cover, CoverPlay, IconButton, Card, HoverIntent } from "../parts.slint";
+import { TrackRow, CardItem, ItemKind, Body, Display, PageTitle, ShelfTitle, Cover, CoverPlay, IconButton, Card, HoverIntent, TextLink } from "../parts.slint";
 import { Nav } from "../nav.slint";
 import { SongMenu } from "../song_menu.slint";
 import { BarTip } from "../bar_tip.slint";
@@ -36,10 +36,12 @@ export struct StatMoment {
     has-cover: bool,
 }
 
-// A top song's plays and minutes, beside its row in `songs`.
+// A top song's plays and minutes, beside its row in `songs`; `named`: a listen brought in
+// by name only, which can't play (a double-click searches for it, nothing resolves ahead).
 export struct StatSong {
     plays: string,
     time: string,
+    named: bool,
 }
 
 export global StatsData {
@@ -72,6 +74,9 @@ export global StatsData {
     in property <image> year-cover;
     // The foot line (listens brought in), or "".
     in property <string> note;
+    // A ListenBrainz token is set: the empty page offers to bring its listens in.
+    in property <bool> can-bring-in;
+    callback bring-in();
     callback pick(int);
     // -1 an earlier period, 1 a later one.
     callback step(int);
@@ -171,7 +176,7 @@ component StatRow inherits Rectangle {
     HoverIntent {
         hovered: ta.has-hover && !root.track.playing;
         pressed: ta.pressed;
-        id: root.track.id;
+        id: root.counts.named ? "" : root.track.id;
     }
     Body {
         x: 8px;
@@ -555,6 +560,14 @@ export component StatsPage inherits Rectangle {
                     color: Theme.text2;
                     wrap: word-wrap;
                     overflow: clip;
+                }
+                if StatsData.can-bring-in: HorizontalLayout {
+                    alignment: start;
+                    padding-top: Theme.s2;
+                    TextLink {
+                        text: @tr("Bring in past listens from ListenBrainz");
+                        clicked => { StatsData.bring-in(); }
+                    }
                 }
             }
             if !StatsData.nothing && StatsData.empty-line != "": Body {

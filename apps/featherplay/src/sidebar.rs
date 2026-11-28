@@ -695,6 +695,12 @@ fn known(l: &Library, key: &str) -> Option<Entry> {
     }
 }
 
+/// The photo or cover the library knows for `kind` `id` (its lists, or a page, a search or a
+/// shelf that showed it this session), without asking anything.
+pub fn known_thumbnail(kind: Kind, id: &str) -> Option<String> {
+    LIBRARY.with_borrow(|l| known(l, &library_list::key(kind, id)).and_then(|e| e.thumbnail))
+}
+
 /// A song played long enough from `place` (an album, a playlist or an artist; `label` is
 /// its name as Up next shows it): it goes first in the played record that Shortcuts
 /// suggests from (back in Shortcuts if it was removed), and in the sidebar's recent record.
