@@ -51,6 +51,7 @@ mod field_swap;
 mod first_frames;
 mod frame;
 mod glyph_fallback;
+mod gpu_frames;
 mod grid_cover;
 mod home_band;
 mod home_field;

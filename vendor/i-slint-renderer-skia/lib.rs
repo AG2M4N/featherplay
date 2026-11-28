@@ -404,6 +404,28 @@ fn create_default_surface(
     })
 }
 
+/// featherplay patch (GPU, change 39): the area `region`'s rectangles cover, each part once
+/// (they may overlap; there are at most three).
+#[cfg_attr(not(feature = "wgpu-30"), allow(dead_code))]
+pub(crate) fn covered_area(region: &DirtyRegion) -> f32 {
+    let mut rects = [euclid::Box2D::zero(); DirtyRegion::MAX_COUNT];
+    let mut count = 0;
+    for (slot, rect) in rects.iter_mut().zip(region.iter()) {
+        *slot = rect;
+        count += 1;
+    }
+    // Inclusion and exclusion over every non-empty set of the rectangles.
+    (1u32..1 << count)
+        .map(|set| {
+            let mut parts = (0..count).filter(|i| set & (1 << i) != 0).map(|i| rects[i]);
+            let first = parts.next();
+            let common = parts.fold(first, |acc, rect| acc.and_then(|acc| acc.intersection(&rect)));
+            let area = common.map_or(0.0, |rect| rect.area());
+            if set.count_ones() % 2 == 1 { area } else { -area }
+        })
+        .sum()
+}
+
 enum DirtyRegionDebugMode {
     NoDebug,
     Visualize,
@@ -470,6 +492,9 @@ pub struct SkiaRenderer {
     /// featherplay patch (change 33): a frame was drawn on a surface that draws whole frames,
     /// past the partial renderer, so its caches no longer match the window.
     partial_stale: Cell<bool>,
+    /// featherplay patch (GPU, change 39): a snapshot of a window whose GPU surface keeps its
+    /// frame is being drawn: past the partial renderer, so the damage stays for the next frame.
+    snapshotting: Cell<bool>,
     /// featherplay patch (GPU): the window's handles, kept so a GPU surface dropped
     /// while the window shows nothing can be made again when it shows.
     window_handles: RefCell<Option<WindowHandles>>,
@@ -627,6 +652,7 @@ impl SkiaRenderer {
             parked: Default::default(),
             animated: Default::default(),
             partial_stale: Default::default(),
+            snapshotting: Default::default(),
             window_handles: Default::default(),
             fell_back: Default::default(),
             may_use_gpu: GPU_FOR_NEW_WINDOWS.load(core::sync::atomic::Ordering::Relaxed),
@@ -644,7 +670,7 @@ impl SkiaRenderer {
     pub fn default(context: &SkiaSharedContext) -> Self {
         // featherplay patch (GPU): partial rendering whatever the surface, so the
         // software surface this falls back to (no GPU, or none when the window shows again)
-        // draws only what changed. A GPU surface's frames have age 0 and are drawn whole.
+        // draws only what changed. A GPU surface does too, into the frame it keeps (change 39).
         Self::new_with_surface_factory(
             context,
             create_default_surface,
@@ -1128,7 +1154,11 @@ impl SkiaRenderer {
             // (the GPU's, buffer age 0) skips the partial renderer: its pass over the tree for
             // the frame's damage found what the frame repaints anyway. A software surface
             // after such frames (the GPU fallback, the Draw with setting) starts it afresh.
-            let partial = if surface.is_none_or(|surface| surface.use_partial_rendering()) {
+            // featherplay patch (GPU, change 39): a GPU surface that keeps its frame draws
+            // partially; its snapshot goes past, leaving the damage to the window's next frame.
+            let partial = if self.snapshotting.get() {
+                None
+            } else if surface.is_none_or(|surface| surface.use_partial_rendering()) {
                 let state = self.partial_rendering_state();
                 if let Some(state) = state
                     && self.partial_stale.take()
@@ -1166,6 +1196,12 @@ impl SkiaRenderer {
                     logical_window_size,
                     buffer_dirty_region,
                 );
+                // featherplay patch (GPU, change 39): for a surface that picks its target by it.
+                if let Some(surface) = surface {
+                    surface.frame_damage(
+                        covered_area(&dirty_region_for_this_frame) / logical_window_size.area(),
+                    );
+                }
 
                 if matches!(self.dirty_region_debug_mode, DirtyRegionDebugMode::Log) {
                     let area_to_repaint: f32 =
@@ -1450,38 +1486,48 @@ impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
         let window = window_adapter.window();
         let size = window_adapter.window().size();
 
-        if let Some(surface) = self.surface.borrow().as_deref()
-            && let Some(snapshot) = surface.render_snapshot(size, &mut |canvas, gr_context| {
-                self.render_to_canvas(
-                    canvas,
-                    0.,
-                    (0., 0.),
-                    Some(gr_context),
-                    0,
-                    Some(surface),
-                    window,
-                    false,
-                )
-                .map(|_| ())
-            })
-        {
-            return snapshot;
-        }
+        // featherplay patch (GPU, change 39): see `snapshotting`. A software surface's snapshot
+        // goes through the partial renderer, as upstream.
+        let keeps = self.surface.borrow().as_deref().is_some_and(|surface| {
+            surface.name() != "software" && surface.use_partial_rendering()
+        });
+        self.snapshotting.set(keeps);
+        let snapshot = (|| {
+            if let Some(surface) = self.surface.borrow().as_deref()
+                && let Some(snapshot) = surface.render_snapshot(size, &mut |canvas, gr_context| {
+                    self.render_to_canvas(
+                        canvas,
+                        0.,
+                        (0., 0.),
+                        Some(gr_context),
+                        0,
+                        Some(surface),
+                        window,
+                        false,
+                    )
+                    .map(|_| ())
+                })
+            {
+                return snapshot;
+            }
 
-        let mut target = skia_safe::surfaces::raster(
-            &image_info(
-                (size.width as i32, size.height as i32),
-                skia_safe::ColorType::RGBA8888,
-                skia_safe::AlphaType::Premul,
-            ),
-            None,
-            None,
-        )
-        .ok_or_else(|| "Error creating a Skia surface for the snapshot".to_string())?;
+            let mut target = skia_safe::surfaces::raster(
+                &image_info(
+                    (size.width as i32, size.height as i32),
+                    skia_safe::ColorType::RGBA8888,
+                    skia_safe::AlphaType::Premul,
+                ),
+                None,
+                None,
+            )
+            .ok_or_else(|| "Error creating a Skia surface for the snapshot".to_string())?;
 
-        self.render_to_canvas(target.canvas(), 0., (0.0, 0.0), None, 0, None, window, false)?;
+            self.render_to_canvas(target.canvas(), 0., (0.0, 0.0), None, 0, None, window, false)?;
 
-        read_snapshot_pixels(&mut target, size)
+            read_snapshot_pixels(&mut target, size)
+        })();
+        self.snapshotting.set(false);
+        snapshot
     }
 
     fn mark_dirty_region(&self, region: DirtyRegion) {
@@ -1492,6 +1538,16 @@ impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
 
     fn supports_transformations(&self) -> bool {
         true
+    }
+}
+
+impl SkiaRenderer {
+    /// featherplay patch (GPU, change 39): what a surface made by `WGPUSurface::new_screen`
+    /// shows, RGBA, premultiplied; `None` for any other surface.
+    #[cfg(feature = "wgpu-30")]
+    pub fn read_screen(&self) -> Option<SharedPixelBuffer<i_slint_core::graphics::Rgba8Pixel>> {
+        let surface = self.surface.borrow();
+        surface.as_ref()?.as_any().downcast_ref::<wgpu_30_surface::WGPUSurface>()?.read_screen()
     }
 }
 
@@ -1562,6 +1618,11 @@ pub trait Surface {
     fn use_partial_rendering(&self) -> bool {
         false
     }
+
+    /// featherplay patch (GPU, change 39): the share of the window (0 to 1) the frame being
+    /// drawn changed by itself, whatever the buffer's age, told before it draws; frames drawn
+    /// past the partial renderer tell nothing.
+    fn frame_damage(&self, _covered: f32) {}
 
     fn import_opengl_texture(
         &self,

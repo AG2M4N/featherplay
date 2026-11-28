@@ -9,7 +9,7 @@ use i_slint_core::partial_renderer::DirtyRegion;
 use i_slint_core::platform::PlatformError;
 use i_slint_core::renderer::DrawOutcome;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -52,6 +52,52 @@ pub struct WGPUSurface {
     textures_to_transition_for_sampling: RefCell<Vec<wgpu::Texture>>,
     pub(crate) backend: Backend,
     alpha_modes: Vec<wgpu::CompositeAlphaMode>,
+    /// featherplay patch (GPU, change 39): frames are drawn into `kept` and copied out (the
+    /// swapchain takes copies), so a frame draws only what changed since the one before.
+    keeps: bool,
+    /// featherplay patch (GPU, change 39): the window-sized frame of our own; `None` until the
+    /// first frame, and after `release_buffer` or during a live resize.
+    kept: RefCell<Option<KeptFrame>>,
+    /// featherplay patch (GPU, change 39): how many frames in a row changed most of the window
+    /// by themselves (`frame_damage`); from [`WHOLE_RUN`] on, frames go straight to the image.
+    whole_frames: Cell<u8>,
+    /// featherplay patch (GPU, change 39): the texture a surface with no window draws into as
+    /// a window does into its swapchain image ([`WGPUSurface::new_screen`]).
+    screen: RefCell<Option<wgpu::Texture>>,
+}
+
+/// featherplay patch (GPU, change 39): the frame [`WGPUSurface`] draws into and copies to the
+/// swapchain image. The swapchain's images can't be drawn partially (flip-discard: what they
+/// held is gone); this one holds the last frame (buffer age 1), so Skia draws only the damage.
+struct KeptFrame {
+    texture: wgpu::Texture,
+    /// It holds the last frame, drawn at `scale`.
+    fresh: bool,
+    scale: f32,
+}
+
+/// featherplay patch (GPU, change 39): a frame that changed at least this share of the window
+/// by itself counts as whole (a full-window animation). A wheel scroll moves the page (at most
+/// the window less the sidebar and the bars, 65-85 %) and stays on the kept frame: its draw is
+/// the page alone, where a whole frame draws the sidebar and the bars too.
+const WHOLE_SHARE: f32 = 0.9;
+/// featherplay patch (GPU, change 39): after this many whole frames in a row, the next frames
+/// are drawn straight into the swapchain image, as before change 39, which saves copying the
+/// kept frame (a window's worth of reads and writes on the GPU); the first frame after them
+/// repaints the kept frame whole. Two, so a page change's one whole frame costs no second one.
+const WHOLE_RUN: u8 = 2;
+
+/// featherplay patch (GPU, change 39): the physical pixels the GPU surfaces' frames have drawn
+/// so far (a kept frame's damage, a straight frame's window), as
+/// `software_surface::PRESENTED_PIXELS` counts the software surfaces' presents.
+pub static GPU_DRAWN_PIXELS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// featherplay patch (GPU, change 39): the user is sizing the window by its frame (change 15).
+fn live_resize() -> bool {
+    #[cfg(skia_backend_software)]
+    return crate::software_surface::LIVE_RESIZE.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(skia_backend_software))]
+    false
 }
 
 /// The alpha mode to composite the surface with: a translucent one when the window is
@@ -117,6 +163,11 @@ impl WGPUSurface {
         // With only `RENDER_ATTACHMENT`, wgpu makes the CAMetalLayer `framebufferOnly`,
         // which breaks Skia reading back the backdrop for backdrop-blur.
         surface_config.usage |= swapchain_capabilities.usages & wgpu::TextureUsages::COPY_SRC;
+        // featherplay patch (GPU, change 39): the kept frame is copied into the image.
+        let keeps = swapchain_capabilities.usages.contains(wgpu::TextureUsages::COPY_DST);
+        if keeps {
+            surface_config.usage |= wgpu::TextureUsages::COPY_DST;
+        }
         if let Some(mode) = composite_alpha_mode(transparent, &swapchain_capabilities.alpha_modes) {
             surface_config.alpha_mode = mode;
         }
@@ -151,6 +202,10 @@ impl WGPUSurface {
             textures_to_transition_for_sampling: RefCell::new(Vec::new()),
             backend,
             alpha_modes: swapchain_capabilities.alpha_modes,
+            keeps,
+            kept: RefCell::new(None),
+            whole_frames: Cell::new(0),
+            screen: RefCell::new(None),
         })
     }
 
@@ -170,7 +225,285 @@ impl WGPUSurface {
             textures_to_transition_for_sampling: RefCell::new(Vec::new()),
             backend,
             alpha_modes: vec![],
+            keeps: false,
+            kept: RefCell::new(None),
+            whole_frames: Cell::new(0),
+            screen: RefCell::new(None),
         }
+    }
+
+    /// featherplay patch (GPU, change 39): a surface with no window that draws its frames as a
+    /// window's surface does, kept frame and all, into a texture of its own standing in for the
+    /// swapchain image (BGRA, `size`), on a device made as the window's is (or the one the
+    /// shared context's windows use). [`crate::SkiaRenderer::read_screen`] reads it back. For
+    /// featherplay's offscreen checks of the GPU's frames.
+    #[doc(hidden)]
+    pub fn new_screen(
+        shared_context: &SkiaSharedContext,
+        size: PhysicalWindowSize,
+    ) -> Result<Self, PlatformError> {
+        let shared = shared_context.0.wgpu_30_state.borrow().upgrade();
+        let wgpu = match shared {
+            Some(wgpu) => wgpu,
+            None => {
+                let wgpu = Rc::new(make_prepared().map_err(PlatformError::from)?);
+                *shared_context.0.wgpu_30_state.borrow_mut() = Rc::downgrade(&wgpu);
+                wgpu
+            }
+        };
+        let backend = Backend::new(&wgpu.adapter, &wgpu.device)?;
+        let gr_context = backend
+            .make_context(&wgpu.adapter, &wgpu.device, &wgpu.queue)
+            .ok_or_else(|| PlatformError::from("Failed to create Skia context from WGPU"))?;
+        let surface = Self {
+            gr_context: RefCell::new(gr_context),
+            wgpu,
+            surface_config: None.into(),
+            surface: None,
+            textures_to_transition_for_sampling: RefCell::new(Vec::new()),
+            backend,
+            alpha_modes: vec![],
+            keeps: true,
+            kept: RefCell::new(None),
+            whole_frames: Cell::new(0),
+            screen: RefCell::new(None),
+        };
+        surface.screen.replace(Some(surface.frame_texture("featherplay screen", size, None)));
+        Ok(surface)
+    }
+
+    /// featherplay patch (GPU, change 39): a texture to draw frames into, `size` and of `like`'s
+    /// format (BGRA without one), cleared through wgpu: wgpu then counts it as written (before
+    /// a copy it would clear it otherwise, under what Skia drew behind its back) and leaves it
+    /// a colour target, as [`Backend::make_surface`] wraps it.
+    fn frame_texture(
+        &self,
+        label: &'static str,
+        size: PhysicalWindowSize,
+        like: Option<&wgpu::Texture>,
+    ) -> wgpu::Texture {
+        let texture = self.wgpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width: size.width.max(1),
+                height: size.height.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: like.map_or(wgpu::TextureFormat::Bgra8Unorm, |t| t.format()),
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        self.clear(&texture);
+        texture
+    }
+
+    /// Clears `texture` through wgpu, which then counts it as written (see `draw_frame`).
+    fn clear(&self, texture: &wgpu::Texture) {
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder =
+            self.wgpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Slint frame init"),
+            });
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Slint frame init"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.wgpu.queue.submit(Some(encoder.finish()));
+    }
+
+    /// featherplay patch (GPU, change 39): the kept frame to draw this frame into, for `target`,
+    /// with its buffer age; `None` to draw `target` whole: a surface that can't keep one, a
+    /// live resize (the size changes every frame; the kept frame goes until the drag ends), or
+    /// a run of whole frames (the kept frame is then stale).
+    fn kept_for(&self, target: &wgpu::Texture, scale: f32) -> Option<(wgpu::Texture, u8)> {
+        let mut kept = self.kept.borrow_mut();
+        if !self.keeps || live_resize() {
+            *kept = None;
+            return None;
+        }
+        if self.whole_frames.get() >= WHOLE_RUN {
+            if let Some(kept) = kept.as_mut() {
+                kept.fresh = false;
+            }
+            return None;
+        }
+        let size = target.size();
+        if kept.as_ref().is_some_and(|k| k.texture.size() != size || k.texture.format() != target.format()) {
+            *kept = None;
+        }
+        let kept = kept.get_or_insert_with(|| KeptFrame {
+            texture: self.frame_texture(
+                "featherplay kept frame",
+                PhysicalWindowSize::new(size.width, size.height),
+                Some(target),
+            ),
+            fresh: false,
+            scale,
+        });
+        let age = u8::from(kept.fresh && kept.scale == scale);
+        // Fresh again only once this frame is drawn and copied out.
+        kept.fresh = false;
+        kept.scale = scale;
+        Some((kept.texture.clone(), age))
+    }
+
+    /// featherplay patch (GPU, change 39): draws a frame for `target`, the swapchain image
+    /// (`swapchain`) or the screen: into the kept frame, only what changed, then copied into
+    /// `target`; or, without one, straight into `target`, whole. Either way `target` gets a
+    /// whole frame and, a swapchain image, is handed back ready to present.
+    fn draw_frame(
+        &self,
+        gr_context: &mut skia_safe::gpu::DirectContext,
+        target: &wgpu::Texture,
+        swapchain: bool,
+        scale: f32,
+        callback: &dyn Fn(
+            &skia_safe::Canvas,
+            Option<&mut skia_safe::gpu::DirectContext>,
+            u8,
+        ) -> Result<Option<DirtyRegion>, PlatformError>,
+    ) -> Result<(), PlatformError> {
+        let kept = self.kept_for(target, scale);
+        let (drawn_into, age) = match &kept {
+            Some((texture, age)) => (texture, *age),
+            None => {
+                // Skia renders through the raw backend queue, invisible to wgpu's usage
+                // tracking, so `Queue::present` would treat the frame as never written
+                // and clear it. Clear it through wgpu instead before Skia draws; the
+                // in-order queue keeps Skia's later-committed work on top.
+                self.clear(target);
+                (target, 0)
+            }
+        };
+        let straight = kept.is_none() && swapchain;
+        let mut skia_surface = if straight {
+            self.backend.make_swapchain_surface(gr_context, target)
+        } else {
+            self.backend.make_surface(gr_context, drawn_into)
+        }
+        .ok_or_else(|| PlatformError::from("Failed to create Skia surface from WGPU"))?;
+
+        let region = callback(skia_surface.canvas(), Some(gr_context), age)?;
+
+        if straight {
+            self.backend.release_swapchain_surface(gr_context, &mut skia_surface)?;
+        } else {
+            self.backend.release_surface(gr_context, &mut skia_surface)?;
+        }
+
+        self.flush_and_submit(gr_context)?;
+
+        // Skia drew via the raw queue behind wgpu's back, and `Queue::present` skips its own
+        // transition when the tracker already says PRESENT, so nothing would order the
+        // presentation after Skia's work: the clear submission above signals its semaphore
+        // before Skia even starts. Referencing the frame texture in a submission of our own
+        // makes present wait for it. With a kept frame, its copy into `target` is that
+        // submission, and the kept frame goes back to a colour target, as Skia wraps it.
+        let mut encoder =
+            self.wgpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Skia present ordering encoder"),
+            });
+        if let Some((texture, _)) = &kept {
+            encoder.copy_texture_to_texture(
+                texture.as_image_copy(),
+                target.as_image_copy(),
+                target.size(),
+            );
+            encoder.transition_resources(
+                std::iter::empty(),
+                std::iter::once(wgpu::TextureTransition {
+                    texture,
+                    selector: None,
+                    state: wgpu::TextureUses::COLOR_TARGET,
+                }),
+            );
+        }
+        if swapchain {
+            encoder.transition_resources(
+                std::iter::empty(),
+                std::iter::once(wgpu::TextureTransition {
+                    texture: target,
+                    selector: None,
+                    state: wgpu::TextureUses::PRESENT,
+                }),
+            );
+        }
+        self.wgpu.queue.submit(Some(encoder.finish()));
+
+        if kept.is_some()
+            && let Some(kept) = self.kept.borrow_mut().as_mut()
+        {
+            kept.fresh = true;
+        }
+        let size = target.size();
+        let whole = u64::from(size.width) * u64::from(size.height);
+        let drawn = region.map_or(whole, |region| {
+            ((crate::covered_area(&region) * scale * scale) as u64).min(whole)
+        });
+        GPU_DRAWN_PIXELS.fetch_add(drawn, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// featherplay patch (GPU, change 39): what the screen of a surface made by
+    /// [`Self::new_screen`] shows, as RGBA (premultiplied, as drawn); `None` for any other.
+    pub(crate) fn read_screen(
+        &self,
+    ) -> Option<i_slint_core::graphics::SharedPixelBuffer<i_slint_core::graphics::Rgba8Pixel>>
+    {
+        let screen = self.screen.borrow().clone()?;
+        let size = screen.size();
+        let width = size.width as usize * 4;
+        let row = (size.width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffer = self.wgpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("featherplay screen read"),
+            size: u64::from(row) * u64::from(size.height),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder =
+            self.wgpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("featherplay screen read"),
+            });
+        encoder.copy_texture_to_buffer(
+            screen.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: None,
+                },
+            },
+            size,
+        );
+        self.wgpu.queue.submit(Some(encoder.finish()));
+        buffer.map_async(wgpu::MapMode::Read, .., |_| {});
+        self.wgpu.device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+        let bytes = buffer.get_mapped_range(..).ok()?;
+        let mut out = i_slint_core::graphics::SharedPixelBuffer::new(size.width, size.height);
+        for (to, from) in out.make_mut_bytes().chunks_exact_mut(width).zip(bytes.chunks(row as usize)) {
+            for (to, from) in to.chunks_exact_mut(4).zip(from[..width].chunks_exact(4)) {
+                to.copy_from_slice(&[from[2], from[1], from[0], from[3]]);
+            }
+        }
+        Some(out)
     }
 
     /// Moves `texture` to a color target through wgpu, before Skia draws into it as one.
@@ -490,6 +823,13 @@ impl crate::Surface for WGPUSurface {
     }
 
     fn resize_event(&self, size: PhysicalWindowSize) -> Result<(), PlatformError> {
+        // featherplay patch (GPU, change 39): a screen takes the new size as a swapchain does.
+        let screen_size = self.screen.borrow().as_ref().map(|screen| screen.size());
+        if let Some(had) = screen_size
+            && (had.width, had.height) != (size.width.max(1), size.height.max(1))
+        {
+            self.screen.replace(Some(self.frame_texture("featherplay screen", size, None)));
+        }
         let mut surface_config_opt = self.surface_config.borrow_mut();
         let (Some(surface_config), Some(surface)) = (surface_config_opt.as_mut(), &self.surface)
         else {
@@ -520,7 +860,7 @@ impl crate::Surface for WGPUSurface {
 
     fn render(
         &self,
-        _window: &Window,
+        window: &Window,
         _size: PhysicalWindowSize,
         callback: &dyn Fn(
             &skia_safe::Canvas,
@@ -529,6 +869,13 @@ impl crate::Surface for WGPUSurface {
         ) -> Result<Option<DirtyRegion>, PlatformError>,
         pre_present_callback: &RefCell<Option<Box<dyn FnMut()>>>,
     ) -> Result<DrawOutcome, PlatformError> {
+        // featherplay patch (GPU, change 39): a screen draws as a window does, less the present.
+        let screen = self.screen.borrow().clone();
+        if let Some(screen) = screen {
+            let gr_context = &mut self.gr_context.borrow_mut();
+            self.draw_frame(gr_context, &screen, false, window.scale_factor(), callback)?;
+            return Ok(DrawOutcome::Success);
+        }
         let (Some(surface), Some(surface_config)) = (&self.surface, &*self.surface_config.borrow())
         else {
             return Err("WGPUSurface::render() called on offscreen surface".into());
@@ -553,6 +900,11 @@ impl crate::Surface for WGPUSurface {
                 // Wayland. Drop it first. (`Outdated`/`Lost` carry nothing → no-op.)
                 drop(stale);
                 surface.configure(&self.wgpu.device, surface_config);
+                // featherplay patch (GPU, change 39): after a lost or outdated surface the kept
+                // frame is repainted whole, in case the device went with it.
+                if let Some(kept) = self.kept.borrow_mut().as_mut() {
+                    kept.fresh = false;
+                }
                 match surface.get_current_texture() {
                     wgpu::CurrentSurfaceTexture::Success(t) => t,
                     _ => return Ok(DrawOutcome::Occluded),
@@ -560,62 +912,9 @@ impl crate::Surface for WGPUSurface {
             }
         };
 
-        // Skia renders through the raw backend queue, invisible to wgpu's usage
-        // tracking, so `Queue::present` would treat the frame as never written
-        // and clear it. Clear it through wgpu instead before Skia draws; the
-        // in-order queue keeps Skia's later-committed work on top.
-        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder =
-            self.wgpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Slint frame init"),
-            });
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("Slint frame init"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        self.wgpu.queue.submit(Some(encoder.finish()));
-
-        let skia_surface = self.backend.make_swapchain_surface(gr_context, &frame.texture);
-
-        let mut skia_surface = skia_surface
-            .ok_or_else(|| PlatformError::from("Failed to create Skia surface from WGPU"))?;
-
-        callback(skia_surface.canvas(), Some(gr_context), 0)?;
-
-        self.backend.release_swapchain_surface(gr_context, &mut skia_surface)?;
-
-        self.flush_and_submit(gr_context)?;
-
-        // Skia drew via the raw queue behind wgpu's back, and `Queue::present` skips its own
-        // transition when the tracker already says PRESENT, so nothing would order the
-        // presentation after Skia's work: the clear submission above signals its semaphore
-        // before Skia even starts. Referencing the frame texture in a submission of our own
-        // makes present wait for it.
-        let mut encoder =
-            self.wgpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Skia present ordering encoder"),
-            });
-        encoder.transition_resources(
-            std::iter::empty(),
-            std::iter::once(wgpu::TextureTransition {
-                texture: &frame.texture,
-                selector: None,
-                state: wgpu::TextureUses::PRESENT,
-            }),
-        );
-        self.wgpu.queue.submit(Some(encoder.finish()));
+        // featherplay patch (GPU, change 39): the frame is drawn into the kept frame and
+        // copied into the image, or straight into the image (`draw_frame`).
+        self.draw_frame(gr_context, &frame.texture, true, window.scale_factor(), callback)?;
 
         if let Some(pre_present_callback) = pre_present_callback.borrow_mut().as_mut() {
             pre_present_callback();
@@ -639,6 +938,23 @@ impl crate::Surface for WGPUSurface {
             // All supported render-target formats (Rgba8Unorm, Bgra8Unorm, and sRGB variants) are 32bpp.
             Ok(32)
         }
+    }
+
+    // featherplay patch (GPU, change 39): a surface that keeps its frame draws only the damage.
+    fn use_partial_rendering(&self) -> bool {
+        self.keeps
+    }
+
+    // featherplay patch (GPU, change 39): the kept frame goes with a window that shows nothing.
+    fn release_buffer(&self) {
+        self.kept.take();
+    }
+
+    // featherplay patch (GPU, change 39): counts the frames in a row that changed most of the
+    // window by themselves.
+    fn frame_damage(&self, covered: f32) {
+        let whole = self.whole_frames.get();
+        self.whole_frames.set(if covered >= WHOLE_SHARE { whole.saturating_add(1) } else { 0 });
     }
 
     #[cfg(feature = "unstable-wgpu-30")]
@@ -827,8 +1143,15 @@ impl Backend {
         match self {
             #[cfg(target_vendor = "apple")]
             Self::Metal => unsafe { metal::make_metal_surface(gr_context, texture) },
+            // featherplay patch (GPU, change 39): wgpu made it a colour target.
             #[cfg(target_family = "windows")]
-            Self::Dx12 => unsafe { dx12::make_dx12_surface(gr_context, texture) },
+            Self::Dx12 => unsafe {
+                dx12::make_dx12_surface(
+                    gr_context,
+                    texture,
+                    windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_STATE_RENDER_TARGET,
+                )
+            },
             #[cfg(skia_wgpu_vulkan)]
             Self::Vulkan { .. } => unsafe {
                 vulkan::make_vulkan_surface(
@@ -855,7 +1178,13 @@ impl Backend {
             #[cfg(target_vendor = "apple")]
             Self::Metal => unsafe { metal::make_metal_surface(gr_context, texture) },
             #[cfg(target_family = "windows")]
-            Self::Dx12 => unsafe { dx12::make_dx12_surface(gr_context, texture) },
+            Self::Dx12 => unsafe {
+                dx12::make_dx12_surface(
+                    gr_context,
+                    texture,
+                    windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_STATE_PRESENT,
+                )
+            },
             #[cfg(skia_wgpu_vulkan)]
             Self::Vulkan { .. } => unsafe {
                 vulkan::make_vulkan_surface(

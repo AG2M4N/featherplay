@@ -10,7 +10,8 @@
 //! `present` runs the skia software renderer's own frame (partial rendering, buffer age)
 //! into a buffer that behaves like softbuffer's Win32 one, and copies only the damage to
 //! a second buffer, as the BitBlt does to the window. `shown` reads that one back, so tests
-//! see what the screen would show and how long a frame took.
+//! see what the screen would show and how long a frame took. After `draw_on_gpu` (a `gpu`
+//! build) those windows draw on the GPU instead, as the app's window does there.
 
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;
@@ -210,6 +211,8 @@ thread_local! {
     static PRESENTING: RefCell<Vec<Weak<OffscreenWindow>>> = const { RefCell::new(Vec::new()) };
     /// Pixel buffers the presenting windows have made (`buffers_made`).
     static BUFFERS: Cell<u64> = const { Cell::new(0) };
+    /// Presenting windows made from now on draw on the GPU (`draw_on_gpu`).
+    static ON_GPU: Cell<bool> = const { Cell::new(false) };
     /// Slint's clock while frozen (`freeze_clock`), else it runs from `STARTED`.
     static CLOCK: Cell<Option<Duration>> = const { Cell::new(None) };
     /// The clipboard: what a copy put there, or `set_clipboard`; a paste reads it.
@@ -254,17 +257,21 @@ impl Platform for OffscreenPlatform {
 
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
         let context = self.context.clone();
-        let screen = self.presenting.then(|| Rc::new(Screen::default()));
+        let size = PhysicalSize::new(1280, 800);
+        let gpu = self.presenting && ON_GPU.get();
+        let screen = (self.presenting && !gpu).then(|| Rc::new(Screen::default()));
+        let renderer = match &screen {
+            Some(screen) => SkiaRenderer::new_with_surface(
+                &context,
+                Box::new(SoftwareSurface::from(screen.clone())),
+            ),
+            None if gpu => gpu_renderer(&context, size)?,
+            None => SkiaRenderer::default_software(&context),
+        };
         let adapter = Rc::new_cyclic(|weak: &Weak<OffscreenWindow>| OffscreenWindow {
             window: Window::new(weak.clone() as Weak<dyn WindowAdapter>),
-            renderer: match &screen {
-                Some(screen) => SkiaRenderer::new_with_surface(
-                    &context,
-                    Box::new(SoftwareSurface::from(screen.clone())),
-                ),
-                None => SkiaRenderer::default_software(&context),
-            },
-            size: Cell::new(PhysicalSize::new(1280, 800)),
+            renderer,
+            size: Cell::new(size),
             screen,
             redraws: Cell::new(0),
         });
@@ -293,6 +300,40 @@ impl Platform for OffscreenPlatform {
             .then(|| CLIPBOARD.with_borrow(Clone::clone))
             .flatten()
     }
+}
+
+/// Presenting windows made from now on (`install_presenting`) draw on the GPU, as the app's
+/// window does in a `gpu` build: only what changed, into the frame the renderer's GPU surface
+/// keeps, copied whole into a texture that stands in for the swapchain image (`shown` reads
+/// it; `present` reports the pixels the frame drew). `false`, and nothing changes, without a
+/// GPU adapter or the `gpu` feature.
+pub fn draw_on_gpu() -> bool {
+    let usable = gpu_renderer(&SkiaSharedContext::default(), PhysicalSize::new(1, 1)).is_ok();
+    ON_GPU.set(usable);
+    usable
+}
+
+#[cfg(feature = "gpu")]
+fn gpu_renderer(
+    context: &SkiaSharedContext,
+    size: PhysicalSize,
+) -> Result<SkiaRenderer, PlatformError> {
+    let surface = i_slint_renderer_skia::wgpu_30_surface::WGPUSurface::new_screen(context, size)?;
+    Ok(SkiaRenderer::new_with_surface(context, Box::new(surface)))
+}
+
+#[cfg(not(feature = "gpu"))]
+fn gpu_renderer(_: &SkiaSharedContext, _: PhysicalSize) -> Result<SkiaRenderer, PlatformError> {
+    Err("no GPU renderer in this build".into())
+}
+
+/// The physical pixels the GPU windows' frames have drawn so far.
+fn gpu_drawn() -> u64 {
+    #[cfg(feature = "gpu")]
+    return i_slint_renderer_skia::wgpu_30_surface::GPU_DRAWN_PIXELS
+        .load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(feature = "gpu"))]
+    0
 }
 
 /// The queue `invoke_from_event_loop` posts to.
@@ -367,6 +408,7 @@ pub fn present(window: &Window) -> Result<Presented, String> {
         screen.damaged.set(0);
         screen.bounds.set(None);
     }
+    let drawn = gpu_drawn();
     let outcome = adapter
         .renderer
         .render()
@@ -374,7 +416,10 @@ pub fn present(window: &Window) -> Result<Presented, String> {
     if outcome != DrawOutcome::Success {
         return Err(format!("render: {outcome:?}"));
     }
-    let damaged = adapter.screen.as_ref().map_or(0, |s| s.damaged.get());
+    let damaged = adapter
+        .screen
+        .as_ref()
+        .map_or_else(|| gpu_drawn() - drawn, |s| s.damaged.get());
     let bounds = adapter.screen.as_ref().and_then(|s| s.bounds.get());
     Ok(Presented { damaged, bounds })
 }
@@ -424,6 +469,13 @@ pub fn lose_surface(window: &Window) -> Result<(), String> {
 /// What the window shows after the frames `present` has made, as RGBA.
 pub fn shown(window: &Window) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
     let adapter = presenting(window)?;
+    #[cfg(feature = "gpu")]
+    if adapter.screen.is_none() {
+        return adapter
+            .renderer
+            .read_screen()
+            .ok_or_else(|| "no GPU screen".into());
+    }
     let screen = adapter.screen.as_ref().ok_or("no screen")?;
     let (width, height) = screen.size.get();
     let stride = screen.capacity.get().0 as usize * 4;

@@ -1,7 +1,7 @@
 # Vendored: i-slint-renderer-skia 1.19.1
 
-This is the crate as published on crates.io, with thirty-two changes. They keep the numbers they
-had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 38 came after); 1, 2, 3, 20, 21 and 23
+This is the crate as published on crates.io, with thirty-three changes. They keep the numbers they
+had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 39 came after); 1, 2, 3, 20, 21 and 23
 went with 1.19 (see the end). The workspace `Cargo.toml` swaps it in with `[patch.crates-io]`.
 
 4. `software_surface.rs`: `PRESENTED_PIXELS`, a process-wide count of the physical pixels the
@@ -446,6 +446,62 @@ Change 38 compiles the first window's pipelines before its first frame (2026-11-
     Test: `cargo nextest run -p i-slint-renderer-skia -p featherplay --features featherplay/gpu
     --test gpu_warm` (the crate's lib tests don't build outside Slint's repository).
 
+Change 39 draws only what changed on the GPU too (2026-11-28):
+
+39. `wgpu_30_surface.rs` (`KeptFrame`, `kept_for`, `draw_frame`, `frame_texture`, `render`,
+    `use_partial_rendering`, `release_buffer`, `frame_damage`, `new_screen`, `read_screen`,
+    `GPU_DRAWN_PIXELS`), `wgpu_30_surface/dx12.rs` (`make_dx12_surface`), `lib.rs`
+    (`Surface::frame_damage`, `covered_area`, `snapshotting`, `take_snapshot`, `read_screen`),
+    all marked `featherplay patch (GPU, change 39)`. A flip-discard swapchain image holds
+    nothing of the last frame (age 0, change 29), so every GPU frame drew the whole window: a
+    playing mark's step or a lyric's glide recorded the whole scene. The window's surface now
+    keeps a window-sized texture of its own (the swapchain's format, made and cleared through
+    wgpu on the first frame), draws each frame into it through the partial renderer with age 1
+    (only the damage), and copies it whole into the swapchain image with one
+    `copy_texture_to_texture`, which also takes the place of the "Slint frame init" clear and
+    orders the present after Skia's work; one present a frame, as before. The swapchain asks
+    for `COPY_DST` (D3D12 offers it; without it the surface draws as before, past the partial
+    renderer, change 33).
+    - Age 0, a whole repaint of the kept frame: the first frame, a new size (the texture is
+      made again), a new scale factor, after an outdated or lost surface, and after a run of
+      frames drawn straight.
+    - Straight into the image, as before (no copy, the kept frame then stale): during a live
+      resize (change 15's `LIVE_RESIZE`; the kept frame is let go of until the drag ends), and
+      after two frames in a row whose own damage covered 90 % of the window or more
+      (`frame_damage`, which the renderer tells each surface after `apply_dirty_region`). A
+      page's wheel scroll moves the page, 42 % of a 1280x800 window in the test below (at most
+      65-85 %, the window less the sidebar, the top bar and the player bar), and stays on the
+      kept frame: CPU is what the frame draws, and a straight frame would draw the sidebar and
+      the bar too; the copy is GPU work only (a window of reads and writes, ~0.1 ms at 4K on a
+      discrete card by bandwidth). The first frame after a straight run repaints the kept frame
+      whole.
+    - The kept frame goes with `release_buffer` (the first zero `resize` when the window is
+      hidden, change 5), and with the surface (the 30 s release, change 29).
+    - A snapshot of such a window (`take_snapshot`, on the GPU) goes past the partial
+      renderer (`snapshotting`), so it doesn't take the damage the window's next frame needs.
+      Software snapshots are as upstream.
+    - `make_dx12_surface` takes the state the texture is in: PRESENT for a swapchain image,
+      RENDER_TARGET for a texture wgpu made a colour target (the kept frame, and upstream's
+      `render_to_texture`, which told Skia PRESENT after making it a colour target).
+    - `WGPUSurface::new_screen` (doc-hidden): a surface with no window whose frames go into a
+      texture standing in for the swapchain image, kept frame and all; `SkiaRenderer::
+      read_screen` reads it back. featherplay's offscreen platform uses it after
+      `offscreen::draw_on_gpu` (a `gpu` build).
+    Memory: one more window-sized BGRA texture, 9.2 MB at 1920x1200 and 32 MB at 3840x2100 by
+    arithmetic, the buffer change 34 took off the swapchain. Checked by
+    `apps/featherplay/tests/app/gpu_frames.rs` (`cargo nextest run -p featherplay --features
+    gpu gpu_frames`): Home's first frame, a hover, the playlist and Up next opening, two
+    seconds of play, a wheel scroll, Now playing, the dark theme, resizes (a run of them goes
+    straight), 150 % and a restore after the window was hidden past 30 s each show what a
+    whole frame of the scene draws (`take_snapshot`); exactly, but for pixels a level off on
+    three steps (up to 10,855 of 1.6 Mpx) where Skia crops a draw to the dirty rectangle
+    (with every frame forced to age 0 none differ); and a frame of play draws at most 0.4 %
+    of the window. Debug build, RX 9070 XT, 1280x800: a frame of play 3.5 ms of CPU against
+    13 ms with every frame whole (the scroll's 5.5 against 15). To measure: shown and playing
+    CPU (`shown.ps1`, GPU against processor), frame pacing at 240 Hz on Now playing and Home's
+    wheel (the frame log's held and late refreshes), scroll p50/p95 at 4K, dedicated GPU
+    memory shown (PDH), the live switch to the processor and back, and a live resize.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -501,6 +557,7 @@ featherplay uses.
 | 35 no optional wgpu feature, FXC | Windows | By the `gpu` feature, as 29 | The GPU's device; the compiler option is D3D12's. |
 | 36 no indirect-call validation | Windows | By the `gpu` feature, as 29 | The GPU's device. |
 | 37 no internal MSAA on D3D12 | Windows | `target_family = "windows"` (the D3D12 module), reached by the `gpu` feature | Skia's D3D12 context. |
+| 39 the GPU's kept frame | Windows | By the `gpu` feature, as 29 | The window's wgpu surface; `frame_damage` and `covered_area` are neutral and do nothing without it. |
 
 ## Why
 
@@ -538,7 +595,8 @@ licence, which allows modified copies).
    new `draw_text` draws the ellipsis with its run's variations (`elision_weight.rs` checks it),
    and change 29 (`drawing.rs` checks the app's side; a `gpu` build run with the perf
    harness's `renderer` and `minimize` steps checks the switch and the release), and change
-   30 with the winit copy's change 7 (`desktop_lyrics.rs` checks it).
+   30 with the winit copy's change 7 (`desktop_lyrics.rs` checks it), and change 39 unless the
+   new wgpu surface draws partially itself (`gpu_frames.rs` with `--features gpu` checks it).
 4. Bump the `=x.y.z` pins in the workspace `Cargo.toml`, check `cargo tree -i wgpu-core`
    prints nothing without the `gpu` feature, build (Windows and Linux, see Platforms) and measure the release exe.
 
