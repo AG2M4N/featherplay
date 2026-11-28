@@ -179,10 +179,10 @@ export enum SettingId {
     scrobble-other-media,
     alternative-titles,
     alternative-artists,
-    lastfm,
-    scrobble-lastfm,
     listenbrainz,
     scrobble-listenbrainz,
+    lastfm,
+    scrobble-lastfm,
     // Discord.
     discord,
     discord-auto-reconnect,
@@ -323,11 +323,13 @@ export global SettingsData {
     in property <bool> scrobble-other-media;
     in property <bool> alternative-titles;
     in property <bool> alternative-artists;
-    // This build has a Last.fm API key of its own; the user has entered theirs.
-    in property <bool> lastfm-builtin-key;
+    // The user has entered a Last.fm API key of their own.
     in property <bool> lastfm-custom-key;
-    // Last.fm refused the build's key (it needs a paid plan since December 2026).
+    // Last.fm refused the build's key (its keys need Last.fm Pro since December 2026).
     in property <bool> lastfm-builtin-refused;
+    // Last.fm refused the connected key: nothing is sent, and this many scrobbles wait.
+    in property <bool> lastfm-refused;
+    in property <int> lastfm-waiting;
     in property <LastfmState> lastfm-state;
     in property <string> lastfm-message;
     in property <bool> scrobble;

@@ -64,6 +64,7 @@ mod immersive;
 // The Windows installer's script (Inno Setup) and the Windows names it repeats.
 #[cfg(windows)]
 mod installer;
+mod lastfm_note;
 mod library_refresh;
 mod list_text_measure;
 mod live_resize;

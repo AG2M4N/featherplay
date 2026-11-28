@@ -573,6 +573,7 @@ pub fn wire(ctx: &Rc<Ctx>, ui: &AppWindow) {
     account_menu::init(ctx);
     account_picker::init(ctx);
     crate::age_note::init(ctx);
+    crate::lastfm_note::init(ctx);
     toast::init(ctx);
     refused::init(ctx);
     pages::init(ctx);
@@ -688,7 +689,7 @@ pub fn on_event(ev: UiEvent) {
         UiEvent::Toast(text) => toast::show(&ctx, text),
         UiEvent::AgeRestricted { signed_in } => crate::age_note::skipped(&ctx, signed_in),
         UiEvent::ToastError(text) => toast::show_error(&ctx, text),
-        UiEvent::LastfmKeyRefused(text) => pages::settings::key_refused(&ctx, text),
+        UiEvent::LastfmKeyRefused => crate::lastfm_note::refused(&ctx),
         UiEvent::RefusedByDns(text) => toast::show_error_with(
             &ctx,
             text,
@@ -742,6 +743,7 @@ pub fn show_window(ctx: &Ctx) {
     // An update's toast held while it was away, and a long session's check if one is due.
     if let Some(ctx) = Ctx::get() {
         updates::window_shown(&ctx);
+        crate::lastfm_note::window_shown(&ctx);
     }
     let Some(window) = window else { return };
     if wait {

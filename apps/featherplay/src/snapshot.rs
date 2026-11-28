@@ -777,8 +777,12 @@ fn render(o: &SnapshotOptions) -> Result<(), String> {
         crate::pages::settings::show_local_api_for_snapshot(ctx);
         settle();
     }
-    if o.page == "settings-scrobbling" {
-        crate::pages::settings::show_connected_for_snapshot(ctx);
+    if let Some(state) = o.page.strip_prefix("settings-scrobbling") {
+        crate::pages::settings::show_scrobbling_for_snapshot(ctx, state);
+        settle();
+    }
+    if o.page == "lastfm-dialog" {
+        crate::pages::settings::show_scrobbling_for_snapshot(ctx, "-refused");
         settle();
     }
     if o.page.starts_with("settings-discord") {
@@ -1033,7 +1037,8 @@ fn render(o: &SnapshotOptions) -> Result<(), String> {
         || o.page == "settings-sound-menu"
         || o.page.starts_with("settings-window")
         || o.page == "settings-home"
-        || o.page == "settings-scrobbling"
+        || o.page.starts_with("settings-scrobbling")
+        || o.page == "lastfm-dialog"
         || o.page == "settings-local-api"
         || o.page.starts_with("home-shortcuts-")
         || o.page.starts_with("settings-lyrics")
@@ -1065,8 +1070,13 @@ fn render(o: &SnapshotOptions) -> Result<(), String> {
         scroll_to_group(window, "Home")?;
         settle();
     }
-    if o.page == "settings-scrobbling" {
+    if o.page.starts_with("settings-scrobbling") || o.page == "lastfm-dialog" {
         scroll_to_group(window, "Scrobbling")?;
+        settle();
+    }
+    // Over the refused row, as the note comes.
+    if o.page == "lastfm-dialog" {
+        crate::lastfm_note::show_for_snapshot(ctx, 23);
         settle();
     }
     if o.page == "settings-local-api" {

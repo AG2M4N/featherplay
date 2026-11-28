@@ -384,11 +384,9 @@ export component SettingsDialogLayer inherits Rectangle {
         width: root.width;
         height: root.height;
         title: @tr("Last.fm API settings");
-        // Two sentences: whose API account is in use, then how to make one.
-        detail: (SettingsData.lastfm-custom-key ? @tr("Your own API account is in use.")
-            : SettingsData.lastfm-builtin-key ? @tr("featherplay's own API account is in use; you can use yours instead.")
-            : @tr("This build has no API account of its own, so Last.fm needs yours."))
-            + " " + @tr("Create one at last.fm/api/account/create, leaving the callback URL empty. Saving signs you out of Last.fm.");
+        // The user's own key if in use, then what a key needs and how to make one.
+        detail: (SettingsData.lastfm-custom-key ? @tr("Your own API account is in use.") + " " : "")
+            + @tr("Last.fm's API keys work only with a Last.fm Pro subscription. On your Pro account, create one at last.fm/api/account/create, leaving the callback URL empty. Saving signs you out of Last.fm.");
         error: SettingsData.dialog-error;
         extra: SettingsData.lastfm-custom-key ? @tr("Remove your key") : "";
         ok => { SettingsData.lastfm-keys-save(SettingsData.dialog-key, SettingsData.dialog-secret); }

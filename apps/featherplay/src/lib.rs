@@ -44,6 +44,7 @@ pub mod identity;
 pub mod instance;
 pub mod item_menu;
 pub mod language;
+pub mod lastfm_note;
 pub mod library_list;
 pub mod link;
 pub mod live_resize;

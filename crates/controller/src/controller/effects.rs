@@ -122,6 +122,10 @@ impl Controller {
             Effect::Scrobble(t, started) => {
                 log!("scrobble {}: {}", t.id.0, t.title);
                 self.scrobblers.scrobble(&t, started);
+                // Kept waiting behind a refused key: the Settings card's count.
+                if self.scrobblers.lastfm_waiting().is_some() {
+                    self.refusal_notice();
+                }
             }
             Effect::Played(t) => {
                 // Played from an album, a playlist or an artist (not their radio or

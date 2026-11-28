@@ -128,8 +128,14 @@ pub const PAGES: &[&str] = &[
     "settings-scripts",
     // Settings scrolled to Local API, on and running: its port and masked token.
     "settings-local-api",
-    // Settings scrolled to Scrobbling with Last.fm and ListenBrainz connected, both open.
+    // Settings scrolled to Scrobbling with Last.fm and ListenBrainz connected, both open;
+    // neither connected (Last.fm needs a key of the user's own); and Last.fm refusing the
+    // built-in key or the user's, scrobbles waiting; and the built-in key's one-time note.
     "settings-scrobbling",
+    "settings-scrobbling-new",
+    "settings-scrobbling-refused",
+    "settings-scrobbling-own-refused",
+    "lastfm-dialog",
     // Settings scrolled to the Discord group, with Discord status on: the profile card
     // beside its options.
     "settings-discord",
@@ -533,6 +539,10 @@ pub(super) fn page(name: &str, f: &Fixtures) -> Result<Page, String> {
         | "settings-scripts"
         | "settings-local-api"
         | "settings-scrobbling"
+        | "settings-scrobbling-new"
+        | "settings-scrobbling-refused"
+        | "settings-scrobbling-own-refused"
+        | "lastfm-dialog"
         | "settings-discord"
         | "settings-window"
         | "settings-window-no-tray"

@@ -49,8 +49,8 @@ use super::{Controller, Msg, UiEvent};
 use crate::catalog::Source;
 use crate::presence::{self, Presence};
 use crate::scrobbler::{
-    KeyRefusal, KeySource, LastfmKeys, Scrobblers, build_keys, builtin_key_refused, fingerprint,
-    key_refused_text, lastfm_keys,
+    KeyRefusal, KeySource, LastfmKeys, Scrobblers, build_keys, fingerprint, key_refused_text,
+    lastfm_keys,
 };
 
 /// A cookie header. Its `Debug` never shows the value.
@@ -152,8 +152,12 @@ pub enum AccountEvent {
     Lastfm(LastfmStatus, Option<String>),
     /// Whether the user's own Last.fm API key is stored (else the build's is used).
     LastfmKeys { custom: bool },
-    /// Whether Last.fm refused featherplay's built-in key (for the Settings card).
-    BuiltinKeyRefused(bool),
+    /// For the Settings card: whether Last.fm refused featherplay's built-in key, and while
+    /// the connected key is refused, how many scrobbles wait in its queue.
+    LastfmRefused {
+        builtin: bool,
+        waiting: Option<usize>,
+    },
     /// The ListenBrainz state, with a line to show if any.
     ListenBrainz(ListenBrainzStatus, Option<String>),
 }
@@ -202,9 +206,7 @@ impl Controller {
                 if self.account.lastfm_token.is_some() {
                     self.lastfm_event(LastfmStatus::Waiting, None);
                 }
-                (self.ui.events)(UiEvent::AccountNotice(AccountEvent::BuiltinKeyRefused(
-                    self.scrobblers.builtin_refused(),
-                )));
+                self.refusal_notice();
                 let tx = self.tx.clone();
                 crate::task::blocking_detached(&tokio::runtime::Handle::current(), move || {
                     let checked = AccountMsg::Checked {
@@ -426,18 +428,24 @@ impl Controller {
         scrobblers.carry_over(&mut self.scrobblers);
         self.scrobblers = scrobblers;
         self.scrobblers.flush();
+        self.refusal_notice();
     }
 
-    /// Last.fm refused a key just now: the Settings card's flag, and the first time it's
+    /// Last.fm refused a key just now: the Settings card's state, and the first time it's
     /// the built-in key, the window says so.
     pub(super) fn key_refused(&self, refusal: KeyRefusal) {
-        let builtin = refusal.builtin || self.scrobblers.builtin_refused();
-        (self.ui.events)(UiEvent::AccountNotice(AccountEvent::BuiltinKeyRefused(
-            builtin,
-        )));
+        self.refusal_notice();
         if refusal.tell {
-            (self.ui.events)(UiEvent::LastfmKeyRefused(builtin_key_refused()));
+            (self.ui.events)(UiEvent::LastfmKeyRefused);
         }
+    }
+
+    /// The Settings card's refused-key state, and the count of scrobbles kept waiting.
+    pub(super) fn refusal_notice(&self) {
+        (self.ui.events)(UiEvent::AccountNotice(AccountEvent::LastfmRefused {
+            builtin: self.scrobblers.builtin_refused(),
+            waiting: self.scrobblers.lastfm_waiting(),
+        }));
     }
 
     fn lastfm_connect(&mut self) {

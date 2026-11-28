@@ -19,7 +19,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use featherplay_controller::presence::Status as DiscordStatus;
-use featherplay_controller::scrobbler::build_keys;
 use featherplay_core::tr;
 use featherplay_integrations::local_api::Token;
 use featherplay_platform::{Feature, supports};
@@ -56,8 +55,8 @@ pub use lyrics_size::{pick_lyrics_size, reset_lyrics, show_lyrics_resettable};
 pub use playback::{show_sleep_timer_for_snapshot, show_speed_for_snapshot};
 pub use quick_key::{capture_text, show_for_snapshot as show_quick_key_for_snapshot};
 pub use scrobbling::{
-    builtin_key_refused, check_keys, key_refused, lastfm_changed, lastfm_keys_changed,
-    listenbrainz_changed, show_connected_for_snapshot, show_dialog_for_snapshot,
+    check_keys, lastfm_changed, lastfm_keys_changed, lastfm_refused, listenbrainz_changed,
+    open_service, show_dialog_for_snapshot, show_scrobbling_for_snapshot,
 };
 pub use shortcuts::show_shortcuts_for_snapshot;
 pub use sound::show_sound_for_snapshot;
@@ -321,7 +320,6 @@ pub fn init(ctx: &Rc<Ctx>) {
     follow::set_accent(ctx, accent, custom);
 
     let data = ui.global::<SettingsData>();
-    data.set_lastfm_builtin_key(build_keys().is_some());
     // The swatches' names and the language list are made here, so a language change
     // makes them again.
     let weak = Rc::downgrade(ctx);

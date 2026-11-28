@@ -194,9 +194,8 @@ impl Controller {
         let signed_in = signed_in || self.fixture_stream.is_some();
         (self.ui.events)(UiEvent::Account { signed_in });
         if self.scrobblers.untold() {
-            (self.ui.events)(UiEvent::LastfmKeyRefused(
-                crate::scrobbler::builtin_key_refused(),
-            ));
+            self.refusal_notice();
+            (self.ui.events)(UiEvent::LastfmKeyRefused);
         }
         self.check_identity();
         self.refresh_session();

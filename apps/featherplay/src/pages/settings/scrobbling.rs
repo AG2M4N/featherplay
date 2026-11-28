@@ -11,7 +11,7 @@ use crate::app::Ctx;
 use crate::controller::{
     AccountAction, Action, ApiKeys, LastfmStatus, ListenBrainzStatus, Token as ListenBrainzToken,
 };
-use crate::ui::{LastfmState, ListenBrainzState, SettingsData, SettingsDialog};
+use crate::ui::{LastfmState, ListenBrainzState, SettingId, SettingsData, SettingsDialog};
 
 /// The controller's Last.fm news.
 pub fn lastfm_changed(ctx: &Rc<Ctx>, status: LastfmStatus, message: Option<String>) {
@@ -41,31 +41,28 @@ pub fn lastfm_keys_changed(ctx: &Rc<Ctx>, custom: bool) {
     ui.global::<SettingsData>().set_lastfm_custom_key(custom);
 }
 
-/// Whether Last.fm refused featherplay's built-in key.
-pub fn builtin_key_refused(ctx: &Rc<Ctx>, refused: bool) {
+/// Whether Last.fm refused featherplay's built-in key, and while it refuses the connected
+/// key, how many scrobbles wait (the Last.fm row's line and status line).
+pub fn lastfm_refused(ctx: &Rc<Ctx>, builtin: bool, waiting: Option<usize>) {
     let Some(ui) = ctx.window() else { return };
-    ui.global::<SettingsData>()
-        .set_lastfm_builtin_refused(refused);
+    let data = ui.global::<SettingsData>();
+    data.set_lastfm_builtin_refused(builtin);
+    data.set_lastfm_refused(waiting.is_some());
+    data.set_lastfm_waiting(waiting.map_or(0, |n| i32::try_from(n).unwrap_or(i32::MAX)));
+    // Refused, the row has no Scrobble to Last.fm, and another line.
+    super::search::refresh(&ui);
 }
 
-/// Last.fm refused the built-in key while connected (`UiEvent::LastfmKeyRefused`): a
-/// placeholder toast with a button to Settings > Last.fm, then the controller hears it was
-/// shown. With the window away (the tray), nothing: the next start asks again.
-pub fn key_refused(ctx: &Rc<Ctx>, text: &str) {
-    let Some(ui) = ctx.window() else { return };
-    let w = ui.window();
-    if !w.is_visible() || w.is_minimized() || ui.global::<crate::ui::Frame>().get_hidden() {
-        return;
-    }
-    crate::toast::show_for(
-        ctx,
-        crate::ui::ToastTone::Error,
-        text,
-        tr!("Open Settings"),
-        |c| super::search::open_at(c, crate::ui::SettingId::Lastfm, false),
-        std::time::Duration::from_secs(15),
-    );
-    ctx.send(Action::Account(AccountAction::LastfmRefusalShown));
+/// Settings at Last.fm with its API settings open (`lastfm`), or at ListenBrainz with its
+/// token dialog: the Last.fm note's two ways on.
+pub fn open_service(ctx: &Rc<Ctx>, lastfm: bool) {
+    let (id, dialog) = if lastfm {
+        (SettingId::Lastfm, SettingsDialog::LastfmKeys)
+    } else {
+        (SettingId::Listenbrainz, SettingsDialog::ListenbrainzToken)
+    };
+    super::search::open_at(ctx, id, false);
+    open_dialog(ctx, dialog);
 }
 
 /// The controller's ListenBrainz news.
@@ -98,15 +95,27 @@ pub fn show_dialog_for_snapshot(ctx: &Rc<Ctx>, lastfm: bool) {
     open_dialog(ctx, which);
 }
 
-/// `--snapshot settings-scrobbling`: Last.fm and ListenBrainz connected, each open on its
-/// switch.
-pub fn show_connected_for_snapshot(ctx: &Rc<Ctx>) {
+/// `--snapshot settings-scrobbling{state}`: Last.fm and ListenBrainz connected, each open on
+/// its switch; `-new`, neither (Last.fm not set up); `-refused`, Last.fm connected with the
+/// built-in key and `-own-refused` with the user's, refused, 23 scrobbles waiting.
+pub fn show_scrobbling_for_snapshot(ctx: &Rc<Ctx>, state: &str) {
+    if state == "-new" {
+        return;
+    }
     lastfm_changed(ctx, LastfmStatus::SignedIn, None);
-    listenbrainz_changed(ctx, ListenBrainzStatus::SignedIn, None);
-    if let Some(ui) = ctx.window() {
-        let data = ui.global::<SettingsData>();
-        data.set_scrobble(true);
-        data.set_listenbrainz(true);
+    let Some(ui) = ctx.window() else { return };
+    let data = ui.global::<SettingsData>();
+    data.set_scrobble(true);
+    match state {
+        "-refused" => lastfm_refused(ctx, true, Some(23)),
+        "-own-refused" => {
+            data.set_lastfm_custom_key(true);
+            lastfm_refused(ctx, false, Some(23));
+        }
+        _ => {
+            listenbrainz_changed(ctx, ListenBrainzStatus::SignedIn, None);
+            data.set_listenbrainz(true);
+        }
     }
 }
 

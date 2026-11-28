@@ -1,11 +1,16 @@
-// Settings' Scrobbling section: What's sent, and the Services (Last.fm and ListenBrainz, each
-// an expander holding its own switch while connected).
+// Settings' Scrobbling section: What's sent, and the Services (ListenBrainz, free, then Last.fm,
+// which needs a Last.fm Pro key; each an expander holding its own switch while connected).
 import { LastfmState, ListenBrainzState, SettingId, SettingKey, SettingsData, SettingsDialog } from "data.slint";
-import { ExpandButton, ExpanderBody, Group, RowButton, SettingRow, Topic, ToggleRow } from "rows.slint";
+import { ExpandButton, ExpanderBody, Group, RowButton, SettingRow, StatusLine, Topic, ToggleRow } from "rows.slint";
 
 export component ScrobblingSection inherits Group {
     // How many of the sections below the fold the page has made (`SettingsPage.made`).
     in property <int> made;
+    // Last.fm connected; signed out (not connecting); and connected with a key Last.fm
+    // refused (the built-in one, or the user's own).
+    property <bool> lastfm-on: SettingsData.lastfm-state == LastfmState.signed-in;
+    property <bool> lastfm-off: SettingsData.lastfm-state == LastfmState.signed-out;
+    property <bool> lastfm-stopped: root.lastfm-on && (SettingsData.lastfm-custom-key ? SettingsData.lastfm-refused : SettingsData.lastfm-builtin-refused);
     title: @tr("Scrobbling");
     section: 3;
     if root.made >= 2: VerticalLayout {
@@ -16,7 +21,7 @@ export component ScrobblingSection inherits Group {
                 divider: false;
                 label: @tr("Scrobble");
                 search: SettingId.scrobbling;
-                detail: @tr("Send what you play to Last.fm and ListenBrainz, once you've played half a track or 4 minutes of it.");
+                detail: @tr("Send what you play to ListenBrainz and Last.fm, once you've played half a track or 4 minutes of it.");
                 key: SettingKey.scrobbling;
                 checked: SettingsData.scrobbling;
             }
@@ -50,63 +55,12 @@ export component ScrobblingSection inherits Group {
             topic: 11;
             SettingRow {
                 divider: false;
-                label: "Last.fm";
-                search: SettingId.lastfm;
-                detail: SettingsData.lastfm-message != "" ? SettingsData.lastfm-message
-                    : SettingsData.lastfm-state == LastfmState.signed-in ? @tr("Connected. Scrobbles go to your Last.fm profile.")
-                    : SettingsData.lastfm-state == LastfmState.opening ? @tr("Opening Last.fm in your browser…")
-                    : SettingsData.lastfm-state == LastfmState.waiting ? @tr("Approve featherplay on the Last.fm page in your browser, then come back here.")
-                    : SettingsData.lastfm-state == LastfmState.finishing ? @tr("Connecting…")
-                    : !SettingsData.lastfm-builtin-key && !SettingsData.lastfm-custom-key ? @tr("Scrobble to your Last.fm profile. Enter an API key under API settings first.")
-                    : @tr("Scrobble what you play to your Last.fm profile.");
-                if SettingsData.lastfm-state == LastfmState.signed-out || SettingsData.lastfm-state == LastfmState.signed-in: RowButton {
-                    label: @tr("API settings…");
-                    clicked => { SettingsData.open-dialog(SettingsDialog.lastfm-keys); }
-                }
-                if SettingsData.lastfm-state == LastfmState.signed-out: RowButton {
-                    label: @tr("Connect");
-                    clicked => { SettingsData.lastfm-connect(); }
-                }
-                if SettingsData.lastfm-state == LastfmState.waiting: RowButton {
-                    label: @tr("Cancel");
-                    clicked => { SettingsData.lastfm-cancel(); }
-                }
-                if SettingsData.lastfm-state == LastfmState.waiting: RowButton {
-                    label: @tr("I've approved it");
-                    solid: true;
-                    clicked => { SettingsData.lastfm-approved(); }
-                }
-                if SettingsData.lastfm-state == LastfmState.signed-in: RowButton {
-                    label: @tr("Disconnect");
-                    clicked => { SettingsData.lastfm-sign-out(); }
-                }
-                if SettingsData.lastfm-state == LastfmState.signed-in: ExpandButton {
-                    label: "Last.fm";
-                    open: lastfm.open;
-                    clicked => { lastfm.flip(); }
-                }
-            }
-            lastfm := ExpanderBody {
-                search: SettingId.lastfm;
-                on: SettingsData.lastfm-state == LastfmState.signed-in;
-                start-open: true;
-                if SettingsData.lastfm-state == LastfmState.signed-in: ToggleRow {
-                    child: true;
-                    label: @tr("Scrobble to Last.fm");
-                    search: SettingId.scrobble-lastfm;
-                    detail: @tr("Off keeps the connection.");
-                    key: SettingKey.scrobble;
-                    checked: SettingsData.scrobble;
-                    enabled: SettingsData.scrobbling;
-                }
-            }
-            SettingRow {
                 label: "ListenBrainz";
                 search: SettingId.listenbrainz;
                 detail: SettingsData.listenbrainz-message != "" ? SettingsData.listenbrainz-message
                     : SettingsData.listenbrainz-state == ListenBrainzState.checking ? @tr("Checking the token with ListenBrainz…")
                     : SettingsData.listenbrainz-state == ListenBrainzState.signed-in ? @tr("Connected. Listens go to your ListenBrainz profile.")
-                    : @tr("Send listens to your ListenBrainz profile with your user token.");
+                    : @tr("Send listens to your ListenBrainz profile with your user token. It's free.");
                 if SettingsData.listenbrainz-state == ListenBrainzState.signed-out: RowButton {
                     label: @tr("Add token…");
                     clicked => { SettingsData.open-dialog(SettingsDialog.listenbrainz-token); }
@@ -136,6 +90,87 @@ export component ScrobblingSection inherits Group {
                     detail: @tr("Off keeps the token.");
                     key: SettingKey.listenbrainz;
                     checked: SettingsData.listenbrainz;
+                    enabled: SettingsData.scrobbling;
+                }
+            }
+            // Last.fm's keys need Last.fm Pro on the account that made them, so only a key of
+            // the user's own connects. A connection made with featherplay's key lasts until
+            // Last.fm refuses it; then (or when it refuses the user's) nothing is sent, and the
+            // status line under the detail counts what waits.
+            Rectangle {
+                min-height: lastfm-row.min-height;
+                preferred-height: lastfm-row.preferred-height;
+                lastfm-row := SettingRow {
+                    width: parent.width;
+                    height: parent.height;
+                    label: "Last.fm";
+                    search: SettingId.lastfm;
+                    detail: SettingsData.lastfm-message != "" ? SettingsData.lastfm-message
+                        : root.lastfm-stopped && SettingsData.lastfm-custom-key ? @tr("Last.fm didn't take your API key. A key works only while the account that made it has Pro.")
+                        : root.lastfm-stopped ? @tr("Last.fm no longer takes featherplay's built-in key. To go on, add your own (Last.fm Pro), or use ListenBrainz above.")
+                        : root.lastfm-on && SettingsData.lastfm-custom-key ? @tr("Connected with your own API key. Scrobbles go to your Last.fm profile.")
+                        : root.lastfm-on ? @tr("Connected. Scrobbles go to your Last.fm profile.")
+                        : SettingsData.lastfm-state == LastfmState.opening ? @tr("Opening Last.fm in your browser…")
+                        : SettingsData.lastfm-state == LastfmState.waiting ? @tr("Approve featherplay on the Last.fm page in your browser, then come back here.")
+                        : SettingsData.lastfm-state == LastfmState.finishing ? @tr("Connecting…")
+                        : SettingsData.lastfm-custom-key ? @tr("Your own API key is saved. Connect to sign in to Last.fm with it.")
+                        : @tr("Needs your own API key, which comes with Last.fm Pro.");
+                    under-h: root.lastfm-stopped ? status.gap + status.height : 0px;
+                    // Signed out without a key of the user's own, or the built-in key refused.
+                    if (root.lastfm-off || root.lastfm-stopped) && !SettingsData.lastfm-custom-key: RowButton {
+                        label: @tr("Add API key…");
+                        clicked => { SettingsData.open-dialog(SettingsDialog.lastfm-keys); }
+                    }
+                    if (SettingsData.lastfm-custom-key && (root.lastfm-off || root.lastfm-on)) || (root.lastfm-on && !root.lastfm-stopped): RowButton {
+                        label: @tr("API settings…");
+                        clicked => { SettingsData.open-dialog(SettingsDialog.lastfm-keys); }
+                    }
+                    if root.lastfm-off && SettingsData.lastfm-custom-key: RowButton {
+                        label: @tr("Connect");
+                        clicked => { SettingsData.lastfm-connect(); }
+                    }
+                    if SettingsData.lastfm-state == LastfmState.waiting: RowButton {
+                        label: @tr("Cancel");
+                        clicked => { SettingsData.lastfm-cancel(); }
+                    }
+                    if SettingsData.lastfm-state == LastfmState.waiting: RowButton {
+                        label: @tr("I've approved it");
+                        solid: true;
+                        clicked => { SettingsData.lastfm-approved(); }
+                    }
+                    if root.lastfm-on: RowButton {
+                        label: @tr("Disconnect");
+                        clicked => { SettingsData.lastfm-sign-out(); }
+                    }
+                    if root.lastfm-on && !root.lastfm-stopped: ExpandButton {
+                        label: "Last.fm";
+                        open: lastfm.open;
+                        clicked => { lastfm.flip(); }
+                    }
+                }
+                status := StatusLine {
+                    property <length> gap: 7px;
+                    x: 0;
+                    y: lastfm-row.under-y + self.gap;
+                    width: lastfm-row.label-w;
+                    visible: root.lastfm-stopped && !lastfm-row.hidden;
+                    error: true;
+                    text: SettingsData.lastfm-waiting <= 0 ? @tr("Not sending.")
+                        // {n} is the count of scrobbles kept for Last.fm while it refuses the key.
+                        : @tr("Not sending · {n} scrobble waiting. Last.fm takes scrobbles up to 14 days old." | "Not sending · {n} scrobbles waiting. Last.fm takes them up to 14 days old." % SettingsData.lastfm-waiting);
+                }
+            }
+            lastfm := ExpanderBody {
+                search: SettingId.lastfm;
+                on: root.lastfm-on && !root.lastfm-stopped;
+                start-open: true;
+                if root.lastfm-on && !root.lastfm-stopped: ToggleRow {
+                    child: true;
+                    label: @tr("Scrobble to Last.fm");
+                    search: SettingId.scrobble-lastfm;
+                    detail: @tr("Off keeps the connection.");
+                    key: SettingKey.scrobble;
+                    checked: SettingsData.scrobble;
                     enabled: SettingsData.scrobbling;
                 }
             }

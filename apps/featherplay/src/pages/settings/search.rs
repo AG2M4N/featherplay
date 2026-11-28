@@ -65,7 +65,7 @@ fn topic(id: SettingId) -> usize {
         S::LyricsTranslation | S::LyricsRomanization => 8,
         S::LyricsSize | S::DesktopLyrics => 9,
         S::Scrobbling | S::ScrobbleOtherMedia | S::AlternativeTitles | S::AlternativeArtists => 10,
-        S::Lastfm | S::ScrobbleLastfm | S::Listenbrainz | S::ScrobbleListenbrainz => 11,
+        S::Listenbrainz | S::ScrobbleListenbrainz | S::Lastfm | S::ScrobbleLastfm => 11,
         S::Discord | S::DiscordAutoReconnect => 12,
         S::DiscordPlayButton | S::DiscordLinks | S::DiscordTime | S::DiscordStatusText => 13,
         S::DiscordClear | S::DiscordClearOnPause => 14,
@@ -358,30 +358,30 @@ fn table() -> Vec<Row> {
             tr!("search keywords" => "artist name, tags"),
         ),
         row(
-            SettingId::Lastfm,
-            3,
-            "Last.fm",
-            &[],
-            tr!("search keywords" => "scrobble, API key"),
-        ),
-        row(
-            SettingId::ScrobbleLastfm,
-            3,
-            tr!("Scrobble to Last.fm"),
-            &[],
-            tr!("search keywords" => "scrobble"),
-        ),
-        row(
             SettingId::Listenbrainz,
             3,
             "ListenBrainz",
             &[],
-            tr!("search keywords" => "scrobble, token"),
+            tr!("search keywords" => "scrobble, token, free, Last.fm alternative"),
         ),
         row(
             SettingId::ScrobbleListenbrainz,
             3,
             tr!("Scrobble to ListenBrainz"),
+            &[],
+            tr!("search keywords" => "scrobble"),
+        ),
+        row(
+            SettingId::Lastfm,
+            3,
+            "Last.fm",
+            &[],
+            tr!("search keywords" => "scrobble, API key, Pro, subscription"),
+        ),
+        row(
+            SettingId::ScrobbleLastfm,
+            3,
+            tr!("Scrobble to Last.fm"),
             &[],
             tr!("search keywords" => "scrobble"),
         ),
@@ -703,7 +703,9 @@ struct View {
     desktop_lyrics_here: bool,
     lastfm: LastfmState,
     lastfm_message: bool,
-    lastfm_key: bool,
+    lastfm_custom_key: bool,
+    /// Connected with a key Last.fm refused.
+    lastfm_stopped: bool,
     listenbrainz: ListenBrainzState,
     listenbrainz_message: bool,
     discord: bool,
@@ -730,7 +732,13 @@ impl View {
             desktop_lyrics_here: data.get_desktop_lyrics_here(),
             lastfm: data.get_lastfm_state(),
             lastfm_message: !data.get_lastfm_message().is_empty(),
-            lastfm_key: data.get_lastfm_builtin_key() || data.get_lastfm_custom_key(),
+            lastfm_custom_key: data.get_lastfm_custom_key(),
+            lastfm_stopped: data.get_lastfm_state() == LastfmState::SignedIn
+                && if data.get_lastfm_custom_key() {
+                    data.get_lastfm_refused()
+                } else {
+                    data.get_lastfm_builtin_refused()
+                },
             listenbrainz: data.get_listenbrainz_state(),
             listenbrainz_message: !data.get_listenbrainz_message().is_empty(),
             discord: data.get_discord(),
@@ -749,7 +757,7 @@ impl View {
             S::FadeOnSkip => self.crossfade,
             S::SleepFade => self.sleep_timer,
             S::LyricsSize => self.lyrics,
-            S::ScrobbleLastfm => self.lastfm == LastfmState::SignedIn,
+            S::ScrobbleLastfm => self.lastfm == LastfmState::SignedIn && !self.lastfm_stopped,
             S::ScrobbleListenbrainz => self.listenbrainz == ListenBrainzState::SignedIn,
             S::DiscordAutoReconnect
             | S::DiscordClear
@@ -858,7 +866,7 @@ impl View {
                 "The line being sung, in a small strip that stays on top of other apps. Drag it where you like; lock it to let clicks through."
             ),
             S::Scrobbling => tr!(
-                "Send what you play to Last.fm and ListenBrainz, once you've played half a track or 4 minutes of it."
+                "Send what you play to ListenBrainz and Last.fm, once you've played half a track or 4 minutes of it."
             ),
             S::ScrobbleOtherMedia => tr!(
                 "Also scrobble user uploads and podcasts, not only songs and official music videos."
@@ -870,12 +878,26 @@ impl View {
                 "Send the artist from the video's tags, spelled as the label has it, rather than the first artist shown."
             ),
             S::Lastfm if self.lastfm_message => "",
-            S::Lastfm => match self.lastfm {
-                LastfmState::SignedIn => tr!("Connected. Scrobbles go to your Last.fm profile."),
-                LastfmState::SignedOut if !self.lastfm_key => tr!(
-                    "Scrobble to your Last.fm profile. Enter an API key under API settings first."
+            // As ui/pages/settings/scrobbling.slint says them.
+            S::Lastfm => match (self.lastfm, self.lastfm_custom_key) {
+                (LastfmState::SignedIn, true) if self.lastfm_stopped => tr!(
+                    "Last.fm didn't take your API key. A key works only while the account that made it has Pro."
                 ),
-                LastfmState::SignedOut => tr!("Scrobble what you play to your Last.fm profile."),
+                (LastfmState::SignedIn, false) if self.lastfm_stopped => tr!(
+                    "Last.fm no longer takes featherplay's built-in key. To go on, add your own (Last.fm Pro), or use ListenBrainz above."
+                ),
+                (LastfmState::SignedIn, true) => {
+                    tr!("Connected with your own API key. Scrobbles go to your Last.fm profile.")
+                }
+                (LastfmState::SignedIn, false) => {
+                    tr!("Connected. Scrobbles go to your Last.fm profile.")
+                }
+                (LastfmState::SignedOut, true) => {
+                    tr!("Your own API key is saved. Connect to sign in to Last.fm with it.")
+                }
+                (LastfmState::SignedOut, false) => {
+                    tr!("Needs your own API key, which comes with Last.fm Pro.")
+                }
                 _ => "",
             },
             S::ScrobbleLastfm => tr!("Off keeps the connection."),
@@ -884,9 +906,9 @@ impl View {
                 ListenBrainzState::SignedIn => {
                     tr!("Connected. Listens go to your ListenBrainz profile.")
                 }
-                ListenBrainzState::SignedOut => {
-                    tr!("Send listens to your ListenBrainz profile with your user token.")
-                }
+                ListenBrainzState::SignedOut => tr!(
+                    "Send listens to your ListenBrainz profile with your user token. It's free."
+                ),
                 _ => "",
             },
             S::ScrobbleListenbrainz => tr!("Off keeps the token."),
@@ -1662,7 +1684,8 @@ mod tests {
             desktop_lyrics_here: true,
             lastfm: LastfmState::SignedOut,
             lastfm_message: false,
-            lastfm_key: true,
+            lastfm_custom_key: true,
+            lastfm_stopped: false,
             listenbrainz: ListenBrainzState::SignedOut,
             listenbrainz_message: false,
             discord: false,

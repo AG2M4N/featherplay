@@ -85,20 +85,15 @@ pub(crate) fn pick_keys(
     })
 }
 
-/// What the window says once when Last.fm refuses featherplay's built-in key. One string,
-/// so the final wording replaces it in one place.
-pub(crate) fn builtin_key_refused() -> &'static str {
-    tr!(
-        "Last.fm now asks apps to pay for their keys, so featherplay's built-in key stopped working. To keep scrobbling to Last.fm, add your own API key (Last.fm Pro) in Settings › Last.fm, or switch to ListenBrainz (free)."
-    )
-}
-
-/// Why Last.fm can't be connected with a refused key of `source`.
+/// Why Last.fm can't be connected with a refused key of `source` (the Settings card's line
+/// for the same state says it too).
 pub(crate) fn key_refused_text(source: KeySource) -> &'static str {
     match source {
-        KeySource::Build => builtin_key_refused(),
+        KeySource::Build => tr!(
+            "Last.fm no longer takes featherplay's built-in key. To go on, add your own (Last.fm Pro), or use ListenBrainz above."
+        ),
         KeySource::User => tr!(
-            "Last.fm refused this API key. Check it under API settings, or switch to ListenBrainz."
+            "Last.fm didn't take your API key. A key works only while the account that made it has Pro."
         ),
     }
 }
@@ -573,6 +568,15 @@ impl Scrobblers {
             self.refused.keys.retain(|k| *k != fp);
             self.refused.save();
         }
+    }
+
+    /// The scrobbles waiting in Last.fm's queue while its key is refused; `None` when
+    /// Last.fm's sender is off or its key isn't refused.
+    pub fn lastfm_waiting(&self) -> Option<usize> {
+        self.lastfm
+            .as_ref()
+            .filter(|s| s.refused)
+            .map(|s| s.queue.len())
     }
 
     /// Last.fm refused featherplay's built-in key (the Settings card says so).

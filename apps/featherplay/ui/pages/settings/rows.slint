@@ -751,6 +751,33 @@ export component SettingRow inherits Rectangle {
     }
 }
 
+// A status line under a row's detail, in Draw with's look: a 6 px dot on the first line's
+// lower-case letters, green while all is well, in the error tone when something stopped,
+// and the line in the detail's style, wrapping in a narrow row.
+export component StatusLine inherits Rectangle {
+    in property <string> text;
+    in property <bool> error;
+    height: line.preferred-height;
+    Rectangle {
+        x: 0;
+        y: (line.font-metrics.ascent - line.font-metrics.descent - self.height) / 2 + 1px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: root.error ? Theme.error : Theme.ok;
+    }
+    line := Text {
+        x: 12px;
+        y: 0;
+        width: root.width - 12px;
+        height: self.preferred-height;
+        text: root.text;
+        font-size: Theme.t-meta;
+        color: Rows.detail;
+        wrap: word-wrap;
+    }
+}
+
 // A row with a switch.
 export component ToggleRow inherits SettingRow {
     in property <SettingKey> key;
