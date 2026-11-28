@@ -139,6 +139,7 @@ mod setting_switches;
 mod settings_dropdown;
 mod settings_fold;
 mod settings_index;
+mod settings_link;
 mod settings_search;
 mod settings_shift;
 mod settings_tab_reveal;

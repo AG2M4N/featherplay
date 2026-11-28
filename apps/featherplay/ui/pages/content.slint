@@ -546,7 +546,9 @@ export component Chips inherits Rectangle {
                 width: parent.width - 2 * root.pad;
                 text: label;
                 font-weight: 600;
+                // With its fill, not before it.
                 color: parent.on ? Theme.on-solid : Theme.text2;
+                animate color { duration: Theme.t-hover; }
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
