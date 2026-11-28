@@ -67,5 +67,8 @@ fn a_shelf_makes_what_shows_first_and_the_rest_soon_after() {
     let _ = support::frames(w, 60, |_| {});
     let (made, later) = tiles(&scene);
     assert_eq!(made, TILES, "240 ms on, not every tile is made");
-    assert_eq!(shown, later, "a tile on screen came after the shelf's first frame");
+    assert_eq!(
+        shown, later,
+        "a tile on screen came after the shelf's first frame"
+    );
 }
