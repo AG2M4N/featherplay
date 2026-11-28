@@ -733,9 +733,16 @@ fn read_table(p: &Paths) -> Option<toml::Table> {
     toml::from_str(&text).ok()
 }
 
+/// The settings in `table`. Read as a plain map of its keys: the same visits as from a
+/// `toml::Value`, whose deserializer would also compile the settings' reading for an array
+/// and a date (~6 KB apiece), neither of which they ever are.
+fn from_table(table: toml::Table) -> Result<Settings, toml::de::Error> {
+    Settings::deserialize(serde::de::value::MapDeserializer::new(table.into_iter()))
+}
+
 /// Whether `table` loads as settings.
 fn loads(table: &toml::Table) -> bool {
-    Settings::deserialize(toml::Value::Table(table.clone())).is_ok()
+    from_table(table.clone()).is_ok()
 }
 
 /// Puts `value` at `key` in `kept` when the settings still load with it, and says so;
@@ -795,7 +802,7 @@ fn salvage(file: toml::Table) -> Settings {
             dropped.join(", ")
         );
     }
-    Settings::deserialize(toml::Value::Table(kept)).unwrap_or_default()
+    from_table(kept).unwrap_or_default()
 }
 
 /// Adds every key of `theirs` that `ours` lacks, table by table; ours win.
@@ -846,7 +853,7 @@ impl Settings {
         let from = schema_of(&table);
         migrate(from, &mut table);
         table.insert("schema".into(), i64::from(from.max(SCHEMA)).into());
-        Settings::deserialize(toml::Value::Table(table.clone())).unwrap_or_else(|_| salvage(table))
+        from_table(table.clone()).unwrap_or_else(|_| salvage(table))
     }
 
     /// Writes the settings. Over a file from a newer featherplay (a higher schema), the
