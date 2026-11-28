@@ -105,7 +105,9 @@ component Heading inherits Rectangle {
     }
 }
 
-// Thin bars on a hairline, the value in a tip on hover.
+// Thin bars on a hairline, the value in a tip on hover. A bar's parts are always there, the
+// ones it doesn't show see-through or hidden: an `if` each made up to four components per bar
+// as a period opened.
 component Strip inherits Rectangle {
     in property <[StatBar]> bars;
     in property <length> bar-w: 10px;
@@ -123,24 +125,27 @@ component Strip inherits Rectangle {
         width: root.slot;
         height: root.chart-h;
         ta := TouchArea { }
-        if !b.future && b.level > 0: Rectangle {
+        // The bar, or nothing for a slot still to come or without plays.
+        Rectangle {
             x: (parent.width - root.bar-w) / 2;
             width: root.bar-w;
             height: max(2px, b.level * (root.chart-h - 6px));
             y: root.chart-h - self.height;
             border-top-left-radius: 2px;
             border-top-right-radius: 2px;
-            background: ta.has-hover ? Theme.text1 : Theme.text1.transparentize(0.78);
+            background: b.future || b.level <= 0 ? transparent : ta.has-hover ? Theme.text1 : Theme.text1.transparentize(0.78);
         }
-        if b.future: Rectangle {
+        // A slot still to come: a dot.
+        Rectangle {
             x: (parent.width - 3px) / 2;
             y: root.chart-h - 4px;
             width: 3px;
             height: 3px;
             border-radius: 1.5px;
-            background: Theme.hairline;
+            background: b.future ? Theme.hairline : transparent;
         }
-        if b.axis != "": Body {
+        Body {
+            visible: b.axis != "";
             x: (parent.width - 40px) / 2;
             y: root.chart-h + 8px;
             width: 40px;
@@ -149,10 +154,10 @@ component Strip inherits Rectangle {
             color: Theme.text3;
             horizontal-alignment: center;
         }
-        if !b.future: BarTip {
+        BarTip {
             width: parent.width;
             height: parent.height;
-            over: ta.has-hover;
+            over: ta.has-hover && !b.future;
             name: b.name;
             hint: b.value;
         }
@@ -240,7 +245,8 @@ component StatRow inherits Rectangle {
             color: Theme.text2;
         }
     }
-    if !root.narrow: Body {
+    Body {
+        visible: !root.narrow;
         x: parent.width - 204px;
         width: 100px;
         height: parent.height;
@@ -386,12 +392,12 @@ component Moments inherits Rectangle {
         height: 72px;
         accessible-role: text;
         accessible-label: m.title + ": " + (m.value != "" ? m.value + ", " : "") + m.line;
-        if i > 0: Rectangle {
+        Rectangle {
             x: Theme.s5;
             y: 0;
             width: parent.width - 2 * Theme.s5;
             height: 1px;
-            background: Theme.hairline;
+            background: i > 0 ? Theme.hairline : transparent;
         }
         Body {
             x: Theme.s5;
@@ -411,7 +417,8 @@ component Moments inherits Rectangle {
             color: Theme.text2;
             accessible-role: none;
         }
-        if !m.has-cover: Body {
+        Body {
+            visible: !m.has-cover;
             x: parent.width - Theme.s5 - self.width;
             width: 200px;
             height: parent.height;
@@ -422,7 +429,8 @@ component Moments inherits Rectangle {
             font-weight: 600;
             accessible-role: none;
         }
-        if m.has-cover: Cover {
+        Cover {
+            visible: m.has-cover;
             x: parent.width - Theme.s5 - 40px;
             y: 16px;
             width: 40px;
@@ -459,12 +467,29 @@ component YearCard inherits Rectangle {
             overflow: clip;
         }
     }
-    if root.cover > 0: Cover {
+    Cover {
+        visible: root.cover > 0;
         x: parent.width - Theme.s5 - root.cover;
         y: Theme.s5;
         width: root.cover;
         height: root.cover;
         source: StatsData.year-cover;
+    }
+}
+
+// Top artists or albums under their title; hidden, 0 px tall, without any.
+component TopTiles inherits VerticalLayout {
+    in property <string> title;
+    in property <[CardItem]> items;
+    visible: root.items.length > 0;
+    height: root.items.length > 0 ? self.preferred-height : 0px;
+    padding-top: Theme.s7;
+    spacing: Theme.s4;
+    ShelfTitle {
+        text: root.title;
+    }
+    Tiles {
+        items: root.items;
     }
 }
 
@@ -480,20 +505,24 @@ export component StatsPage inherits Rectangle {
         height: parent.height;
         content-height: col.preferred-height + Theme.page-top + Theme.page-end;
 
+        // Spaced by hand (`Theme.s7` above each block after the title) rather than by the
+        // column's spacing: the blocks a period doesn't have are there, hidden and 0 px tall,
+        // instead of an `if` each (a component apiece in the exe, made and dropped as the
+        // period changes). What a period with plays shows is made with it (`full`).
         col := VerticalLayout {
             x: root.pad;
             y: Theme.page-top;
             width: root.w;
             height: self.preferred-height;
-            spacing: Theme.s7;
 
             VerticalLayout {
-                spacing: Theme.s4;
+                spacing: StatsData.nothing ? 0px : Theme.s4;
                 PageTitle {
                     text: @tr("Stats");
                 }
-                if !StatsData.nothing: Rectangle {
-                    height: 36px;
+                Rectangle {
+                    visible: !StatsData.nothing;
+                    height: StatsData.nothing ? 0px : 36px;
                     Chips {
                         x: 0;
                         width: min(self.preferred-width, parent.width - (StatsData.step-label != "" ? stepper.width + Theme.s4 : 0px));
@@ -548,131 +577,158 @@ export component StatsPage inherits Rectangle {
                 }
             }
 
-            if StatsData.nothing: VerticalLayout {
-                spacing: Theme.s2;
-                Body {
-                    text: @tr("Nothing played yet");
-                    font-size: Theme.t-body-l;
-                    font-weight: 600;
+            VerticalLayout {
+                visible: StatsData.nothing;
+                height: StatsData.nothing ? self.preferred-height : 0px;
+                padding-top: Theme.s7;
+                VerticalLayout {
+                    spacing: Theme.s2;
+                    Body {
+                        text: @tr("Nothing played yet");
+                        font-size: Theme.t-body-l;
+                        font-weight: 600;
+                    }
+                    Body {
+                        text: @tr("Your stats are made from what you play here, and kept on this PC. Nothing is sent.");
+                        color: Theme.text2;
+                        wrap: word-wrap;
+                        overflow: clip;
+                    }
                 }
-                Body {
-                    text: @tr("Your stats are made from what you play here, and kept on this PC. Nothing is sent.");
-                    color: Theme.text2;
-                    wrap: word-wrap;
-                    overflow: clip;
-                }
-                if StatsData.can-bring-in: HorizontalLayout {
+                HorizontalLayout {
+                    visible: StatsData.can-bring-in;
+                    height: StatsData.can-bring-in ? self.preferred-height : 0px;
                     alignment: start;
-                    padding-top: Theme.s2;
+                    padding-top: 2 * Theme.s2;
                     TextLink {
                         text: @tr("Bring in past listens from ListenBrainz");
                         clicked => { StatsData.bring-in(); }
                     }
                 }
             }
-            if !StatsData.nothing && StatsData.empty-line != "": Body {
-                text: StatsData.empty-line;
-                color: Theme.text2;
-                wrap: word-wrap;
-                overflow: clip;
+            VerticalLayout {
+                property <bool> shown: !StatsData.nothing && StatsData.empty-line != "";
+                visible: self.shown;
+                height: self.shown ? self.preferred-height : 0px;
+                padding-top: Theme.s7;
+                Body {
+                    text: StatsData.empty-line;
+                    color: Theme.text2;
+                    wrap: word-wrap;
+                    overflow: clip;
+                }
             }
 
-            if root.full && StatsData.year-lines.length > 0: YearCard { }
-            if root.full: Figures { }
             if root.full: VerticalLayout {
-                spacing: Theme.s4;
-                Heading {
-                    text: @tr("Listening time");
-                    right: StatsData.average;
+                padding-top: Theme.s7;
+                VerticalLayout {
+                    property <bool> shown: StatsData.year-lines.length > 0;
+                    visible: self.shown;
+                    height: self.shown ? self.preferred-height : 0px;
+                    padding-bottom: Theme.s7;
+                    YearCard { }
                 }
-                Strip {
-                    bars: StatsData.bars;
-                    bar-w: StatsData.bars.length > 14 ? 10px : 16px;
-                }
-            }
-            if root.full && StatsData.songs.length > 0: VerticalLayout {
-                spacing: Theme.s3;
-                Rectangle {
-                    height: 32px;
-                    ShelfTitle {
-                        x: 0;
-                        width: parent.width - more.width;
-                        text: @tr("Top songs");
+                Figures { }
+                VerticalLayout {
+                    padding-top: Theme.s7;
+                    spacing: Theme.s4;
+                    Heading {
+                        text: @tr("Listening time");
+                        right: StatsData.average;
                     }
-                    more := Rectangle {
-                        property <bool> any: StatsData.songs.length > 5;
-                        x: parent.width - self.width;
-                        width: self.any ? more-text.preferred-width : 0px;
-                        visible: self.any;
-                        accessible-role: button;
-                        accessible-label: more-text.text;
-                        accessible-action-default => { root.all-songs = !root.all-songs; }
-                        more-text := Body {
-                            text: root.all-songs ? @tr("Show fewer") : @tr("Show all {}", StatsData.songs.length);
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            accessible-role: none;
+                    Strip {
+                        bars: StatsData.bars;
+                        bar-w: StatsData.bars.length > 14 ? 10px : 16px;
+                    }
+                }
+                VerticalLayout {
+                    property <bool> shown: StatsData.songs.length > 0;
+                    visible: self.shown;
+                    height: self.shown ? self.preferred-height : 0px;
+                    padding-top: Theme.s7;
+                    spacing: Theme.s3;
+                    Rectangle {
+                        height: 32px;
+                        ShelfTitle {
+                            x: 0;
+                            width: parent.width - more.width;
+                            text: @tr("Top songs");
                         }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.all-songs = !root.all-songs; }
+                        more := Rectangle {
+                            property <bool> any: StatsData.songs.length > 5;
+                            x: parent.width - self.width;
+                            width: self.any ? more-text.preferred-width : 0px;
+                            visible: self.any;
+                            accessible-role: button;
+                            accessible-label: more-text.text;
+                            accessible-action-default => { root.all-songs = !root.all-songs; }
+                            more-text := Body {
+                                text: root.all-songs ? @tr("Show fewer") : @tr("Show all {}", StatsData.songs.length);
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                accessible-role: none;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.all-songs = !root.all-songs; }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        property <int> shown: root.all-songs ? StatsData.songs.length : min(5, StatsData.songs.length);
+                        height: self.shown * Theme.row-h;
+                        for t[i] in StatsData.songs: StatRow {
+                            x: -8px;
+                            y: i * Theme.row-h;
+                            width: parent.width + 16px;
+                            visible: i < parent.shown;
+                            rank: i + 1;
+                            track: t;
+                            counts: StatsData.song-counts[i];
+                            activated => { StatsData.play(i); }
+                            menu-requested(x, y, top) => { SongMenu.show(t, x, y, top); }
                         }
                     }
                 }
-                Rectangle {
-                    property <int> shown: root.all-songs ? StatsData.songs.length : min(5, StatsData.songs.length);
-                    height: self.shown * Theme.row-h;
-                    for t[i] in StatsData.songs: StatRow {
-                        x: -8px;
-                        y: i * Theme.row-h;
-                        width: parent.width + 16px;
-                        visible: i < parent.shown;
-                        rank: i + 1;
-                        track: t;
-                        counts: StatsData.song-counts[i];
-                        activated => { StatsData.play(i); }
-                        menu-requested(x, y, top) => { SongMenu.show(t, x, y, top); }
-                    }
-                }
-            }
-            if root.full && StatsData.artists.length > 0: VerticalLayout {
-                spacing: Theme.s4;
-                ShelfTitle {
-                    text: @tr("Top artists");
-                }
-                Tiles {
+                TopTiles {
+                    title: @tr("Top artists");
                     items: StatsData.artists;
                 }
-            }
-            if root.full && StatsData.albums.length > 0: VerticalLayout {
-                spacing: Theme.s4;
-                ShelfTitle {
-                    text: @tr("Top albums");
-                }
-                Tiles {
+                TopTiles {
+                    title: @tr("Top albums");
                     items: StatsData.albums;
                 }
-            }
-            if root.full: VerticalLayout {
-                spacing: Theme.s4;
-                ShelfTitle {
-                    text: @tr("When you listen");
+                VerticalLayout {
+                    padding-top: Theme.s7;
+                    spacing: Theme.s4;
+                    ShelfTitle {
+                        text: @tr("When you listen");
+                    }
+                    When { }
                 }
-                When { }
-            }
-            if root.full && StatsData.moments.length > 0: VerticalLayout {
-                spacing: Theme.s4;
-                ShelfTitle {
-                    text: @tr("Moments");
+                VerticalLayout {
+                    property <bool> shown: StatsData.moments.length > 0;
+                    visible: self.shown;
+                    height: self.shown ? self.preferred-height : 0px;
+                    padding-top: Theme.s7;
+                    spacing: Theme.s4;
+                    ShelfTitle {
+                        text: @tr("Moments");
+                    }
+                    Moments { }
                 }
-                Moments { }
             }
-            if StatsData.note != "": Body {
-                text: StatsData.note;
-                font-size: Theme.t-meta;
-                color: Theme.text3;
-                wrap: word-wrap;
-                overflow: clip;
+            VerticalLayout {
+                visible: StatsData.note != "";
+                height: StatsData.note != "" ? self.preferred-height : 0px;
+                padding-top: Theme.s7;
+                Body {
+                    text: StatsData.note;
+                    font-size: Theme.t-meta;
+                    color: Theme.text3;
+                    wrap: word-wrap;
+                    overflow: clip;
+                }
             }
         }
     }
