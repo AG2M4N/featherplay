@@ -117,13 +117,14 @@ export global Theme {
     out property <color> tabs-track: side-raw ? pick(#FFFFFF0F, #00000009) : hover;
     // The player bar off Now playing: a layer like the page's, on the frame's strip, with the
     // page layer's corner and edge, no shadow (one would show through it), and the cover's
-    // colour as a faint tint while the accent follows it, instead of the cover field. 8 px
-    // in a 10 px gap: Windows' 8 px window corner leaves no concentric radius at that gap, and
-    // a small one keeps the corner's gap near the sides' (14 px across the diagonal).
+    // colour as a faint tint while the accent follows it, instead of the cover field: on dark
+    // the accent at 6 % (the bar's tint there is too dark to colour it), on light the bar's
+    // tint at 50 %. 8 px in a 10 px gap: Windows' 8 px window corner leaves no concentric
+    // radius at that gap, and a small one keeps the corner's gap near the sides' (14 px
+    // across the diagonal). `BottomBar` turns between this and Now playing's card.
     out property <bool> bar-layer: see-through && !Frame.full-page;
     out property <length> bar-r: bar-layer ? page-layer-r : r-xl;
-    out property <color> bar-shadow: bar-layer ? transparent : cover-shadow;
-    out property <color> bar-tint: bar-layer && follow ? follow-bar.with-alpha(between(0.3, 0.5)) : transparent;
+    out property <color> bar-tint: see-through && follow ? pick(follow-accent.with-alpha(0.06), follow-bar.with-alpha(0.5)) : transparent;
     // The material's plain colour, as Windows shows it when it drops the material (an inactive
     // window, Transparency effects off, battery saver): `SolidBackgroundFillColorBase` (Mica
     // Alt: `BaseAlt`). The frame shows it, the page the layer over it (`solid-ground`).
@@ -193,7 +194,8 @@ export global Theme {
     public pure function on-field(c: color) -> color {
         return c.mix(pick(#000000, #FFFFFF), 1 - on-field-amount);
     }
-    out property <color> tab-pill: Frame.full-page ? pick(#FFFFFF1F, #00000012) : pick(#FFFFFF26, #0000001A);
+    // On the raw panel (`side-raw`), dark: a step lighter, the sidebar's selected item's weight.
+    out property <color> tab-pill: Frame.full-page ? pick(#FFFFFF1F, #00000012) : pick(side-raw ? #FFFFFF14 : #FFFFFF26, #0000001A);
     out property <color> field: pick(#FFFFFF14, #F2F2F2);      // search field
     // The toast, the topmost surface, floating over any page (a cover-tinted one too): a step
     // above the cards on dark; white on light, where a grey card read as part of the page.

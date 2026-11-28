@@ -304,11 +304,12 @@ export component UpNext inherits Rectangle {
         }
     }
 
+    // On the raw panel, a card in line with the tabs above it.
     SongRow {
         visible: QueueData.has-current;
-        x: Theme.s4;
+        x: Theme.side-raw ? Theme.s5 : Theme.s4;
         y: root.head-h;
-        width: root.row-w;
+        width: Theme.side-raw ? root.width - 2 * Theme.s5 - root.gutter : root.row-w;
         track: QueueData.current;
         selected: true;
     }
@@ -427,7 +428,7 @@ export component QueuePanel inherits Rectangle {
     in property <bool> open: true;
     in property <bool> card: false;
     background: root.card ? Theme.float-card : Theme.side-panel;
-    border-radius: root.card ? Theme.r-xl : 0px;
+    border-radius: root.card ? Theme.bar-r : 0px;
     border-width: root.card ? 1px : 0px;
     border-color: Theme.float-card-edge;
     clip: true;

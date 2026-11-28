@@ -906,22 +906,27 @@ export component BottomBar inherits Rectangle {
     property <length> time-y: 60px;
     property <length> time-x: root.middle-x + (root.middle-w - root.center-w) / 2;
     height: Theme.bar-h;
-    border-radius: Theme.bar-r;
+    // On a backdrop the bar is the frame's layer off Now playing and Now playing's card on it
+    // (`Theme.bar-layer`): it turns from one to the other over the page's own turn, its
+    // corner, fill, shadow, tint and the field under it, 0 the layer and 1 the card.
+    property <float> card-k: Frame.full-page ? 1 : 0;
+    animate card-k { duration: Theme.see-through ? Theme.t-panel : 0ms; easing: Curves.ease-drawer; }
+    border-radius: Theme.see-through ? Theme.page-layer-r + (Theme.r-xl - Theme.page-layer-r) * root.card-k : Theme.r-xl;
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 4px;
-    drop-shadow-color: Theme.bar-shadow;
+    drop-shadow-color: Theme.see-through ? Theme.cover-shadow.transparentize(1 - root.card-k) : Theme.cover-shadow;
     // The flat colour fades from song to song, but not on Now playing: there it takes the
     // card's tint, which changes with the song in one frame with the page's field
     // (`src/pages/now_playing/landing.rs`). On the field there's none, at once.
     property <color> flat: Theme.float-bar;
     animate flat { duration: Frame.full-page ? 0ms : Theme.t-colour; }
-    background: BarField.on ? transparent : root.flat;
+    background: Theme.see-through ? (BarField.on ? Theme.page-layer.transparentize(root.card-k) : Theme.page-layer.mix(root.flat, 1 - root.card-k)) : (BarField.on ? transparent : root.flat);
 
     // The song's cover field (`BarField`), the slice of Now playing's that lies under the bar
     // there, so going to Now playing changes nothing in it: its two ends clip round, each `2r`
     // wide with the bar's radius, and the middle clips square (`FieldPiece`). The renderer
     // copies only the rows a repaint shows, so the clock's second repaints only its own rows.
-    property <length> r: Theme.bar-r;
+    property <length> r: root.border-radius;
     property <length> at-x: self.absolute-position.x;
     property <length> at-y: self.absolute-position.y;
     FieldPiece {
@@ -931,6 +936,7 @@ export component BottomBar inherits Rectangle {
         height: root.height;
         round: root.r;
         visible: BarField.on;
+        opacity: Theme.see-through ? root.card-k : 1;
         at-x: root.at-x;
         at-y: root.at-y;
         page-w: root.page-w;
@@ -943,6 +949,7 @@ export component BottomBar inherits Rectangle {
         height: root.height;
         round: root.r;
         visible: BarField.on;
+        opacity: Theme.see-through ? root.card-k : 1;
         at-x: root.at-x;
         at-y: root.at-y;
         page-w: root.page-w;
@@ -954,6 +961,7 @@ export component BottomBar inherits Rectangle {
         width: root.width - 2 * root.r;
         height: root.height;
         visible: BarField.on;
+        opacity: Theme.see-through ? root.card-k : 1;
         at-x: root.at-x;
         at-y: root.at-y;
         page-w: root.page-w;
@@ -961,8 +969,10 @@ export component BottomBar inherits Rectangle {
     }
     // On a backdrop, the cover's colour over the layer (`Theme.bar-tint`), fading with it.
     Rectangle {
+        visible: root.card-k < 1;
         border-radius: root.border-radius;
         background: Theme.bar-tint;
+        opacity: 1 - root.card-k;
         animate background { duration: Theme.t-colour; }
     }
     // The bar's 1 px edge, over the field.
