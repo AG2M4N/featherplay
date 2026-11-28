@@ -163,8 +163,8 @@
 .replica {
   /* ---------- featherplay's own title bar (top_bar.slint) ----------
      One 48 px row over the sidebar and the page, drawn over them: on the browse pages the
-     sidebar's first row (the icon and "featherplay" at 12 px, Back at 156 and Forward at 196,
-     36 px round ghosts) and the search field in the page's part (.topbar); on Now playing the
+     sidebar's first row (the icon and "featherplay" at 16 px; the sidebar's toggle at 116, Back
+     at 156 and Forward at 196, 36 px round ghosts) and the search field in the page's part (.topbar); on Now playing the
      page's own header row. The window buttons end it at Windows' sizes (46 px wide, 10 px
      glyphs) in the app's colours; close turns Windows' red. The row is only its controls:
      what lies under its free space drags the window (src/demo/window.ts). */
@@ -194,7 +194,7 @@
   }
   .tb-nav {
     position: absolute;
-    left: 156px;
+    left: 116px;
     top: 6px;
     display: flex;
     gap: 4px;
@@ -221,6 +221,20 @@
     opacity: 0.6;
     background: none;
     cursor: default;
+  }
+  /* The sidebar's toggle (sidebar_toggle.slint): text2 at rest, text1 under the pointer; its
+     divider stands where the sidebar's edge is, 2.5 of 24 further left on the rail. */
+  .tb-side {
+    color: var(--text2);
+    transition:
+      background-color var(--t-hover) ease,
+      color var(--t-hover) ease;
+  }
+  .tb-side:hover {
+    color: var(--text);
+  }
+  &[data-rail="true"] .tb-side-edge {
+    translate: -2.5px 0;
   }
   /* The menu button: only without a sidebar (under 560 px), the field's round twin. */
   .tb-menu {
@@ -2332,25 +2346,135 @@
     justify-content: center;
     padding-inline: 0;
   }
-  /* The rail's first row has the icon alone, centred on it; Back and Forward stand in front
-     of the field, which is 440 px at most there. */
+  /* The rail's first row has the icon alone, centred on it; the toggle, Back and Forward stay
+     where they are beside the full sidebar, in front of the field, which is 440 px at most
+     there. Where the field would fall under 240 px the three slide left, 32 px at most. */
   .replica .titlebar-name {
     display: none;
   }
   .replica .tb-brand {
     left: 28px;
   }
-  .replica .tb-nav {
-    left: 84px;
+  .replica .tb-side-edge {
+    translate: -2.5px 0;
   }
+  .replica .tb-nav {
+    left: calc(116px - clamp(0px, 670px - 100cqw, 32px));
+  }
+  /* The field after Forward, its end 48 px clear of the window buttons (top_bar.slint). */
   .replica .topbar {
-    padding-left: 100px;
+    padding-left: calc(172px - clamp(0px, 670px - 100cqw, 32px));
   }
   .replica .field {
-    width: min(440px, 100% - 286px);
+    width: min(440px, 100% - 146px);
   }
   .replica .cards {
     grid-template-columns: repeat(4, 1fr);
+  }
+}
+/* Beside the forced rail the toggle opens the full sidebar over the page, which stays where it
+   is: solid, with a hairline edge and a soft shadow past it (app.slint `lifted`). The title
+   bar's icon and name come back over it; the toggle, Back and Forward stay above it. */
+@container app (width < 1100px) {
+  .replica[data-side-over="true"] .sidebar {
+    position: relative;
+    z-index: 3; /* over the page, under the player bar (later, the same) */
+    width: 240px;
+    padding-inline: 8px;
+    box-shadow: /* taste-skill-ignore: the app's own drawer */
+      1px 0 0 var(--hairline),
+      0 0 32px color-mix(in srgb, #00000040 calc(var(--light) * 100%), #00000099);
+  }
+  .replica[data-side-over="true"] .side-item {
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0 12px;
+  }
+  .replica[data-side-over="true"] :is(.side-item > span, .account > span:last-child, .titlebar-name) {
+    display: inline;
+    white-space: nowrap;
+  }
+  .replica[data-side-over="true"] .chips {
+    display: flex;
+  }
+  .replica[data-side-over="true"] .side-list {
+    display: grid;
+  }
+  .replica[data-side-over="true"] .side-rule {
+    display: block;
+  }
+  .replica[data-side-over="true"] .account {
+    justify-content: flex-start;
+    padding-inline: 6px;
+  }
+  .replica[data-side-over="true"] .tb-brand {
+    left: 16px;
+  }
+  .replica[data-side-over="true"] .tb-side-edge {
+    translate: 0 0;
+  }
+  .replica[data-side-slide] .sidebar {
+    transition: width var(--t-panel) var(--ease-drawer);
+  }
+}
+/* The rail the visitor chose, from wide-min up (the toggle): the forced rail's look, reached by
+   easing, so the sidebar folds and the page glides with its edge (app.slint: folding, the
+   labels are gone by 90 ms and the edge moves over 40-280 ms; unfolding, the edge moves over
+   0-240 ms and the labels come back over 160-300 ms). The field stays as wide, after Forward. */
+@container app (width >= 1100px) {
+  .replica[data-rail="true"]:not([data-view="now"], [data-view="lyrics"]) .app {
+    grid-template-columns: 72px 1fr;
+  }
+  .replica[data-rail="true"][data-queue-open="true"]:not([data-view="now"], [data-view="lyrics"]) .app {
+    grid-template-columns: 72px 1fr 340px;
+  }
+  .replica[data-rail="true"] .sidebar {
+    padding-inline: 12px;
+  }
+  .replica[data-rail="true"] .side-item {
+    padding-inline-start: 14px;
+  }
+  .replica[data-rail="true"] .account {
+    padding-inline-start: 8px;
+  }
+  /* The labels keep to one line as the column narrows, and never widen it. */
+  .replica .side-nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .replica .side-item > span {
+    white-space: nowrap;
+  }
+  .replica .avatar {
+    flex: none;
+  }
+  .replica[data-rail="true"] :is(.side-item > span, .chips, .side-list, .side-rule, .account > span:last-child, .titlebar-name) {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .replica[data-rail="true"] .tb-brand {
+    left: 28px;
+  }
+  .replica[data-rail="true"] .topbar {
+    padding-left: 172px;
+  }
+  /* Only while it slides (replica.ts sets data-side-slide; never with reduced motion). */
+  .replica[data-side-slide] :is(.app, .sidebar, .side-item, .account, .tb-brand, .topbar, .tb-side-edge) {
+    transition-property: grid-template-columns, padding, left, translate;
+    transition-duration: var(--t-panel);
+    transition-timing-function: var(--ease-drawer);
+  }
+  .replica[data-side-slide][data-rail="true"] :is(.app, .sidebar, .side-item, .account, .tb-brand, .topbar, .tb-side-edge) {
+    transition-delay: 40ms;
+  }
+  .replica[data-side-slide] :is(.side-item > span, .chips, .side-list, .side-rule, .account > span:last-child, .titlebar-name) {
+    transition:
+      opacity 140ms var(--ease-out) 160ms,
+      visibility 0s 160ms;
+  }
+  .replica[data-side-slide][data-rail="true"] :is(.side-item > span, .chips, .side-list, .side-rule, .account > span:last-child, .titlebar-name) {
+    transition:
+      opacity 90ms var(--ease-out),
+      visibility 0s 90ms;
   }
 }
 /* Under panel-fit (952 px) neither panel fits beside the page: Now playing takes the width,
@@ -2420,6 +2544,7 @@
   }
   /* No sidebar: the menu button, Back and the field, from the window's left edge. */
   .replica .tb-brand,
+  .replica .tb-side,
   .replica .tb-fwd {
     display: none;
   }
