@@ -21,6 +21,7 @@ pub mod backdrop;
 pub mod colour;
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -173,6 +174,40 @@ struct Switch {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
+    /// The colours of the covers worked out lately (`cover_seed`, `washes`), newest last.
+    static SEEDS: RefCell<VecDeque<(SeedKey, Lch)>> = const { RefCell::new(VecDeque::new()) };
+}
+
+/// How many covers' colours are remembered.
+const SEEDS_KEPT: usize = 32;
+
+/// A cover as its colour was worked out: its URL, at a size in physical pixels.
+type SeedKey = (String, u32, u32);
+
+fn seed_key(url: &str, img: &slint::Image) -> SeedKey {
+    let size = img.size();
+    (url.to_string(), size.width, size.height)
+}
+
+/// The colour worked out for `key` lately, if any; it's then the newest again.
+fn known_seed(key: &SeedKey) -> Option<Lch> {
+    SEEDS.with_borrow_mut(|seeds| {
+        let i = seeds.iter().position(|(k, _)| k == key)?;
+        let found = seeds.remove(i)?;
+        let seed = found.1;
+        seeds.push_back(found);
+        Some(seed)
+    })
+}
+
+fn remember_seed(key: SeedKey, seed: Lch) {
+    SEEDS.with_borrow_mut(|seeds| {
+        seeds.retain(|(k, _)| *k != key);
+        if seeds.len() == SEEDS_KEPT {
+            seeds.pop_front();
+        }
+        seeds.push_back((key, seed));
+    });
 }
 
 /// Applies the Accent setting. A fixed colour shows at once; "From the cover" fades from
@@ -875,26 +910,11 @@ pub struct Washes {
     pub light: Color,
 }
 
-/// Works out `img`'s washes off the UI thread, then calls `done` on it. One short job per
-/// cover, on the cover's own pixels; nothing repeats.
-pub fn washes(ctx: &Rc<Ctx>, img: &slint::Image, done: impl FnOnce(Washes) + 'static) {
-    let Some(buffer) = i_slint_renderer_skia::image_pixels(img) else {
-        return;
-    };
-    ctx.load(
-        move |_| async move {
-            featherplay_controller::task::blocking(move || {
-                Some(colour::washes(colour::dominant(&rgba_view(&buffer)?)))
-            })
-            .await
-            .ok()
-            .flatten()
-        },
-        move |_, _, washes| {
-            let Some(washes) = washes else { return };
-            done(translucent(washes));
-        },
-    );
+/// Works out `img`'s washes (the cover at `url`) off the UI thread, then calls `done` on it.
+/// One short job per cover, on the cover's own pixels; a cover worked out lately (a page
+/// visited again) calls `done` at once, without reading its pixels back.
+pub fn washes(ctx: &Rc<Ctx>, url: &str, img: &slint::Image, done: impl FnOnce(Washes) + 'static) {
+    cover_seed(ctx, url, img, move |seed| done(washes_for(seed)));
 }
 
 /// The washes for a cover's colour (`colour::washes`), as `washes` gives them.
@@ -948,12 +968,21 @@ pub(crate) fn lyric_ink(i: colour::LyricInk) -> crate::ui::LyricInk {
     }
 }
 
-/// Works out `img`'s colour off the UI thread (`colour::dominant`), then calls `done` with it
-/// on the UI thread: what the lyrics' panel and Home's band (a featured pick's) are made from.
-pub fn cover_seed(ctx: &Rc<Ctx>, img: &slint::Image, done: impl FnOnce(Lch) + 'static) {
+/// Works out `img`'s colour (the cover at `url`) off the UI thread (`colour::dominant`), then
+/// calls `done` with it on the UI thread: what the lyrics' panel, Home's band (a featured
+/// pick's) and the headers' washes are made from. The last `SEEDS_KEPT` covers' are
+/// remembered, by URL and size: one of them calls `done` at once, without reading the cover
+/// back (on the GPU, a sync of a millisecond or more on the UI thread) or working it out.
+pub fn cover_seed(ctx: &Rc<Ctx>, url: &str, img: &slint::Image, done: impl FnOnce(Lch) + 'static) {
+    let key = seed_key(url, img);
+    if let Some(seed) = known_seed(&key) {
+        done(seed);
+        return;
+    }
     let Some(buffer) = i_slint_renderer_skia::image_pixels(img) else {
         return;
     };
+    let done: Box<dyn FnOnce(Lch)> = Box::new(done);
     ctx.load(
         move |_| async move {
             featherplay_controller::task::blocking(move || {
@@ -965,6 +994,7 @@ pub fn cover_seed(ctx: &Rc<Ctx>, img: &slint::Image, done: impl FnOnce(Lch) + 's
         },
         move |_, _, seed| {
             if let Some(seed) = seed {
+                remember_seed(key, seed);
                 done(seed);
             }
         },
@@ -988,6 +1018,29 @@ fn with_alpha(rgb: Rgb, alpha: f32) -> Color {
 mod tests {
     use super::*;
     use colour::{ACCENT_MIN, DARK, LIGHT, contrast};
+
+    /// A cover's colour is remembered by URL and size, a lookup makes it the newest again,
+    /// and past `SEEDS_KEPT` the oldest goes.
+    #[test]
+    fn cover_colours_are_remembered_by_url_and_size_the_oldest_going_first() {
+        let seed = |l: f32| Lch { l, c: 0.1, h: 1.0 };
+        let key = |i: usize, px: u32| (format!("https://covers/{i}"), px, px);
+        for i in 0..SEEDS_KEPT {
+            remember_seed(key(i, 200), seed(i as f32));
+        }
+        assert_eq!(known_seed(&key(3, 200)), Some(seed(3.0)));
+        assert_eq!(
+            known_seed(&key(3, 300)),
+            None,
+            "another size is another cover"
+        );
+        // One more: the oldest (0) goes; 3, looked up just now, stays.
+        remember_seed(key(SEEDS_KEPT, 200), seed(99.0));
+        assert_eq!(known_seed(&key(0, 200)), None);
+        assert_eq!(known_seed(&key(3, 200)), Some(seed(3.0)));
+        assert_eq!(known_seed(&key(SEEDS_KEPT, 200)), Some(seed(99.0)));
+        SEEDS.with_borrow(|s| assert_eq!(s.len(), SEEDS_KEPT));
+    }
 
     fn seeds() -> impl Iterator<Item = Lch> {
         [0.1, 0.4, 0.6, 0.9].into_iter().flat_map(|l| {

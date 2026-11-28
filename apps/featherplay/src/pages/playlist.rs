@@ -384,7 +384,7 @@ fn show(
 fn header_cover(ctx: &Rc<Ctx>, ui: &AppWindow, url: &str) {
     let weak = ui.as_weak();
     let wanted = ui.global::<PlaylistData>().get_id();
-    let c = ctx.clone();
+    let (c, cover) = (ctx.clone(), url.to_string());
     ctx.covers.load(url, HEADER_COVER, move |img| {
         let Some(ui) = weak.upgrade() else { return };
         let data = ui.global::<PlaylistData>();
@@ -392,7 +392,7 @@ fn header_cover(ctx: &Rc<Ctx>, ui: &AppWindow, url: &str) {
             return;
         }
         let wash_weak = ui.as_weak();
-        follow::washes(&c, &img, move |w| {
+        follow::washes(&c, &cover, &img, move |w| {
             let Some(ui) = wash_weak.upgrade() else {
                 return;
             };

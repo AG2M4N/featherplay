@@ -153,7 +153,7 @@ pub fn open(ctx: &Rc<Ctx>, id: &AlbumId) {
             if let Some(url) = &album.summary.thumbnail {
                 let weak = ui.as_weak();
                 let wanted = data.get_id();
-                let c = ctx.clone();
+                let (c, cover) = (ctx.clone(), url.clone());
                 ctx.covers.load(url, HEADER_COVER, move |img| {
                     let Some(ui) = weak.upgrade() else { return };
                     let data = ui.global::<AlbumData>();
@@ -170,7 +170,7 @@ pub fn open(ctx: &Rc<Ctx>, id: &AlbumId) {
                     }
                     let wash_weak = ui.as_weak();
                     let wash_wanted = wanted.clone();
-                    follow::washes(&c, &img, move |w| {
+                    follow::washes(&c, &cover, &img, move |w| {
                         let Some(ui) = wash_weak.upgrade() else {
                             return;
                         };

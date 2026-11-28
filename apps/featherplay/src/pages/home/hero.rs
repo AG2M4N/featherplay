@@ -404,8 +404,8 @@ fn show_ink(ctx: &Rc<Ctx>, url: Option<String>) {
         if !current(&wanted) {
             return;
         }
-        let paint = c.clone();
-        follow::cover_seed(&c, &img, move |seed| {
+        let (paint, cover) = (c.clone(), wanted.clone());
+        follow::cover_seed(&c, &cover, &img, move |seed| {
             if current(&wanted) {
                 paint_ink(&paint, follow::lyric_inks_for(Some(seed), None));
             }
