@@ -244,7 +244,9 @@ export component SongMenuLayer inherits Rectangle {
             width: parent.width;
         }
 
-        if SongMenu.named && !SongMenu.choosing: MenuItem {
+        // A listen known by name only: the one action in the others' place.
+        MenuItem {
+            visible: SongMenu.named && !SongMenu.choosing;
             enabled: root.open;
             x: Theme.s2;
             y: Theme.s2 + root.head-h + 9px;
@@ -330,12 +332,15 @@ export component SongMenuLayer inherits Rectangle {
             }
         }
 
-        if root.foot-h > 0: Divider {
+        // The song's plays on this PC, under the actions.
+        Divider {
+            visible: root.foot-h > 0;
             x: 0;
             y: Theme.s2 + root.head-h + 9px + root.actions-h;
             width: parent.width;
         }
-        if root.foot-h > 0: Body {
+        Body {
+            visible: root.foot-h > 0;
             x: Theme.s2 + 8px;
             y: Theme.s2 + root.head-h + 9px + root.actions-h + 9px;
             width: parent.width - 2 * Theme.s2 - 16px;
