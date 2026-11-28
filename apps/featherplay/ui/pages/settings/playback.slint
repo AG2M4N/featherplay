@@ -2,7 +2,8 @@
 // its Fade out), Speed and volume, Connection.
 import { Player } from "../../player.slint";
 import { SettingId, SettingKey, SettingsData } from "data.slint";
-import { ExpanderBody, ExpandSwitch, Group, RowChips, SettingRow, Topic, ToggleRow } from "rows.slint";
+import { ExpanderBody, ExpandSwitch, Group, SettingRow, Topic, ToggleRow } from "rows.slint";
+import { Chips } from "../content.slint";
 
 export component PlaybackSection inherits Group {
     title: @tr("Playback");
@@ -55,7 +56,8 @@ export component PlaybackSection inherits Group {
             label: @tr("Skip silence");
             search: SettingId.skip-silence;
             detail: @tr("Skips the silence before a song starts and after it ends. Everywhere also shortens silences of 2 seconds or more inside a song.");
-            RowChips {
+            Chips {
+                height: 32px;
                 labels: [@tr("Off"), @tr("Start and end"), @tr("Everywhere")];
                 active: SettingsData.skip-silence;
                 selected(i) => { SettingsData.pick-skip-silence(i); }
@@ -65,7 +67,8 @@ export component PlaybackSection inherits Group {
             label: @tr("Crossfade");
             search: SettingId.crossfade;
             detail: @tr("The end of a song fades into the next. Songs from the same album play without a fade, and Next and Previous cut.");
-            RowChips {
+            Chips {
+                height: 32px;
                 labels: [@tr("Off"), @tr("{} s", 2), @tr("{} s", 5), @tr("{} s", 8), @tr("{} s", 12)];
                 active: SettingsData.crossfade;
                 selected(i) => { SettingsData.pick-crossfade(i); }
@@ -106,7 +109,8 @@ export component PlaybackSection inherits Group {
                 label: @tr("Fade out");
                 search: SettingId.sleep-fade;
                 detail: @tr("Before the sleep timer pauses, the music fades out over this long.");
-                RowChips {
+                Chips {
+                    height: 32px;
                     labels: [@tr("No fade"), @tr("{} s", 10), @tr("{} s", 20), @tr("{} s", 30)];
                     active: SettingsData.sleep-fade;
                     selected(i) => { SettingsData.pick-sleep-fade(i); }
@@ -122,7 +126,8 @@ export component PlaybackSection inherits Group {
             label: @tr("Playback speed");
             search: SettingId.playback-speed;
             detail: @tr("Faster or slower, at the same pitch. While it isn't 1×, the player bar shows it.");
-            RowChips {
+            Chips {
+                height: 32px;
                 labels: Player.speed-labels;
                 active: Player.speed;
                 selected(i) => { Player.pick-speed(i); }
@@ -132,7 +137,8 @@ export component PlaybackSection inherits Group {
             label: @tr("Volume step");
             search: SettingId.volume-step;
             detail: @tr("How much the mouse wheel and the Up and Down keys change the volume.");
-            RowChips {
+            Chips {
+                height: 32px;
                 labels: [@tr("{} %", 1), @tr("{} %", 2), @tr("{} %", 5), @tr("{} %", 10)];
                 active: SettingsData.volume-step;
                 selected(i) => { SettingsData.pick-volume-step(i); }

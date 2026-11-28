@@ -1,9 +1,9 @@
 // Settings' Discord section: the status and its options, with the profile card beside
 // them where the page has room (`discord_card.slint`).
 import { Theme, Curves } from "../../theme.slint";
-import { Body } from "../../parts.slint";
+import { Body, Pill } from "../../parts.slint";
 import { DiscordPart, DiscordState, SettingId, SettingKey, SettingsData } from "data.slint";
-import { Group, DropdownRow, RowButton, SettingRow, Switch, Topic, ToggleRow } from "rows.slint";
+import { Group, DropdownRow, SettingRow, Switch, Topic, ToggleRow } from "rows.slint";
 import { DiscordPane } from "discord_card.slint";
 
 // A Discord option's rows: hovering them lights the part of the profile card the option
@@ -44,7 +44,8 @@ component MinutesStepper inherits HorizontalLayout {
     in property <int> minutes;
     in property <bool> enabled: true;
     spacing: Theme.s2;
-    RowButton {
+    Pill {
+        height: 32px;
         label: "−";
         accessible-label: @tr("Shorter");
         enabled: root.enabled;
@@ -57,7 +58,8 @@ component MinutesStepper inherits HorizontalLayout {
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    RowButton {
+    Pill {
+        height: 32px;
         label: "+";
         accessible-label: @tr("Longer");
         enabled: root.enabled;
@@ -114,7 +116,8 @@ export component DiscordSection inherits Group {
                                     : SettingsData.discord-state == DiscordState.connecting ? @tr("Connecting to Discord…")
                                     : SettingsData.discord-auto-reconnect ? @tr("Not connected. Discord isn't running; featherplay tries again while music plays.")
                                     : @tr("Not connected. Discord isn't running, or it closed.");
-                                if SettingsData.discord && SettingsData.discord-state == DiscordState.not-connected: RowButton {
+                                if SettingsData.discord && SettingsData.discord-state == DiscordState.not-connected: Pill {
+                                    height: 32px;
                                     label: @tr("Connect");
                                     clicked => { SettingsData.discord-connect(); }
                                 }
@@ -205,7 +208,8 @@ export component DiscordSection inherits Group {
                                     label: @tr("Clear activity");
                                     search: SettingId.discord-clear;
                                     detail: @tr("Remove the track from your profile until the next one starts or you resume.");
-                                    RowButton {
+                                    Pill {
+                                        height: 32px;
                                         label: @tr("Clear");
                                         enabled: SettingsData.discord-state == DiscordState.connected;
                                         clicked => { SettingsData.discord-clear(); }

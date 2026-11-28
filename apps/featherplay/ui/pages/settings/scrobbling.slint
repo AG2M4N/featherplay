@@ -2,7 +2,8 @@
 // expander holding its own switch while connected), and Stats (the play record on this PC).
 import { Theme } from "../../theme.slint";
 import { LastfmState, ListenBrainzState, SettingId, SettingKey, SettingsData, SettingsDialog } from "data.slint";
-import { ExpandButton, ExpanderBody, Group, RowButton, SettingRow, StatusLine, Topic, ToggleRow } from "rows.slint";
+import { ExpandButton, ExpanderBody, Group, SettingRow, StatusLine, Topic, ToggleRow } from "rows.slint";
+import { Pill } from "../../parts.slint";
 
 export component ScrobblingSection inherits Group {
     // How many of the sections below the fold the page has made (`SettingsPage.made`).
@@ -77,24 +78,29 @@ export component ScrobblingSection inherits Group {
                         : !SettingsData.lastfm-builtin-key && !SettingsData.lastfm-custom-key ? @tr("Scrobble to your Last.fm profile. Enter an API key under API settings first.")
                         : @tr("Scrobble what you play to your Last.fm profile.");
                     under-h: root.lastfm-stopped ? status.gap + status.height : 0px;
-                    if root.lastfm-off || root.lastfm-on: RowButton {
+                    if root.lastfm-off || root.lastfm-on: Pill {
+                        height: 32px;
                         label: @tr("API settings…");
                         clicked => { SettingsData.open-dialog(SettingsDialog.lastfm-keys); }
                     }
-                    if root.lastfm-off: RowButton {
+                    if root.lastfm-off: Pill {
+                        height: 32px;
                         label: @tr("Connect");
                         clicked => { SettingsData.lastfm-connect(); }
                     }
-                    if SettingsData.lastfm-state == LastfmState.waiting: RowButton {
+                    if SettingsData.lastfm-state == LastfmState.waiting: Pill {
+                        height: 32px;
                         label: @tr("Cancel");
                         clicked => { SettingsData.lastfm-cancel(); }
                     }
-                    if SettingsData.lastfm-state == LastfmState.waiting: RowButton {
+                    if SettingsData.lastfm-state == LastfmState.waiting: Pill {
+                        height: 32px;
                         label: @tr("I've approved it");
                         solid: true;
                         clicked => { SettingsData.lastfm-approved(); }
                     }
-                    if root.lastfm-on: RowButton {
+                    if root.lastfm-on: Pill {
+                        height: 32px;
                         label: @tr("Disconnect");
                         clicked => { SettingsData.lastfm-sign-out(); }
                     }
@@ -137,15 +143,18 @@ export component ScrobblingSection inherits Group {
                     : SettingsData.listenbrainz-state == ListenBrainzState.checking ? @tr("Checking the token with ListenBrainz…")
                     : SettingsData.listenbrainz-state == ListenBrainzState.signed-in ? @tr("Connected. Listens go to your ListenBrainz profile.")
                     : @tr("Send listens to your ListenBrainz profile with your user token.");
-                if SettingsData.listenbrainz-state == ListenBrainzState.signed-out: RowButton {
+                if SettingsData.listenbrainz-state == ListenBrainzState.signed-out: Pill {
+                    height: 32px;
                     label: @tr("Add token…");
                     clicked => { SettingsData.open-dialog(SettingsDialog.listenbrainz-token); }
                 }
-                if SettingsData.listenbrainz-state == ListenBrainzState.signed-in: RowButton {
+                if SettingsData.listenbrainz-state == ListenBrainzState.signed-in: Pill {
+                    height: 32px;
                     label: @tr("Change token…");
                     clicked => { SettingsData.open-dialog(SettingsDialog.listenbrainz-token); }
                 }
-                if SettingsData.listenbrainz-state == ListenBrainzState.signed-in: RowButton {
+                if SettingsData.listenbrainz-state == ListenBrainzState.signed-in: Pill {
+                    height: 32px;
                     label: @tr("Remove");
                     clicked => { SettingsData.listenbrainz-remove(); }
                 }
@@ -196,15 +205,18 @@ export component ScrobblingSection inherits Group {
                         : SettingsData.listenbrainz-state == ListenBrainzState.signed-in ? @tr("Bring in your ListenBrainz listens from before featherplay.")
                         : @tr("Connect ListenBrainz under Services to bring in your listens from before featherplay.");
                     under-h: SettingsData.past-progress >= 0 ? 10px : 0px;
-                    if SettingsData.past-going: RowButton {
+                    if SettingsData.past-going: Pill {
+                        height: 32px;
                         label: @tr("Stop");
                         clicked => { SettingsData.past-stop(); }
                     }
-                    if !SettingsData.past-going && SettingsData.past-brought > 0: RowButton {
+                    if !SettingsData.past-going && SettingsData.past-brought > 0: Pill {
+                        height: 32px;
                         label: @tr("Take them out");
                         clicked => { SettingsData.past-take-out(); }
                     }
-                    if !SettingsData.past-going && SettingsData.past-brought == 0 && SettingsData.listenbrainz-state == ListenBrainzState.signed-in: RowButton {
+                    if !SettingsData.past-going && SettingsData.past-brought == 0 && SettingsData.listenbrainz-state == ListenBrainzState.signed-in: Pill {
+                        height: 32px;
                         label: @tr("Bring in");
                         clicked => { SettingsData.past-bring-in(); }
                     }
@@ -232,15 +244,18 @@ export component ScrobblingSection inherits Group {
                 search: SettingId.clear-stats;
                 detail: root.confirm-clear ? @tr("Clear every play kept on this PC? This can't be undone.")
                     : @tr("Removes every play kept on this PC. Scrobbles you sent stay where they are.");
-                if !root.confirm-clear: RowButton {
+                if !root.confirm-clear: Pill {
+                    height: 32px;
                     label: @tr("Clear…");
                     clicked => { root.confirm-clear = true; }
                 }
-                if root.confirm-clear: RowButton {
+                if root.confirm-clear: Pill {
+                    height: 32px;
                     label: @tr("Cancel");
                     clicked => { root.confirm-clear = false; }
                 }
-                if root.confirm-clear: RowButton {
+                if root.confirm-clear: Pill {
+                    height: 32px;
                     label: @tr("Clear");
                     solid: true;
                     clicked => {

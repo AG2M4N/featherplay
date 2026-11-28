@@ -1,8 +1,9 @@
 // Settings' Account section, one card: the music account, updates, and About.
 import { Nav, PageKind } from "../../nav.slint";
 import { SettingId, SettingKey, SettingsData } from "data.slint";
-import { Group, RowButton, SettingRow, Topic, ToggleRow } from "rows.slint";
+import { Group, SettingRow, Topic, ToggleRow } from "rows.slint";
 import { SessionStore, SignInData } from "../sign_in.slint";
+import { Pill } from "../../parts.slint";
 
 export component AccountSection inherits Group {
     // How many of the sections below the fold the page has made (`SettingsPage.made`).
@@ -21,19 +22,23 @@ export component AccountSection inherits Group {
                 : SignInData.session-store == SessionStore.credential-manager ? @tr("Signed in. The session is kept in Windows Credential Manager.")
                 : SignInData.session-store == SessionStore.keyring ? @tr("Signed in. The session is kept in your keyring.")
                 : @tr("Signed in for this run only: no keyring is running to keep the session.");
-            if !SettingsData.signed-in: RowButton {
+            if !SettingsData.signed-in: Pill {
+                height: 32px;
                 label: @tr("Sign in");
                 clicked => { Nav.go(PageKind.sign-in); }
             }
-            if SettingsData.signed-in && !root.confirm-sign-out: RowButton {
+            if SettingsData.signed-in && !root.confirm-sign-out: Pill {
+                height: 32px;
                 label: @tr("Sign out");
                 clicked => { root.confirm-sign-out = true; }
             }
-            if SettingsData.signed-in && root.confirm-sign-out: RowButton {
+            if SettingsData.signed-in && root.confirm-sign-out: Pill {
+                height: 32px;
                 label: @tr("Cancel");
                 clicked => { root.confirm-sign-out = false; }
             }
-            if SettingsData.signed-in && root.confirm-sign-out: RowButton {
+            if SettingsData.signed-in && root.confirm-sign-out: Pill {
+                height: 32px;
                 label: @tr("Sign out");
                 solid: true;
                 clicked => {
@@ -69,7 +74,8 @@ export component AccountSection inherits Group {
             label: @tr("About featherplay");
             search: SettingId.about;
             detail: @tr("Version, licences and credits.");
-            RowButton {
+            Pill {
+                height: 32px;
                 label: @tr("About");
                 clicked => { Nav.go(PageKind.about); }
             }

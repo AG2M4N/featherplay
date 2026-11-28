@@ -1,9 +1,9 @@
 // The keyboard shortcuts' dialog, from Window's "Show shortcuts" or Ctrl+/ on any page.
 import { Theme, Curves } from "../../theme.slint";
-import { Body, Display } from "../../parts.slint";
+import { Body, Display, Pill } from "../../parts.slint";
 import { Shortcuts, ShortcutRow } from "../../shortcuts.slint";
 import { SettingsData } from "data.slint";
-import { Rows, RowButton } from "rows.slint";
+import { Rows } from "rows.slint";
 import { QuickKeyData } from "quick_key.slint";
 
 // A key in the shortcuts' list, as a keycap like the search field's Ctrl K: 22 px, a 1 px
@@ -265,7 +265,8 @@ export component ShortcutsDialog inherits Rectangle {
                 width: card.col-w;
                 height: self.preferred-height;
             }
-            RowButton {
+            Pill {
+                height: 32px;
                 x: card.width - card.pad - self.width;
                 y: card.top + card.body-h + Theme.s4 + Theme.s2;
                 label: @tr("Done");

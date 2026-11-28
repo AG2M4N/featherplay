@@ -4,8 +4,7 @@
 // A row names itself to the search (`SettingsSearch`, `settings/search.rs`) by its
 // `SettingId`: it takes no room while the search hides it, and marks the words found.
 import { Theme, Icons, Curves } from "../../theme.slint";
-import { Body, Display, Icon, KeyReveal, Pill } from "../../parts.slint";
-import { Chips } from "../content.slint";
+import { Body, Display, Icon, KeyReveal } from "../../parts.slint";
 import { TextMark, RowHit, SettingId, SettingKey, SettingsData, SettingsSearch } from "data.slint";
 import { ChoiceMenu } from "../../choice_menu.slint";
 
@@ -807,16 +806,6 @@ export component ToggleRow inherits SettingRow {
         setting: root.search;
         toggled(on) => { SettingsData.toggled(root.key, on); }
     }
-}
-
-// A small pill for row controls.
-export component RowButton inherits Pill {
-    height: 32px;
-}
-
-// Chips in a row, as small as its buttons.
-export component RowChips inherits Chips {
-    height: 32px;
 }
 
 // A setting's dropdown: an outlined pill with the choice picked and a chevron. A click or Enter

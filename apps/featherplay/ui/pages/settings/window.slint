@@ -4,10 +4,10 @@
 // suggestions), Keyboard (the shortcuts, the global hotkeys and the quick search's key); and
 // the Home group after it.
 import { Theme, Appearance } from "../../theme.slint";
-import { Body, KeyReveal, TextLink } from "../../parts.slint";
+import { Body, KeyReveal, TextLink, Pill } from "../../parts.slint";
 import { Chips } from "../content.slint";
 import { SettingId, SettingKey, SettingsData, SettingsDialog, SettingsSearch } from "data.slint";
-import { ExpanderBody, ExpandSwitch, Field, Group, DropdownRow, RowButton, Rows, SettingRow, Topic, ToggleRow } from "rows.slint";
+import { ExpanderBody, ExpandSwitch, Field, Group, DropdownRow, Rows, SettingRow, Topic, ToggleRow } from "rows.slint";
 import { QuickKeyRows } from "quick_key.slint";
 
 // An accent: a dot of its colour, ringed in `text1` when it's the one picked.
@@ -566,7 +566,8 @@ export component WindowSection inherits Group {
                 label: @tr("Keyboard shortcuts");
                 search: SettingId.shortcuts;
                 detail: @tr("Play, skip, search and move around without the mouse.");
-                RowButton {
+                Pill {
+                    height: 32px;
                     label: @tr("Show shortcuts");
                     clicked => { SettingsData.open-dialog(SettingsDialog.shortcuts); }
                 }
@@ -654,7 +655,8 @@ export component HomeSection inherits Group {
             label: @tr("Forget suggestions");
             search: SettingId.forget-suggestions;
             detail: @tr("Clears what Shortcuts learned from your plays. Your pins stay.");
-            RowButton {
+            Pill {
+                height: 32px;
                 label: @tr("Forget");
                 clicked => { SettingsData.forget-suggestions(); }
             }

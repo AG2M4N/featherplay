@@ -1,8 +1,7 @@
 // The Equalizer dialog, from Sound's Custom… chip.
 import { Theme, Curves } from "../../theme.slint";
-import { Body, Display, TextLink } from "../../parts.slint";
+import { Body, Display, TextLink, Pill } from "../../parts.slint";
 import { SettingsData } from "data.slint";
-import { RowButton } from "rows.slint";
 
 // The Equalizer dialog's measures. Everything in it has a fixed size, so it's placed by
 // these rather than by layouts (each layout costs the exe code).
@@ -251,7 +250,8 @@ export component EqualizerDialog inherits Rectangle {
                         text: @tr("Reset");
                         clicked => { SettingsData.eq-reset(); }
                     }
-                    RowButton {
+                    Pill {
+                        height: 32px;
                         x: parent.width - self.width;
                         y: Theme.s2;
                         label: @tr("Done");

@@ -2,8 +2,9 @@
 import { Theme } from "../../theme.slint";
 import { Body, TextLink } from "../../parts.slint";
 import { SettingId, SettingKey, SettingsData, SettingsSearch } from "data.slint";
-import { Group, RowChips, SettingRow, Topic, ToggleRow } from "rows.slint";
+import { Group, SettingRow, Topic, ToggleRow } from "rows.slint";
 import { LyricsData } from "../lyrics.slint";
+import { Chips } from "../content.slint";
 
 export component LyricsSection inherits Group {
     // How many of the sections below the fold the page has made (`SettingsPage.made`).
@@ -72,7 +73,8 @@ export component LyricsSection inherits Group {
                 label: @tr("Text size");
                 search: SettingId.lyrics-size;
                 detail: @tr("The lines on Now playing and in the Lyrics tab.");
-                RowChips {
+                Chips {
+                    height: 32px;
                     labels: [@tr("Small"), @tr("Medium"), @tr("Large")];
                     active: LyricsData.size;
                     selected(i) => { LyricsData.pick-size(i); }

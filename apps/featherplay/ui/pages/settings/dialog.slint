@@ -1,8 +1,8 @@
 // A dialog over the window and its labelled field: Settings' dialogs, and the playlist
 // and album menus'.
 import { Theme, Curves } from "../../theme.slint";
-import { Body, Display } from "../../parts.slint";
-import { Field, RowButton } from "rows.slint";
+import { Body, Display, Pill } from "../../parts.slint";
+import { Field } from "rows.slint";
 
 // A labelled field in a dialog (Settings', and the playlist menu's Rename).
 export component DialogField inherits VerticalLayout {
@@ -71,18 +71,21 @@ component DialogFoot inherits VerticalLayout {
     HorizontalLayout {
         padding-top: Theme.s2;
         spacing: Theme.s2;
-        if root.extra != "": RowButton {
+        if root.extra != "": Pill {
+            height: 32px;
             label: root.extra;
             clicked => { root.extra-clicked(); }
         }
         Rectangle {
             horizontal-stretch: 1;
         }
-        RowButton {
+        Pill {
+            height: 32px;
             label: root.cancel-label;
             clicked => { root.cancel(); }
         }
-        RowButton {
+        Pill {
+            height: 32px;
             label: root.ok-label;
             solid: true;
             enabled: root.ok-enabled;

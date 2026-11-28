@@ -5,9 +5,9 @@
 // hear keys pressed in another, the row says so, with "Why?" for the way round it.
 // `src/pages/settings/quick_key.rs` fills `QuickKeyData` and listens to it.
 import { Theme } from "../../theme.slint";
-import { Body, KeyReveal, TextLink } from "../../parts.slint";
+import { Body, KeyReveal, TextLink, Pill } from "../../parts.slint";
 import { SettingId, SettingsData, SettingsSearch } from "data.slint";
-import { ExpanderBody, ExpandSwitch, RowButton, SettingRow } from "rows.slint";
+import { ExpanderBody, ExpandSwitch, SettingRow } from "rows.slint";
 
 export global QuickKeyData {
     // The switch.
@@ -321,7 +321,8 @@ export component QuickKeyRows inherits VerticalLayout {
                         vertical-alignment: center;
                     }
                 }
-                RowButton {
+                Pill {
+                    height: 32px;
                     label: @tr("Copy");
                     clicked => { QuickKeyData.copy-command(); }
                 }
