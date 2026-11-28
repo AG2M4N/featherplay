@@ -114,7 +114,8 @@ export component Switch inherits Rectangle {
             height: self.width;
             border-radius: self.width / 2;
             background: root.checked ? Theme.on-solid : Theme.text2;
-            animate x { duration: Theme.t-hover; easing: ease-out; }
+            // Its colour and size change with the slide, not before it.
+            animate x, width, background { duration: Theme.t-hover; easing: ease-out; }
         }
     }
 }

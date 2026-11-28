@@ -7,7 +7,9 @@
 
 use featherplay::snapshot::Scene;
 use featherplay::ui::{Frame, LyricsData, SettingsData};
-use i_slint_core::items::{AccessibleRole, ComplexText, SimpleText};
+use i_slint_core::items::{
+    AccessibleRole, BasicBorderRectangle, BorderRectangle, ComplexText, SimpleText,
+};
 use slint::{Color, ComponentHandle, LogicalPosition};
 
 use crate::settings_shift::{bring_up, flickable_over};
@@ -139,4 +141,65 @@ fn the_reset_link_eases_and_so_do_the_chips_it_resets() {
     let large: Vec<u32> = reset.iter().map(|r| r.1).collect();
     assert!(eases(&medium), "Medium's label snapped: {medium:?}");
     assert!(eases(&large), "Large's label snapped: {large:?}");
+}
+
+/// Every element under `item`, depth first.
+fn under(item: &label::ItemRc, out: &mut Vec<label::ItemRc>) {
+    let mut child = item.first_child();
+    while let Some(c) = child {
+        under(&c, out);
+        child = c.next_sibling();
+        out.push(c);
+    }
+}
+
+/// A switch's knob: its width and how bright its colour is.
+fn knob(scene: &Scene, name: &str) -> (f32, u32) {
+    let switch = label::any_where(scene, |item, l| {
+        l == name && item.accessible_role() == AccessibleRole::Switch
+    })
+    .into_iter()
+    .next()
+    .unwrap_or_else(|| panic!("no {name:?} switch"));
+    let mut all = Vec::new();
+    under(&switch, &mut all);
+    all.iter()
+        .find_map(|i| {
+            let g = i.geometry();
+            let brush = if let Some(r) = i.downcast::<BorderRectangle>() {
+                BorderRectangle::FIELD_OFFSETS
+                    .background()
+                    .apply_pin(r.as_pin_ref())
+                    .get()
+            } else {
+                let r = i.downcast::<BasicBorderRectangle>()?;
+                BasicBorderRectangle::FIELD_OFFSETS
+                    .background()
+                    .apply_pin(r.as_pin_ref())
+                    .get()
+            };
+            (g.width() == g.height() && g.width() <= 14.0)
+                .then(|| (g.width(), level(brush.color())))
+        })
+        .expect("the switch's knob")
+}
+
+#[test]
+fn a_switch_knob_eases_its_colour_and_size_with_its_slide() {
+    let scene = support::scene_at(1100, 800, 1.0, "settings", false);
+    scene.ui.global::<Frame>().set_queue_open(false);
+    let data = scene.ui.global::<SettingsData>();
+    data.set_sleep_timer(false);
+    support::idle(&scene, 60);
+    let seen = over_frames(
+        &scene,
+        40,
+        || data.set_sleep_timer(true),
+        || knob(&scene, "Sleep timer"),
+    );
+    let widths: Vec<f32> = seen.iter().map(|k| k.0).collect();
+    let colours: Vec<u32> = seen.iter().map(|k| k.1).collect();
+    assert_eq!((widths[0], widths[widths.len() - 1]), (12.0, 14.0));
+    assert!(eases(&widths), "the knob's size snapped: {widths:?}");
+    assert!(eases(&colours), "the knob's colour snapped: {colours:?}");
 }
