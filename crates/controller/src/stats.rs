@@ -205,7 +205,7 @@ pub struct View {
     /// The first artist new in the period, and when.
     pub first_new_artist: Option<(String, i64)>,
     pub slots: Vec<Slot>,
-    /// Days in the period so far, for the daily average.
+    /// Days in the period so far, since the record's first day, for the daily average.
     pub days_so_far: i64,
     pub songs: Vec<Top>,
     pub artists: Vec<Top>,
@@ -352,7 +352,9 @@ pub fn compute(rows: &[PlayRecord], index: &Index, ask: Ask, now: Now) -> View {
         new_artists: index.artists.values().filter(|(s, _)| fresh(s)).count() as u32,
         first_new_artist,
         slots: slots(ask.period, from, to, today, &by_day),
-        days_so_far: (to.min(today + 1) - from).max(1),
+        // From the record's first day when it started inside the period: a month that began
+        // before the first play doesn't count the days nothing was recorded.
+        days_so_far: (to.min(today + 1) - from.max(index.first_day.unwrap_or(from))).max(1),
         songs: tops(&summary.songs, MAX_SONGS),
         artists: tops(&summary.artists, MAX_TILES),
         albums: tops(&summary.albums, MAX_TILES),
@@ -673,6 +675,20 @@ mod tests {
             range(ask(Period::All, 0), now, first),
             (d(2026, 10, 3), d(2026, 11, 29))
         );
+    }
+
+    /// A record that began today averages over today, not over the whole month so far.
+    #[test]
+    fn the_daily_average_counts_from_the_records_first_day() {
+        // Saturday 28 November 2026, noon; the first play is this morning.
+        let today = days_from_civil(2026, 11, 28);
+        let now = Now(today * DAY + 12 * 3600);
+        let rows = [row("a", today, 9, 600, "A"), row("b", today, 10, 600, "B")];
+        let ask = Ask {
+            period: Period::Month,
+            back: 0,
+        };
+        assert_eq!(view_of(&rows, ask, now).days_so_far, 1);
     }
 
     /// The figures, the new songs and artists, the run of days and the bars to come.
