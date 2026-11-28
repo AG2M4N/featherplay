@@ -258,28 +258,33 @@ export component AppWindow inherits Window {
     // How far the sidebar is toward the rail (0 full, 1 the rail), and its labels' opacity.
     // Open over the forced rail, the sidebar is full again.
     property <bool> k-rail: (root.forced && !root.over-open) || root.chosen-rail;
-    property <float> side-k: root.k-rail ? 1 : 0;
-    animate side-k {
+    // The drawn values follow the eased ones only while a slide runs. An eased property marked
+    // dirty (a resize marks `k-rail`, through `forced`) reads the animation clock once, so the
+    // next frame would mark everything drawn from it again and repaint the sidebar's column.
+    property <float> side-k: root.side-sliding ? root.k-eased : (root.k-rail ? 1 : 0);
+    property <float> side-o: root.side-sliding ? root.o-eased : (root.k-rail ? 0 : 1);
+    property <float> k-eased: root.k-rail ? 1 : 0;
+    animate k-eased {
         duration: root.side-sliding ? Theme.t-panel : 0ms;
         delay: root.side-sliding && root.k-rail ? 40ms : 0ms;
         easing: Curves.ease-drawer;
     }
-    property <float> side-o: root.k-rail ? 0 : 1;
-    animate side-o {
+    property <float> o-eased: root.k-rail ? 0 : 1;
+    animate o-eased {
         duration: root.side-sliding ? (root.k-rail ? 90ms : Theme.t-fast) : 0ms;
         delay: root.side-sliding && !root.k-rail ? 160ms : 0ms;
         easing: Curves.ease-out;
     }
-    changed side-k => {
-        if root.side-k <= 0 && root.side-opening {
+    changed k-eased => {
+        if root.k-eased <= 0 && root.side-opening {
             root.side-opening = false;
             Frame.sidebar-collapsed = false;
         }
         root.slid();
     }
-    changed side-o => { root.slid(); }
+    changed o-eased => { root.slid(); }
     function slid() {
-        if root.side-k == (root.k-rail ? 1 : 0) && root.side-o == (root.k-rail ? 0 : 1) {
+        if root.k-eased == (root.k-rail ? 1 : 0) && root.o-eased == (root.k-rail ? 0 : 1) {
             root.side-sliding = false;
         }
     }
