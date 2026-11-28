@@ -359,14 +359,29 @@ pub fn set_icon(h: Handle, scale: f32, ico: &[u8]) -> Result<(), String> {
 /// The subclass that watches theme changes (`when_colours_change`).
 const COLOURS_SUBCLASS: usize = 0xfea7_0003;
 
-type Changed = Box<dyn Fn()>;
+/// What the colours subclass calls (`when_colours_change`).
+struct Colours {
+    changed: Box<dyn Fn()>,
+    handled: Box<dyn Fn()>,
+}
 
 /// Calls `changed` when Windows' light/dark settings change (a WM_SETTINGCHANGE for
-/// "ImmersiveColorSet"), so the window icon can follow the taskbar's theme.
-pub fn when_colours_change(h: Handle, changed: impl Fn() + 'static) -> Result<(), String> {
-    let data = Box::new(changed) as Changed;
-    // SAFETY: a live HWND on this thread; `colours_proc` reads its data as this and frees
-    // it at WM_NCDESTROY.
+/// "ImmersiveColorSet"), before the window handles it, so the window icon can follow the
+/// taskbar's theme; and `handled` after the window has handled any WM_SETTINGCHANGE. winit
+/// puts Windows' own dark or light mode back on the window at each one (with no theme asked
+/// of it), which picks the caption buttons' and a system backdrop's variant: `handled` sets
+/// the app's again.
+pub fn when_colours_change(
+    h: Handle,
+    changed: impl Fn() + 'static,
+    handled: impl Fn() + 'static,
+) -> Result<(), String> {
+    let data = Colours {
+        changed: Box::new(changed),
+        handled: Box::new(handled),
+    };
+    // SAFETY: a live HWND on this thread; `colours_proc` reads its data as `Colours` and
+    // frees it at WM_NCDESTROY.
     unsafe { subclass(h.hwnd(), Some(colours_proc), COLOURS_SUBCLASS, data) }?;
     Ok(())
 }
@@ -380,17 +395,21 @@ unsafe extern "system" fn colours_proc(
     data: usize,
 ) -> LRESULT {
     if msg == WM_SETTINGCHANGE {
+        // SAFETY: `data` is the box from `when_colours_change`, alive until WM_NCDESTROY.
+        let colours = unsafe { &*(data as *const Colours) };
         // SAFETY: for WM_SETTINGCHANGE, LPARAM is null or a NUL-terminated UTF-16 string.
         if unsafe { is_colour_set(lparam) } {
-            // SAFETY: `data` is the box from `when_colours_change`, alive until WM_NCDESTROY.
-            let changed = unsafe { &*(data as *const Changed) };
-            changed();
+            (colours.changed)();
         }
+        // SAFETY: the arguments this subclass was called with.
+        let handled = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+        (colours.handled)();
+        return handled;
     } else if msg == WM_NCDESTROY {
         // SAFETY: the window is going; nothing calls this subclass with `data` again.
         unsafe {
             let _ = RemoveWindowSubclass(hwnd, Some(colours_proc), COLOURS_SUBCLASS);
-            drop(Box::from_raw(data as *mut Changed));
+            drop(Box::from_raw(data as *mut Colours));
         }
     }
     // SAFETY: the arguments this subclass was called with.
@@ -446,6 +465,8 @@ unsafe extern "system" fn minimised_proc(
 
 /// The subclass that watches the displays (`when_displays_change`).
 const DISPLAYS_SUBCLASS: usize = 0xfea7_0004;
+
+type Changed = Box<dyn Fn()>;
 
 /// Calls `changed` after something that may change the displays' scale: the window's own
 /// scale (WM_DPICHANGED), a display added, removed or resized (WM_DISPLAYCHANGE), or a
@@ -1214,6 +1235,72 @@ mod tests {
             1,
             "the subclass outlived its window"
         );
+    }
+
+    #[test]
+    fn the_app_mode_is_set_again_after_the_window_handles_any_setting_change() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, WINDOW_EX_STYLE,
+            WNDCLASSW, WS_OVERLAPPED,
+        };
+        use windows::core::w;
+
+        thread_local! {
+            static SEEN: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+        }
+        // winit's procedure, which puts Windows' own dark or light mode back at each one.
+        unsafe extern "system" fn winit(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            if msg == WM_SETTINGCHANGE {
+                SEEN.with_borrow_mut(|s| s.push("window"));
+            }
+            // SAFETY: the arguments the window procedure was called with.
+            unsafe { DefWindowProcW(h, msg, w, l) }
+        }
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(winit),
+            lpszClassName: w!("featherplay-colours-test"),
+            ..Default::default()
+        };
+        // SAFETY: a filled-in class with a static name; registering it twice fails harmlessly.
+        unsafe { RegisterClassW(&class) };
+        // SAFETY: the class above and static strings; never shown.
+        let h = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("featherplay-colours-test"),
+                w!(""),
+                WS_OVERLAPPED,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("window");
+        when_colours_change(
+            Handle::from_hwnd(h),
+            || SEEN.with_borrow_mut(|s| s.push("changed")),
+            || SEEN.with_borrow_mut(|s| s.push("handled")),
+        )
+        .expect("subclass");
+        let colour_set = "ImmersiveColorSet"
+            .encode_utf16()
+            .chain([0])
+            .collect::<Vec<u16>>();
+        for name in [LPARAM(colour_set.as_ptr() as isize), LPARAM(0)] {
+            // SAFETY: a live window of this thread; LPARAM is a NUL-terminated string or null.
+            unsafe { SendMessageW(h, WM_SETTINGCHANGE, None, Some(name)) };
+        }
+        assert_eq!(
+            SEEN.take(),
+            ["changed", "window", "handled", "window", "handled"]
+        );
+        // SAFETY: the window made above, on this thread.
+        unsafe { DestroyWindow(h) }.expect("destroy");
     }
 
     #[test]

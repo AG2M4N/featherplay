@@ -1343,16 +1343,28 @@ fn run_window(
         // The window icon has a dark and a light drawing, picked by the taskbar's theme. The
         // colours hold until the app mode's flip, if this is one, starts its crossfade
         // (`follow::hold`): this runs before the window hears of it.
+        // After any setting change has reached winit, which puts Windows' app mode back on the
+        // window, the caption and the backdrop's variant follow the app's theme again.
         let recolour = weak.clone();
-        let watched = window::when_colours_change(handle, move || {
-            let Some(ui) = recolour.upgrade() else { return };
-            crate::follow::hold(&ui);
-            if let Err(e) = chrome::set_icon(handle, ui.window().scale_factor()) {
-                log!("window icon: {e}");
-            }
-            // Transparency effects switched in Windows come with it too.
-            crate::backdrop::apply(&ui, Some(&*native), crate::pages::settings::backdrop());
-        });
+        let mode = weak.clone();
+        let native_after = native.clone();
+        let watched = window::when_colours_change(
+            handle,
+            move || {
+                let Some(ui) = recolour.upgrade() else { return };
+                crate::follow::hold(&ui);
+                if let Err(e) = chrome::set_icon(handle, ui.window().scale_factor()) {
+                    log!("window icon: {e}");
+                }
+                // Transparency effects switched in Windows come with it too.
+                crate::backdrop::apply(&ui, Some(&*native), crate::pages::settings::backdrop());
+            },
+            move || {
+                if let Some(ui) = mode.upgrade() {
+                    crate::title_bar::colours(&ui, &*native_after);
+                }
+            },
+        );
         if let Err(e) = watched {
             log!("icon on theme change: {e}");
         }

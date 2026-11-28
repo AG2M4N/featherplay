@@ -167,7 +167,11 @@ pub fn set_icon(_h: Handle, _scale: f32, _ico: &[u8]) -> Result<(), String> {
 }
 
 /// Never calls back yet.
-pub fn when_colours_change(_h: Handle, _changed: impl Fn() + 'static) -> Result<(), String> {
+pub fn when_colours_change(
+    _h: Handle,
+    _changed: impl Fn() + 'static,
+    _handled: impl Fn() + 'static,
+) -> Result<(), String> {
     Ok(())
 }
 

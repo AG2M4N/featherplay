@@ -2,9 +2,11 @@
 //! the row isn't offered (as on Windows 10, before 22H2 and on Linux) and the window stays
 //! Solid; offered, a chip's pick is saved, and the window still shows Solid without one. With
 //! a stand-in for the window's Win32 side, the start puts the saved one under the window in
-//! the order a pick does.
+//! the order a pick does, and the caption's mode, which picks the material's dark or light
+//! variant, follows the app's theme.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use featherplay::app::NativeWindow;
 use featherplay::snapshot::Scene;
@@ -63,6 +65,25 @@ fn the_saved_background_goes_under_the_window_at_start_after_blur_behind_goes() 
     assert_eq!(*dwm.0.borrow(), ["opaque", "dark", "Some(Mica)", "dark"]);
     assert_eq!(scene.ui.global::<Theme>().get_backdrop(), 1);
     assert!(scene.ui.global::<SettingsData>().get_offer_backdrop());
+}
+
+#[test]
+fn on_a_backdrop_the_caption_and_the_material_follow_the_apps_theme() {
+    let scene = Scene::new(1100, 800, true, false).expect("scene");
+    scene.theme(true);
+    scene.settle();
+    let dwm = Rc::new(Dwm::default());
+    scene.ctx.set_native(dwm.clone());
+    featherplay::backdrop::install(&scene.ui, &*dwm, Backdrop::MicaAlt);
+    assert_eq!(dwm.0.borrow().last().map(String::as_str), Some("dark"));
+    // Light in the app (whatever Windows' app mode is): light Mica Alt, and dark again.
+    for (dark, want) in [(false, "light"), (true, "dark")] {
+        dwm.0.borrow_mut().clear();
+        scene.theme(dark);
+        scene.settle();
+        assert_eq!(dwm.0.borrow().last().map(String::as_str), Some(want));
+    }
+    assert_eq!(scene.ui.global::<Theme>().get_backdrop(), 2);
 }
 
 /// A press on the chip labelled `name`, as a screen reader makes it (it may lie below the
