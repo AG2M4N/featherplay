@@ -188,16 +188,32 @@ component TileShelf inherits Rectangle {
     // Cards whose covers may take their layer: one more each tick after the shelf comes in sight,
     // not all in the frame it enters (each layer is ~0.7 ms at 4K, a row of them a frame's
     // worth). Until then a cover draws directly, where little of it shows yet. Once the first
-    // page's cards have theirs the shelf is warm for good and the timer stops: a resize or a
-    // page turn later doesn't start it again.
+    // page's cards have theirs the shelf is warm for good: a resize or a page turn later
+    // doesn't warm it again.
     property <int> warm: 0;
     property <bool> warmed: false;
+    // Cards made: as far as a page has shown (`need`), then, once the shelf is in sight, the
+    // rest two a tick. A Home opening made every card of every shelf it showed in its first
+    // frame, a third of them past the page's edge; they come in the frames after, before a
+    // page turn wants them. Never fewer: a page back keeps what was made.
+    property <int> need: rail.first + root.in-view + 1;
+    property <int> made: root.need;
+    changed need => {
+        if self.need > self.made {
+            self.made = self.need;
+        }
+    }
     warming := Timer {
         interval: 8ms;
-        running: !root.warmed && root.in-sight;
+        running: root.in-sight && (!root.warmed || root.made < root.shelf.items.length);
         triggered => {
-            root.warm += 1;
-            root.warmed = root.warm >= max(1, root.in-view);
+            if !root.warmed {
+                root.warm += 1;
+                root.warmed = root.warm >= max(1, root.in-view);
+            }
+            if root.made < root.shelf.items.length {
+                root.made = min(root.shelf.items.length, root.made + 2);
+            }
         }
     }
     height: Rails.height(root.shape, root.width);
@@ -229,7 +245,7 @@ component TileShelf inherits Rectangle {
                 height: parent.height - Rails.head-h;
                 // Shown, or partly shown while paging (the others draw nothing), and warm.
                 property <bool> on-page: i + 1 > rail.at && i < rail.at + root.in-view && (root.warmed || i - rail.first < root.warm);
-                Card {
+                if i < max(root.made, root.need): Card {
                     size: root.tile-w;
                     art-h: Rails.art-h(root.shape, root.width);
                     subtitle: root.shape != ShelfShape.artists;
@@ -282,6 +298,20 @@ component SongGrid inherits Rectangle {
     property <length> col-w: Rails.grid-col-w(root.width);
     // The first column shown (`FeedShelf` reads it).
     out property <int> first: rail.first;
+    // Columns made, as `TileShelf` makes its cards: as far as a page has shown (the whole
+    // ones, the one cut off and the one a glide brings in), then the rest one a tick.
+    property <int> need: rail.first + root.per-page + 2;
+    property <int> made: root.need;
+    changed need => {
+        if self.need > self.made {
+            self.made = self.need;
+        }
+    }
+    Timer {
+        interval: 8ms;
+        running: root.made < root.columns;
+        triggered => { root.made += 1; }
+    }
     height: Rails.height(ShelfShape.songs, root.width);
     rail := Rail {
         count: root.columns;
@@ -302,17 +332,19 @@ component SongGrid inherits Rectangle {
                 lead: root.shelf.lead;
                 title: root.shelf.title;
             }
-            for t[i] in root.shelf.songs: SongRow {
-                x: (floor(i / root.rows) - rail.at) * (root.col-w + Theme.card-gap);
-                y: Rails.head-h + mod(i, root.rows) * Theme.row-h;
-                width: root.col-w + 16px;
-                height: Theme.row-h;
-                track: t;
-                show-duration: false;
-                menu: true;
-                clicked => { HomeData.play-song(t.id); }
-                play => { HomeData.play-song(t.id); }
-                menu-requested(x, y, top) => { SongMenu.show(t, x, y, top); }
+            for t[i] in root.shelf.songs: Rectangle {
+                if floor(i / root.rows) < max(root.made, root.need): SongRow {
+                    x: (floor(i / root.rows) - rail.at) * (root.col-w + Theme.card-gap);
+                    y: Rails.head-h + mod(i, root.rows) * Theme.row-h;
+                    width: root.col-w + 16px;
+                    height: Theme.row-h;
+                    track: t;
+                    show-duration: false;
+                    menu: true;
+                    clicked => { HomeData.play-song(t.id); }
+                    play => { HomeData.play-song(t.id); }
+                    menu-requested(x, y, top) => { SongMenu.show(t, x, y, top); }
+                }
             }
         }
     }

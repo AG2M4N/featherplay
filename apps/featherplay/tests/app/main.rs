@@ -55,6 +55,7 @@ mod glyph_fallback;
 mod gpu_frames;
 mod grid_cover;
 mod home_band;
+mod home_cards_made;
 mod home_field;
 mod home_more;
 mod home_row;
