@@ -1683,6 +1683,7 @@ dependencies = [
  "featherplay-platform",
  "keyring-core",
  "log",
+ "proptest",
  "serde",
  "serde_json",
  "toml 1.1.8+spec-1.1.0",

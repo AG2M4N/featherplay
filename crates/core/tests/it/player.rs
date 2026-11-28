@@ -2,7 +2,9 @@ use std::time::{Duration, SystemTime};
 
 use featherplay_core::failure::{FailKind, Failure, HelperFault, StopCause};
 use featherplay_core::model::{LikeStatus, RepeatMode, Session, Track, VideoType};
-use featherplay_core::player::{Effect, Input, PlaybackPrefs, Player, Status, Stop, StreamInfo};
+use featherplay_core::player::{
+    Effect, Input, LeftBy, PlaybackPrefs, Player, Status, Stop, StreamInfo,
+};
 
 use crate::support::{current, id, ok, resolves, run, t0, track, tracks, upcoming};
 
@@ -142,8 +144,10 @@ fn preload_once_when_the_track_starts() {
         assert!(!fx.iter().any(|e| matches!(e, Effect::Resolve(_))));
     }
 
-    // The preloaded stream is loaded at once when the track ends, without a second resolve.
-    let fx = run(&mut p, Input::AudioEnded);
+    // The preloaded stream is loaded at once when the track ends, without a second resolve,
+    // after the song's listen.
+    let mut fx = run(&mut p, Input::AudioEnded);
+    assert!(matches!(fx.remove(0), Effect::Listened(l) if l.left_by == LeftBy::Ended));
     assert_eq!(
         fx,
         [

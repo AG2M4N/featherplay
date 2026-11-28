@@ -14,7 +14,7 @@ use crate::failure::{FailKind, Failure, StopCause, stop_cause};
 pub use crate::model::ListEnd;
 use crate::model::{LikeStatus, RepeatMode, Session, SessionPosition, Track, TrackId, VideoType};
 use crate::queue::{BackAction, Queue};
-use crate::scrobble::{ScrobbleTracker, eligible};
+use crate::scrobble::{ScrobbleTracker, eligible, heard_threshold};
 
 /// Playback stops after this many tracks in a row fail to resolve or play. Songs YouTube
 /// refuses (`FailKind::Refused`) don't count: the player passes over them and plays on.
@@ -184,6 +184,8 @@ pub enum Effect {
     /// The track has really played (`scrobble::heard_threshold`): once per `TrackStarted`,
     /// for any track. The account's history learns from these.
     Heard(Track),
+    /// A song heard at least `scrobble::heard_threshold` was left: the play record.
+    Listened(Listen),
     /// Playback stopped after failures; the window says why in plain words.
     ShowError(Stop),
     ShowReauth,
@@ -193,6 +195,31 @@ pub enum Effect {
     PersistSession,
     /// Status, current track or queue changed. Not sent for position updates.
     StateChanged,
+}
+
+/// How a song was left, for the play record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeftBy {
+    /// It played to its end (also a crossfade, a gapless join, a Repeat One loop).
+    Ended,
+    Next,
+    Previous,
+    /// Another song or list was picked.
+    Picked,
+    /// It failed, or playback stopped.
+    Stopped,
+    /// The app quit (`Player::leave`).
+    Quit,
+}
+
+/// One song's listen: from its start to when it was left.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Listen {
+    pub track: Track,
+    pub started: SystemTime,
+    /// The song's time heard (seeks and pauses not counted), to the end.
+    pub heard: Duration,
+    pub left_by: LeftBy,
 }
 
 /// Why playback stopped: the cause, for the window's words, and the raw text of the last
@@ -326,6 +353,8 @@ pub struct Player {
     plays: ScrobbleTracker,
     /// The same play time, counted to `scrobble::heard_threshold`.
     heard: ScrobbleTracker,
+    /// The current song's listen, counted until it's left.
+    listening: Option<Listen>,
     /// The current track started before any tick; `start` the tracker on the next one.
     scrobble_start_pending: bool,
     /// `Input::PauseAtEnd`: the current song's end pauses.
@@ -369,6 +398,7 @@ impl Player {
             scrobble: ScrobbleTracker::default(),
             plays: ScrobbleTracker::plays(),
             heard: ScrobbleTracker::heard(),
+            listening: None,
             scrobble_start_pending: false,
             pause_at_end: false,
             join: None,
@@ -714,7 +744,7 @@ impl Player {
             self.queue.advance();
         }
         self.queue.set_repeat(self.repeat);
-        self.leave_current(out);
+        self.leave_current(LeftBy::Picked, out);
         self.failures.clear();
         self.play_intent = true;
         self.enter_track(Duration::ZERO, out);
@@ -754,7 +784,7 @@ impl Player {
         } else {
             (tracks, start)
         };
-        self.leave_current(out);
+        self.leave_current(LeftBy::Picked, out);
         if self.queue.is_shuffled() != self.shuffle {
             // A restored session keeps its saved order, so its queue isn't shuffled yet.
             let seed = self.shuffle_seed();
@@ -829,12 +859,12 @@ impl Player {
         let moved = self.move_on();
         self.queue.set_repeat(self.repeat);
         if moved {
-            self.leave_current(out);
+            self.leave_current(LeftBy::Next, out);
             self.play_intent = true;
             self.enter_track(Duration::ZERO, out);
         } else if self.continuation_pending {
             // The last track: go on once the continuation lands.
-            self.leave_current(out);
+            self.leave_current(LeftBy::Next, out);
             self.play_intent = true;
             self.waiting_for_continuation = true;
             self.set_status(Status::Loading, out);
@@ -860,7 +890,7 @@ impl Player {
                 }
             },
             BackAction::Previous => {
-                self.leave_current(out);
+                self.leave_current(LeftBy::Previous, out);
                 self.play_intent = true;
                 self.enter_track(Duration::ZERO, out);
             }
@@ -901,6 +931,7 @@ impl Player {
                 self.scrobble.start(t, now);
                 self.plays.start(t, now);
                 self.heard.start(t, now);
+                self.listening = Some(listen(t, now));
             }
         } else if self.status == Status::Playing {
             // The song's time heard, so the threshold means the same at any speed.
@@ -915,6 +946,9 @@ impl Player {
             }
             if let Some((track, _)) = self.heard.played(heard) {
                 out.push(Effect::Heard(track));
+            }
+            if let Some(l) = &mut self.listening {
+                l.heard += heard;
             }
         }
         if self.status == Status::Playing {
@@ -1080,6 +1114,7 @@ impl Player {
                         self.scrobble.start(t, now);
                         self.plays.start(t, now);
                         self.heard.start(t, now);
+                        self.listening = Some(listen(t, now));
                     }
                     None => self.scrobble_start_pending = true,
                 }
@@ -1141,7 +1176,7 @@ impl Player {
         if !self.move_on() {
             return;
         }
-        self.reset_entry();
+        self.reset_entry(out);
         let preload = std::mem::replace(&mut self.preload, Preload::Idle);
         let Some(track) = self.queue.current() else {
             return;
@@ -1273,6 +1308,7 @@ impl Player {
         self.scrobble = ScrobbleTracker::default();
         self.plays = ScrobbleTracker::plays();
         self.heard = ScrobbleTracker::heard();
+        self.close_listen(LeftBy::Stopped, out);
         self.scrobble_start_pending = false;
         self.failures.clear();
         self.expired_retries = 0;
@@ -1294,6 +1330,7 @@ impl Player {
     /// once when the helpers couldn't be downloaded). A song YouTube refuses is passed over
     /// from now on, and doesn't count, up to `MAX_REFUSED` in a row.
     fn fail(&mut self, failure: Failure, out: &mut Vec<Effect>) {
+        self.close_listen(LeftBy::Stopped, out);
         self.failures.push(failure.kind);
         self.phase = Phase::Empty;
         self.stream = None;
@@ -1351,7 +1388,8 @@ impl Player {
     /// The user moved off a track that may still be audible. With "Fade on skip" it fades
     /// out, and the next one fades in once it loads. Otherwise it's paused now, since the
     /// next one may take a resolve (~10 s) before its `Load` replaces it in the engine.
-    fn leave_current(&mut self, out: &mut Vec<Effect>) {
+    fn leave_current(&mut self, by: LeftBy, out: &mut Vec<Effect>) {
+        self.close_listen(by, out);
         self.fade_in = self.skip_fade().filter(|_| self.wants_play());
         if matches!(self.phase, Phase::Loaded { .. }) {
             out.push(match self.fade_in {
@@ -1371,7 +1409,8 @@ impl Player {
     }
 
     /// The queue's current entry changed: the state kept per entry starts over.
-    fn reset_entry(&mut self) {
+    fn reset_entry(&mut self, out: &mut Vec<Effect>) {
+        self.close_listen(LeftBy::Ended, out);
         self.announced = false;
         self.expired_retries = 0;
         // The previous entry's play time stops counting; the new one starts on `AudioStarted`.
@@ -1383,7 +1422,7 @@ impl Player {
 
     /// The queue's current entry changed: reset per-entry state and load it.
     fn enter_track(&mut self, start: Duration, out: &mut Vec<Effect>) {
-        self.reset_entry();
+        self.reset_entry(out);
         let preload = std::mem::replace(&mut self.preload, Preload::Idle);
         let Some(track) = self.queue.current() else {
             self.phase = Phase::Empty;
@@ -1589,8 +1628,39 @@ impl Player {
     }
 
     fn set_status(&mut self, status: Status, out: &mut Vec<Effect>) {
+        match status {
+            Status::Idle => self.close_listen(LeftBy::Ended, out),
+            Status::Stopped(_) => self.close_listen(LeftBy::Stopped, out),
+            _ => {}
+        }
         self.status = status;
         out.push(Effect::StateChanged);
+    }
+
+    /// Ends the current song's listen: an `Effect::Listened` if it was heard long enough.
+    fn close_listen(&mut self, by: LeftBy, out: &mut Vec<Effect>) {
+        out.extend(self.take_listen(by).map(Effect::Listened));
+    }
+
+    fn take_listen(&mut self, left_by: LeftBy) -> Option<Listen> {
+        let l = self.listening.take()?;
+        (l.heard >= heard_threshold(l.track.duration)).then_some(Listen { left_by, ..l })
+    }
+
+    /// The app quits: the current song's listen, if it was heard long enough
+    /// (`LeftBy::Quit`). It isn't counted again.
+    pub fn leave(&mut self) -> Option<Listen> {
+        self.take_listen(LeftBy::Quit)
+    }
+}
+
+/// A listen of `t` that starts at `now`, not heard yet.
+fn listen(t: &Track, now: SystemTime) -> Listen {
+    Listen {
+        track: t.clone(),
+        started: now,
+        heard: Duration::ZERO,
+        left_by: LeftBy::Ended,
     }
 }
 

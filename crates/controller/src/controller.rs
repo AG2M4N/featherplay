@@ -23,6 +23,7 @@ mod interface;
 mod local_api;
 mod messages;
 mod notice;
+mod plays;
 mod queue;
 mod reconnect;
 mod session_file;
@@ -156,6 +157,8 @@ pub struct Controller {
     session_file: session_file::SessionSaves,
     /// Writes the settings off this loop (`session_file.rs`).
     settings_file: session_file::SettingsFile,
+    /// The play record (`plays.rs`).
+    play_log: plays::PlayLog,
 }
 
 /// A future boxed in this crate.
@@ -289,6 +292,9 @@ impl Controller {
             self.sleep_check();
         }
         self.audio.pause();
+        if let Some(listen) = self.player.leave() {
+            self.listened(listen, true);
+        }
         self.persist_now();
         self.settings_file.flush();
         self.save_streams(true);

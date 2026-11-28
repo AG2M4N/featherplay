@@ -99,6 +99,7 @@ fn settings_defaults_when_missing() {
             settings_in_suggestions: true,
             shortcuts: true,
             shortcut_suggestions: true,
+            keep_listening_stats: true,
             lyrics_size: LyricsSize::Medium,
             main_window: None,
         }
@@ -205,6 +206,7 @@ fn every_setting_changed() -> Settings {
         settings_in_suggestions: false,
         shortcuts: false,
         shortcut_suggestions: false,
+        keep_listening_stats: false,
         lyrics_size: LyricsSize::Large,
         main_window: Some(WindowPlace {
             width: 1101.33,

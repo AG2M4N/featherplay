@@ -1,5 +1,6 @@
 //! The player's effects, run: loads, preloads, seeks, the radio's continuation, a song's
-//! start, its scrobble and its report to the account's history, the session saved.
+//! start, its scrobble and its report to the account's history, its play record, the session
+//! saved.
 
 use std::time::{Duration, Instant};
 
@@ -117,6 +118,7 @@ impl Controller {
                 self.fetch_segments(&t);
                 let alt = self.alternates(&t.id);
                 self.scrobblers.now_playing(&t, alt);
+                self.play_started();
                 self.hint_queue();
             }
             Effect::Scrobble(t, started) => {
@@ -142,6 +144,7 @@ impl Controller {
                 }
             }
             Effect::Heard(t) => self.heard(&t),
+            Effect::Listened(l) => self.listened(l, false),
             Effect::ShowError(stop) => self.stopped(stop),
             Effect::SongsRefused => {
                 // Looked up directly already, the DNS isn't why.

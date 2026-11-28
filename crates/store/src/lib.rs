@@ -1,5 +1,5 @@
 //! featherplay's on-disk and OS-store state: paths, settings, the saved session, secrets,
-//! the Library's cache, the songs' silences.
+//! the Library's cache, the songs' silences, the play record.
 
 mod atomic;
 pub mod desktop_lyrics;
@@ -10,6 +10,7 @@ pub mod secrets;
 pub mod session;
 pub mod settings;
 pub mod silence_cache;
+pub mod stats;
 pub mod window_place;
 
 pub use atomic::write as write_atomic;

@@ -275,6 +275,7 @@ impl Controller {
             settings,
             session_file: super::session_file::SessionSaves::new(paths.clone(), restoring),
             settings_file: super::session_file::SettingsFile::settings(paths.clone()),
+            play_log: super::plays::PlayLog::new(&paths),
             paths,
             volume: opts.volume,
             fixture_stream: opts.fixture_stream,

@@ -229,6 +229,9 @@ pub struct Settings {
     /// lately and the library after the pins (on by default); off, Liked songs and the
     /// pins only, and plays aren't recorded.
     pub shortcut_suggestions: bool,
+    /// "Keep listening stats" (on by default): each song heard 5 s is added to the play
+    /// record on this PC (`stats`). Nothing is sent.
+    pub keep_listening_stats: bool,
     /// The lyrics' text size (Settings > Lyrics and the lyrics menu): Small, Medium (the
     /// default) or Large. A value this build doesn't know loads as Medium.
     #[serde(deserialize_with = "lenient")]
@@ -525,6 +528,7 @@ impl Default for Settings {
             settings_in_suggestions: true,
             shortcuts: true,
             shortcut_suggestions: true,
+            keep_listening_stats: true,
             lyrics_size: LyricsSize::Medium,
             main_window: None,
         }
