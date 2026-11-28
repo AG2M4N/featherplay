@@ -30,8 +30,18 @@ use slint::{ComponentHandle, Timer, TimerMode};
 use crate::app::Ctx;
 use crate::ui::Theme;
 
-pub(crate) use featherplay_platform::memory::compact_heaps;
 pub use featherplay_platform::memory::private_bytes;
+
+/// Gives the allocators' free pages back to the system: mimalloc's (Windows, `main.rs`), then
+/// the heaps'.
+pub(crate) fn compact_heaps() {
+    // SAFETY: mimalloc's own call, safe at any time on any thread.
+    #[cfg(windows)]
+    unsafe {
+        libmimalloc_sys::mi_collect(true)
+    };
+    featherplay_platform::memory::compact_heaps();
+}
 
 /// How often `tick` logs.
 const EVERY: Duration = Duration::from_secs(60);

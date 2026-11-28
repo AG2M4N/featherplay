@@ -46,6 +46,14 @@ use featherplay_controller::diagnostics;
 use featherplay_core::model::TrackId;
 use featherplay_store::Paths;
 
+/// Windows: Rust's allocations go to mimalloc, which hands out small blocks faster than the
+/// process heap: the rows a list makes as it scrolls, the item tree's properties, the text
+/// layouts and the JSON of a page. What Skia, DirectWrite and the driver allocate stays on the
+/// heap. The performance harness counts them through it (`perf::process`).
+#[cfg(all(windows, not(feature = "perf-harness")))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 const USAGE: &str = "usage: featherplay [--autostart] [--play <videoId>] [--volume <0..1>] [--start-at <secs>] [--timing] [--quick-search]
        featherplay --unregister
        featherplay --snapshot <page> --fixtures [--theme dark|light] [--size WxH] [--scale F] [--queue] [--drawer] [--volume-popup] [--hover X,Y | --press X,Y] [--hold-loading | --hold-error] [--signed-out] [--track N] [--shuffle] [--language CODE] --out <png>";

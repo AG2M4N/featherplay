@@ -157,6 +157,11 @@ getrandom = "=0.4.3"
 # Translations: the build script reads the `.po` files for the Rust side's catalogue with the
 # parser slint-build uses; in the tree already.
 rspolib = "=0.1.2"
+# Windows: Rust's allocations (the item tree, layouts, JSON) go to mimalloc rather than the
+# process heap (`apps/featherplay/src/main.rs`).
+mimalloc = { version = "=0.1.52", default-features = false }
+# Its C side's `mi_collect`, which `mimalloc` doesn't expose.
+libmimalloc-sys = { version = "=0.1.49", default-features = false, features = ["extended"] }
 
 # Slint's skia renderer with featherplay's changes: the software surface's speed and memory,
 # no SVG renderer, no calls into Skia's GPU backend (we render with skia-software only).
