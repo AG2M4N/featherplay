@@ -153,10 +153,10 @@ fn the_frame_is_the_raw_material_and_the_page_on_a_layer_that_follows_the_fold()
         let shot = scene.ui.window().take_snapshot().expect("snapshot");
         shot.as_slice()[(y * shot.width() + x) as usize].a
     };
-    // At rest: the sidebar and the row raw, the layer (dark: #3A3A3A at 30 %) beside them.
+    // At rest: the sidebar and the row raw, the layer (dark: #3A3A3A at 15 % on Mica) beside them.
     assert_eq!(alpha(200, 640), 0, "the sidebar");
     assert_eq!(alpha(250, 30), 0, "the row at the top");
-    assert!((60..=100).contains(&alpha(250, 70)), "the page's layer");
+    assert!((30..=46).contains(&alpha(250, 70)), "the page's layer");
 
     // Folding, 100 ms in: the labels gone, the sidebar part-way to the rail.
     label::act(&scene, "Sidebar");
@@ -206,9 +206,9 @@ fn up_next_and_the_bars_strip_are_the_frame_and_the_bar_floats_as_a_layer() {
     assert_eq!(alpha(1300, 700), 0, "the panel, below its rows");
     assert_eq!(alpha(1300, 976), 0, "under the bar");
     assert_eq!(alpha(700, 877), 0, "between the page's layer and the bar");
-    assert!((60..=100).contains(&alpha(700, 860)), "the page's layer");
+    assert!((30..=46).contains(&alpha(700, 860)), "the page's layer");
     let bar = alpha(400, 895);
-    assert!(bar > 60 && bar < 255, "the bar's layer: {bar}");
+    assert!(bar > 30 && bar < 255, "the bar's layer: {bar}");
     // Its corner: 8 px, so the pixel just inside the corner of its box is outside it.
     assert!(alpha(10, 969) < 40, "the bar's corner");
 }
