@@ -1383,6 +1383,7 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 | all |
 | ctor | 0.10.1 | Apache-2.0 OR MIT | Linux |
 | ctutils | 0.4.8 | Apache-2.0 OR MIT | Linux |
+| cty | 0.2.2 | MIT OR Apache-2.0 | Windows |
 | cursor-icon | 1.2.0 | MIT OR Apache-2.0 OR Zlib | all |
 | dasp_sample | 0.11.0 | MIT OR Apache-2.0 | all |
 | data-url | 0.3.2 | MIT OR Apache-2.0 | all |
@@ -1514,6 +1515,7 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | libc | 0.2.191 | MIT OR Apache-2.0 | all |
 | libloading | 0.8.9 | ISC | all |
 | libm | 0.2.16 | MIT | all |
+| libmimalloc-sys | 0.1.49 | MIT | Windows |
 | libsqlite3-sys | 0.40.0 | MIT | Linux |
 | linebender_resource_handle | 0.1.1 | Apache-2.0 OR MIT | all |
 | linux-raw-sys | 0.4.15 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | Linux |
@@ -1529,6 +1531,7 @@ Builds says which builds compile the crate in: all four, Windows (x64 and ARM64)
 | memchr | 2.8.3 | Unlicense OR MIT | all |
 | memmap2 | 0.9.12 | MIT OR Apache-2.0 | all |
 | memoffset | 0.9.1 | MIT | all |
+| mimalloc | 0.1.52 | MIT | Windows |
 | mime | 0.3.17 | MIT OR Apache-2.0 | all |
 | minisign-verify | 0.3.0 | MIT | all |
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 | all |
@@ -4953,6 +4956,39 @@ SOFTWARE.
 
 ### MIT License
 
+Used by: cty 0.2.2
+
+```
+Copyright (c) 2017 Jorge Aparicio
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+```
+
+### MIT License
+
 Used by: by_address 1.2.1
 
 ```
@@ -6388,6 +6424,38 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
+Used by: libmimalloc-sys 0.1.49, mimalloc 0.1.52
+
+```
+Copyright 2019 Octavian Oncescu
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+### MIT License
+
 Used by: parlance 0.1.1, parley 0.12.0, parley_data 0.12.0
 
 ```
@@ -6618,6 +6686,35 @@ Used by: crc32fast 1.5.3
 MIT License
 
 Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+### MIT License
+
+Used by: libmimalloc-sys 0.1.49
+
+```
+MIT License
+
+Copyright (c) 2018-2025 Microsoft Corporation, Daan Leijen
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
