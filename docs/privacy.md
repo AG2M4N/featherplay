@@ -55,8 +55,8 @@ because YouTube changes often. They live in `%LOCALAPPDATA%\featherplay\sidecars
 
 ## Where it keeps things
 
-Your YouTube Music session, your Last.fm session and API key, your ListenBrainz token and the
-local API's token are kept in Windows Credential Manager, or on Linux in your keyring.
+Your YouTube Music session, your Last.fm session, your ListenBrainz token and the local API's
+token are kept in Windows Credential Manager, or on Linux in your keyring.
 
 | | Windows | Linux |
 |---|---|---|
