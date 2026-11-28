@@ -168,6 +168,22 @@ export component Shelf inherits Rectangle {
     property <length> card: floor((self.width - (root.per-row - 1) * Theme.card-gap) / root.per-row / 1px) * 1px;
     // Where the rail is, in cards from the start (the artist page asks for covers near it).
     out property <float> at: rail.at;
+    // Cards made: as far as a page has shown (`need`: those the width holds and the one a
+    // glide brings in), then the rest two a tick, as Home's rails do (`TileShelf`). The artist page
+    // made every card of every shelf in the frame it came in. Never fewer, but for new items.
+    property <int> need: rail.first + ceil((root.width + Theme.card-gap) / (root.card + Theme.card-gap)) + 1;
+    property <int> made: root.need;
+    changed need => {
+        if self.need > self.made {
+            self.made = self.need;
+        }
+    }
+    changed items => { self.made = self.need; }
+    Timer {
+        interval: 8ms;
+        running: root.made < root.items.length;
+        triggered => { root.made = min(root.items.length, root.made + 2); }
+    }
     height: 48px + root.card + Theme.card-text-gap + 40px;
     rail := Rail {
         count: root.items.length;
@@ -190,18 +206,22 @@ export component Shelf inherits Rectangle {
             y: 48px;
             height: parent.height - 48px;
             clip: true;
-            for it[i] in root.items: Card {
+            for it[i] in root.items: Rectangle {
                 x: (i - rail.at) * (root.card + Theme.card-gap);
                 y: 0;
-                size: root.card;
-                item: it;
-                playable: root.playable;
-                // Only the cards shown (or partly shown while paging) take a cover layer, as on
-                // Explore: Slint makes a layer even where it's clipped away, so every card of the
-                // artist page's rails held one (~0.4 MB at 150 %) and drew it as its shelf came in.
-                on-page: i + 1 > rail.at && i < rail.at + root.per-row;
-                clicked => { root.open(it); }
-                play => { root.play(it); }
+                width: root.card;
+                if i < max(root.made, root.need): Card {
+                    size: root.card;
+                    item: it;
+                    playable: root.playable;
+                    // Only the cards shown (or partly shown while paging) take a cover layer, as
+                    // on Explore: Slint makes a layer even where it's clipped away, so every card
+                    // of the artist page's rails held one (~0.4 MB at 150 %) and drew it as its
+                    // shelf came in.
+                    on-page: i + 1 > rail.at && i < rail.at + root.per-row;
+                    clicked => { root.open(it); }
+                    play => { root.play(it); }
+                }
             }
         }
     }
