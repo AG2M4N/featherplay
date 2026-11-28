@@ -24,6 +24,8 @@ pub enum LastFmError {
     Http(reqwest::Error),
     /// Last.fm answered with an error code (see the API docs' error list).
     Api { code: i64, message: String },
+    /// An HTTP error status without a Last.fm error code (an HTML error page, say).
+    Status(u16),
     /// The response wasn't the JSON shape expected.
     BadResponse(String),
     /// The method needs a session key and there is none.
@@ -39,12 +41,45 @@ impl fmt::Display for LastFmError {
         match self {
             Self::Http(e) => write!(f, "Last.fm request failed: {e}"),
             Self::Api { code, message } => write!(f, "Last.fm error {code}: {message}"),
+            Self::Status(status) => write!(f, "Last.fm answered HTTP {status}"),
             Self::BadResponse(why) => write!(f, "unexpected Last.fm response: {why}"),
             Self::NotSignedIn => f.write_str("not signed in to Last.fm"),
             Self::MissingArtist => f.write_str("track has no artist"),
             Self::BatchTooLarge(n) => write!(f, "{n} scrobbles in one batch (max {MAX_BATCH})"),
         }
     }
+}
+
+impl LastFmError {
+    /// Last.fm refuses the API key itself, so no call with it can succeed: an invalid (10)
+    /// or suspended (26) key, an error that names the key or a paid plan (Pro, from
+    /// 1 December 2026), or HTTP 401, 402 or 403 without an error code. An invalid session
+    /// key (9) isn't the API key: signing in again fixes it. Today an unknown key gets
+    /// HTTP 403 with `{"error":10,"message":"Invalid API key - You must be granted a valid
+    /// key by last.fm"}`.
+    pub fn is_key_refused(&self) -> bool {
+        match self {
+            Self::Api { code: 10 | 26, .. } => true,
+            Self::Api { code: 9, .. } => false,
+            Self::Api { message, .. } => names_key_or_plan(message),
+            Self::Status(status) => matches!(status, 401..=403),
+            _ => false,
+        }
+    }
+}
+
+/// The message names the API key (not the session key) or a subscription, payment or Pro.
+fn names_key_or_plan(message: &str) -> bool {
+    let lower = message.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.iter().enumerate().any(|(i, w)| match *w {
+        "pro" | "payment" | "apikey" => true,
+        "key" => i == 0 || words[i - 1] != "session",
+        w => w.starts_with("subscri"),
+    })
 }
 
 impl std::error::Error for LastFmError {
@@ -214,9 +249,10 @@ impl LastFm {
         let response = self.http.post(&self.api_url).form(&params).send().await?;
         let status = response.status();
         let body = response.text().await?;
-        let reply: Value = serde_json::from_str(&body)
-            .map_err(|e| LastFmError::BadResponse(format!("HTTP {status}: {e}")))?;
-        if let Some(code) = reply.get("error").and_then(Value::as_i64) {
+        let reply = serde_json::from_str::<Value>(&body);
+        if let Ok(reply) = &reply
+            && let Some(code) = reply.get("error").and_then(Value::as_i64)
+        {
             let message = reply
                 .get("message")
                 .and_then(Value::as_str)
@@ -225,9 +261,9 @@ impl LastFm {
             return Err(LastFmError::Api { code, message });
         }
         if !status.is_success() {
-            return Err(LastFmError::BadResponse(format!("HTTP {status}")));
+            return Err(LastFmError::Status(status.as_u16()));
         }
-        Ok(reply)
+        reply.map_err(|e| LastFmError::BadResponse(format!("HTTP {status}: {e}")))
     }
 }
 
@@ -281,6 +317,59 @@ mod tests {
             }
         });
         url
+    }
+
+    fn api(code: i64, message: &str) -> LastFmError {
+        LastFmError::Api {
+            code,
+            message: message.into(),
+        }
+    }
+
+    #[test]
+    fn a_refused_key_is_told_from_other_errors() {
+        for e in [
+            api(
+                10,
+                "Invalid API key - You must be granted a valid key by last.fm",
+            ),
+            api(
+                26,
+                "Suspended API key - Access for your account has been suspended",
+            ),
+            api(4, "This API key needs a Last.fm Pro subscription"),
+            api(8, "Payment required"),
+            api(6, "Invalid api_key"),
+            LastFmError::Status(401),
+            LastFmError::Status(402),
+            LastFmError::Status(403),
+        ] {
+            assert!(e.is_key_refused(), "{e}");
+        }
+        for e in [
+            api(9, "Invalid session key - Please re-authenticate"),
+            api(4, "Invalid session key"),
+            api(11, "Service Offline - This service is temporarily offline"),
+            api(29, "Rate limit exceeded"),
+            api(13, "Invalid method signature supplied"),
+            api(6, "Track not found: a problem with the provided parameters"),
+            LastFmError::Status(500),
+            LastFmError::Status(429),
+            LastFmError::BadResponse("HTTP 200: not json".into()),
+            LastFmError::NotSignedIn,
+        ] {
+            assert!(!e.is_key_refused(), "{e}");
+        }
+    }
+
+    proptest::proptest! {
+        /// Whatever the message says: 10 and 26 are always the key, 9 never is.
+        #[test]
+        fn the_key_codes_decide_whatever_the_message(message in ".{0,80}") {
+            proptest::prop_assert!(api(10, &message).is_key_refused());
+            proptest::prop_assert!(api(26, &message).is_key_refused());
+            proptest::prop_assert!(!api(9, &message).is_key_refused());
+        }
     }
 
     #[tokio::test]
