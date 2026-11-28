@@ -39,23 +39,32 @@ export global AlbumData {
     callback retry();
 }
 
-component Header inherits CollectionHeader {
-    cover: AlbumData.cover;
-    wash-dark: AlbumData.wash-dark;
-    wash-light: AlbumData.wash-light;
-    kind: AlbumData.kind;
-    title: AlbumData.title;
-    byline: AlbumData.artist;
-    byline-link: AlbumData.artist-id != "";
-    meta: AlbumData.meta;
-    enabled: AlbumData.tracks.length > 0;
-    more: true;
-    more-enabled: !AlbumMenu.busy;
-    more-asked: AlbumMenu.open-asked;
-    more-clicked(x, y, top) => { AlbumMenu.show(x, y, top); }
-    byline-clicked => { Nav.open-artist(AlbumData.artist-id); }
-    primary-clicked => { AlbumData.play(0); }
-    secondary-clicked => { AlbumData.shuffle(); }
+// `CollectionHeader` filled from the page's data, held rather than inherited: a component that
+// inherits another is compiled as a whole copy of it, and the album's header and the
+// playlist's were two copies besides the artist page's own.
+component Header inherits Rectangle {
+    height: h.height;
+    h := CollectionHeader {
+        x: 0;
+        y: 0;
+        width: root.width;
+        cover: AlbumData.cover;
+        wash-dark: AlbumData.wash-dark;
+        wash-light: AlbumData.wash-light;
+        kind: AlbumData.kind;
+        title: AlbumData.title;
+        byline: AlbumData.artist;
+        byline-link: AlbumData.artist-id != "";
+        meta: AlbumData.meta;
+        enabled: AlbumData.tracks.length > 0;
+        more: true;
+        more-enabled: !AlbumMenu.busy;
+        more-asked: AlbumMenu.open-asked;
+        more-clicked(x, y, top) => { AlbumMenu.show(x, y, top); }
+        byline-clicked => { Nav.open-artist(AlbumData.artist-id); }
+        primary-clicked => { AlbumData.play(0); }
+        secondary-clicked => { AlbumData.shuffle(); }
+    }
 }
 
 export component AlbumPage inherits Rectangle {

@@ -81,37 +81,46 @@ export global PlaylistData {
     in property <int> revealed;
 }
 
-component Header inherits CollectionHeader {
-    cover: PlaylistData.cover;
-    round: PlaylistData.round;
-    byline-link: PlaylistData.artist-id != "";
-    byline-clicked => { Nav.open-artist(PlaylistData.artist-id); }
-    liked-tile: PlaylistData.liked-songs;
-    wash-dark: PlaylistData.liked-songs ? Theme.brand-accent.transparentize(0.7) : PlaylistData.wash-dark;
-    wash-light: PlaylistData.liked-songs ? Theme.brand-accent.transparentize(0.85) : PlaylistData.wash-light;
-    kind: PlaylistData.kind;
-    byline: PlaylistData.byline;
-    title: PlaylistData.title;
-    meta: PlaylistData.meta;
-    enabled: PlaylistData.tracks.length > 0;
-    // An empty playlist (a new one) hides Play and Shuffle rather than greying them.
-    plays: PlaylistData.loading || PlaylistData.tracks.length > 0;
-    // Signed out, Liked songs has nothing to play: no Play or Shuffle, rather than greyed ones.
-    actions: !(PlaylistData.liked-songs && SidebarData.signed-out);
-    // The ⋯: the playlist's menu, as its tiles have it (`ItemMenu`: Play next, Add to queue,
-    // Pin), or for the account's own the sidebar's (`PlaylistMenu`), with Rename and Delete.
-    // Liked songs has its own tile first in Shortcuts and the sidebar.
-    more: !PlaylistData.liked-songs;
+// `CollectionHeader` filled from the page's data, held rather than inherited: a component that
+// inherits another is compiled as a whole copy of it, and the playlist's header and the
+// album's were two copies besides the artist page's own.
+component Header inherits Rectangle {
     property <CardItem> item: { id: PlaylistData.id, kind: ItemKind.playlist, title: PlaylistData.title, subtitle: PlaylistData.byline, cover: PlaylistData.cover };
-    more-clicked(x, y, top) => {
-        if PlaylistData.is-own(PlaylistData.id) {
-            PlaylistMenu.show(root.item, x, y, top);
-        } else {
-            ItemMenu.show(root.item, false, x, y, top);
+    height: h.height;
+    h := CollectionHeader {
+        x: 0;
+        y: 0;
+        width: root.width;
+        cover: PlaylistData.cover;
+        round: PlaylistData.round;
+        byline-link: PlaylistData.artist-id != "";
+        byline-clicked => { Nav.open-artist(PlaylistData.artist-id); }
+        liked-tile: PlaylistData.liked-songs;
+        wash-dark: PlaylistData.liked-songs ? Theme.brand-accent.transparentize(0.7) : PlaylistData.wash-dark;
+        wash-light: PlaylistData.liked-songs ? Theme.brand-accent.transparentize(0.85) : PlaylistData.wash-light;
+        kind: PlaylistData.kind;
+        byline: PlaylistData.byline;
+        title: PlaylistData.title;
+        meta: PlaylistData.meta;
+        enabled: PlaylistData.tracks.length > 0;
+        // An empty playlist (a new one) hides Play and Shuffle rather than greying them.
+        plays: PlaylistData.loading || PlaylistData.tracks.length > 0;
+        // Signed out, Liked songs has nothing to play: no Play or Shuffle, rather than greyed ones.
+        actions: !(PlaylistData.liked-songs && SidebarData.signed-out);
+        // The ⋯: the playlist's menu, as its tiles have it (`ItemMenu`: Play next, Add to queue,
+        // Pin), or for the account's own the sidebar's (`PlaylistMenu`), with Rename and Delete.
+        // Liked songs has its own tile first in Shortcuts and the sidebar.
+        more: !PlaylistData.liked-songs;
+        more-clicked(x, y, top) => {
+            if PlaylistData.is-own(PlaylistData.id) {
+                PlaylistMenu.show(root.item, x, y, top);
+            } else {
+                ItemMenu.show(root.item, false, x, y, top);
+            }
         }
+        primary-clicked => { PlaylistData.play(0); }
+        secondary-clicked => { PlaylistData.shuffle(); }
     }
-    primary-clicked => { PlaylistData.play(0); }
-    secondary-clicked => { PlaylistData.shuffle(); }
 }
 
 export component PlaylistPage inherits Rectangle {
