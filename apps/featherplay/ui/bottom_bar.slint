@@ -38,7 +38,7 @@ import { Sleep, SleepButton } from "sleep_timer.slint";
 // its `past`, 3:1. `cut` stands in for the bar's colour where a mark is cut out of the seek
 // line: the field's mean, toned as the field is. Off the field, the theme's.
 global BarField {
-    out property <bool> on: Player.has-track && NowPlayingData.backdrop.width > 0 && NowPlayingData.backdrop-dark == Theme.dark;
+    out property <bool> on: Player.has-track && NowPlayingData.backdrop.width > 0 && NowPlayingData.backdrop-dark == Theme.dark && !Theme.bar-layer;
     out property <color> text1: self.on ? Theme.pick(#FFFFFF, LyricsData.field-light.current) : Theme.text1;
     out property <color> text2: self.on ? Theme.pick(LyricsData.field-dark.next, LyricsData.field-light.next) : Theme.text2;
     out property <color> track: self.on ? Theme.pick(LyricsData.field-dark.past, LyricsData.field-light.past) : Theme.track;
@@ -906,10 +906,10 @@ export component BottomBar inherits Rectangle {
     property <length> time-y: 60px;
     property <length> time-x: root.middle-x + (root.middle-w - root.center-w) / 2;
     height: Theme.bar-h;
-    border-radius: Theme.r-xl;
+    border-radius: Theme.bar-r;
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 4px;
-    drop-shadow-color: Theme.cover-shadow;
+    drop-shadow-color: Theme.bar-shadow;
     // The flat colour fades from song to song, but not on Now playing: there it takes the
     // card's tint, which changes with the song in one frame with the page's field
     // (`src/pages/now_playing/landing.rs`). On the field there's none, at once.
@@ -921,7 +921,7 @@ export component BottomBar inherits Rectangle {
     // there, so going to Now playing changes nothing in it: its two ends clip round, each `2r`
     // wide with the bar's radius, and the middle clips square (`FieldPiece`). The renderer
     // copies only the rows a repaint shows, so the clock's second repaints only its own rows.
-    property <length> r: Theme.r-xl;
+    property <length> r: Theme.bar-r;
     property <length> at-x: self.absolute-position.x;
     property <length> at-y: self.absolute-position.y;
     FieldPiece {
@@ -959,11 +959,17 @@ export component BottomBar inherits Rectangle {
         page-w: root.page-w;
         page-h: root.page-h;
     }
+    // On a backdrop, the cover's colour over the layer (`Theme.bar-tint`), fading with it.
+    Rectangle {
+        border-radius: root.border-radius;
+        background: Theme.bar-tint;
+        animate background { duration: Theme.t-colour; }
+    }
     // The bar's 1 px edge, over the field.
     Rectangle {
         border-radius: root.border-radius;
         border-width: 1px;
-        border-color: BarField.on ? Theme.on-field-edge : Theme.card-edge;
+        border-color: BarField.on ? Theme.on-field-edge : (Theme.bar-layer ? Theme.page-layer-edge : Theme.card-edge);
     }
 
     // The wheel over the bar sets the volume, as over the slider, wherever nothing in the bar
@@ -993,7 +999,7 @@ export component BottomBar inherits Rectangle {
         y: 8px;
         width: root.titled ? min(76px + root.left-w + 12px, max(Theme.sidebar-w - Theme.bar-inset - 8px, 76px + self.text-w + 24px)) : 64px;
         height: root.height - (root.show-times ? 16px : 28px);
-        border-radius: Theme.r-l - 4px;
+        border-radius: Theme.bar-layer ? Theme.r-s : Theme.r-l - 4px;
         background: Player.has-track ? Theme.state(ota.pressed, ota.has-hover) : transparent;
         accessible-role: button;
         accessible-label: Player.has-track ? @tr("Now playing: {}", Player.title) : @tr("Nothing playing");

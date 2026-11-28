@@ -104,6 +104,26 @@ export global Theme {
     out property <color> page-layer: layer-tone.with-alpha(layer-alpha);
     out property <color> page-layer-edge: pick(#00000019, #0000000F);
     out property <length> page-layer-r: 8px;
+    // The frame runs round the page's layer on every side: the sidebar, the row at the top,
+    // the strip the player bar floats in, and the Up next panel beside the page (`side-raw`,
+    // not its sheet, which lies over the page). The layer ends `bar-inset` above the bar, the
+    // gap the bar keeps from the window's edges, with rounded corners where it meets the
+    // panel and the strip.
+    // The panel on the raw material, as the sidebar: no fill, the current song on WinUI's card
+    // fill (`card-fill`), its tabs on the subtle fill (`SubtleFillColorSecondary`).
+    out property <bool> side-raw: see-through && !Frame.full-page && !Frame.sheet;
+    out property <color> side-panel: see-through ? transparent : panel;
+    out property <color> current-row: side-raw ? card-fill : selected;
+    out property <color> tabs-track: side-raw ? pick(#FFFFFF0F, #00000009) : hover;
+    // The player bar off Now playing: a layer like the page's, on the frame's strip, with the
+    // page layer's corner and edge, no shadow (one would show through it), and the cover's
+    // colour as a faint tint while the accent follows it, instead of the cover field. 8 px
+    // in a 10 px gap: Windows' 8 px window corner leaves no concentric radius at that gap, and
+    // a small one keeps the corner's gap near the sides' (14 px across the diagonal).
+    out property <bool> bar-layer: see-through && !Frame.full-page;
+    out property <length> bar-r: bar-layer ? page-layer-r : r-xl;
+    out property <color> bar-shadow: bar-layer ? transparent : cover-shadow;
+    out property <color> bar-tint: bar-layer && follow ? follow-bar.with-alpha(between(0.3, 0.5)) : transparent;
     // The material's plain colour, as Windows shows it when it drops the material (an inactive
     // window, Transparency effects off, battery saver): `SolidBackgroundFillColorBase` (Mica
     // Alt: `BaseAlt`). The frame shows it, the page the layer over it (`solid-ground`).
@@ -158,7 +178,7 @@ export global Theme {
     in-out property <color> field-card-light: #F7F7F7;
     out property <color> float-card: Frame.full-page ? on-field(pick(field-card-dark, field-card-light)) : panel;
     out property <color> float-card-edge: Frame.full-page ? on-field-edge : card-edge;
-    out property <color> float-bar: Frame.full-page ? float-card : bar;
+    out property <color> float-bar: Frame.full-page ? float-card : (bar-layer ? page-layer : bar);
     // While a song plays, the player bar draws the song's cover field itself (`FieldPiece`,
     // in pages/now_playing.slint), on every page: the part that lies under it on Now playing,
     // toned `on-field-amount` of the way toward `on-field-tone` (black on dark, white on
@@ -297,15 +317,17 @@ export global Theme {
     in-out property <color> field-text2-dark: #AAAAAA;
     in-out property <color> field-text2-light: #606060;
     property <color> field-text2: pick(field-text2-dark, field-text2-light);
-    out property <color> text2: Frame.full-page ? field-text2 : base-text2;
+    // Light Mica Alt is darker (#DADADA) under the frame, which now runs round the page (the
+    // sidebar, the row, the Up next panel, the bar's strip): both levels take one stronger
+    // grey there, and the page keeps them too (a step darker than its own #606060 / #686868).
+    property <bool> deep-frame: backdrop == 2;
+    out property <color> text2: Frame.full-page ? field-text2 : (deep-frame ? pick(base-text2, #5A5A5A) : base-text2);
     // On a backdrop, level 3 a step stronger: the wallpaper's hue moves what's under it (4.5:1
     // or more on board v3's worst pixels, 2026-11-28).
-    out property <color> text3: Frame.full-page ? field-text2 : (see-through ? pick(#9E9E9E, #686868) : pick(#909090, #6B6B6B));
-    // The sidebar's and the row's inks, on the raw material: light Mica Alt is darker there
-    // (#DADADA), so both levels take one stronger grey.
-    property <bool> deep-frame: backdrop == 2;
-    out property <color> side-text2: deep-frame ? pick(text2, #5A5A5A) : text2;
-    out property <color> side-text3: deep-frame ? pick(text3, #5A5A5A) : text3;
+    out property <color> text3: Frame.full-page ? field-text2 : (see-through ? pick(#9E9E9E, deep-frame ? #5A5A5A : #686868) : pick(#909090, #6B6B6B));
+    // The sidebar's and the row's inks: the page's.
+    out property <color> side-text2: text2;
+    out property <color> side-text3: text3;
     // The filled button (Play, the current chip): a white pill with black text on dark,
     // a black pill with white text on light.
     out property <color> solid: pick(#FFFFFF, #0F0F0F);

@@ -698,27 +698,37 @@ export component AppWindow inherits Window {
             // the page (not lifted over the forced rail, where it's solid), the page and its
             // layer start at its edge, not under it: nothing of the page shows through it.
             property <length> cut: Theme.see-through && root.side-sliding && !root.lifted ? max(0px, root.side-edge - self.x) : 0px;
-            // The page's layer (`Theme.page-layer`): from under the row at the window's top to
-            // past the window's right and bottom edges, so only its top and left edges and its
-            // corner show. The player bar floats over it.
+            // The same at its right edge, while the Up next panel (the raw material too) slides
+            // in over it or away from it.
+            property <length> cut-r: Theme.see-through && !root.sheet ? max(0px, self.x + self.width - queue.x) : 0px;
+            // The page's end: the bar's top, or on a backdrop `bar-inset` above it, where the
+            // page's layer ends (`Theme.side-raw`).
+            property <length> end: Theme.see-through ? root.bar-top - Theme.bar-inset : root.bar-top;
+            // The page's layer (`Theme.page-layer`): from under the row at the window's top to the
+            // window's right edge, or the panel's, and to `end`, with a 1 px edge and rounded
+            // corners where it meets the frame; past the window's right edge, so none shows there.
             if Theme.see-through && !root.full-page: Rectangle {
+                property <bool> inside: page-box.x + page-box.width - page-box.cut-r < root.width - 0.5px;
                 x: page-box.cut;
                 y: Theme.top-bar-h;
-                width: page-box.width - self.x + 1px;
-                height: page-box.height - self.y + 1px;
+                width: page-box.width - page-box.cut-r - self.x + (self.inside ? 0px : 1px);
+                height: page-box.end - self.y;
                 background: Theme.page-layer;
                 border-top-left-radius: Theme.page-layer-r;
+                border-bottom-left-radius: Theme.page-layer-r;
+                border-top-right-radius: self.inside ? Theme.page-layer-r : 0px;
+                border-bottom-right-radius: self.inside ? Theme.page-layer-r : 0px;
                 border-width: 1px;
                 border-color: Theme.page-layer-edge;
             }
             Rectangle {
                 x: page-box.cut;
                 y: 0;
-                width: page-box.width - self.x;
+                width: page-box.width - page-box.cut-r - self.x;
                 // The pages end at the bar's top: below it, beside and under the floating bar, the
                 // window's ground shows, and nothing of a page is drawn there. A page is still laid
                 // out the window's height, so its content scrolls up from under the bar.
-                height: root.full-page ? root.height : root.bar-top;
+                height: root.full-page ? root.height : page-box.end;
                 clip: true;
                 Rectangle {
                     // Only the enter offset eases: where the page starts (below the top bar, or
@@ -924,7 +934,7 @@ export component AppWindow inherits Window {
             y: 0;
             height: root.sheet ? root.bar-top : root.height;
             clip: root.sheet;
-            QueuePanel {
+            queue := QueuePanel {
                 // How much of it is slid out past the right edge: that eases, not `x`, so
                 // the panel stays at the edge while the window resizes.
                 property <float> out: root.panel-open ? 0 : 1;
@@ -941,9 +951,10 @@ export component AppWindow inherits Window {
                 // In the sheet, its lists end 12 px above the volume row, or the sheet's foot:
                 // they keep the panel's room for the bar below them, which the sheet cuts off.
                 // Beside the page, its tabs clear the window buttons over its top.
+                // On a backdrop its lists end where the page's layer does.
                 SideTabs {
                     y: root.sheet ? 0px : Theme.panel-top;
-                    height: root.sheet ? parent.height + Theme.bar-clear - root.sheet-foot - Theme.s3 : parent.height - self.y;
+                    height: root.sheet ? parent.height + Theme.bar-clear - root.sheet-foot - Theme.s3 : parent.height - self.y - (Theme.see-through ? Theme.bar-inset : 0px);
                     shown: root.sheet ? root.sheet-shown : root.panel-shown;
                     trail: root.sheet ? 36px + Theme.s2 : 0px;
                 }
@@ -994,8 +1005,8 @@ export component AppWindow inherits Window {
                 // Beside the page, the panel's foot ends in the ground as the page's does: its
                 // rows dissolve over the same strip above the bar, and under the bar's row it's
                 // the ground, so the bar floats on one ground from edge to edge and its colour
-                // never meets the panel's grey. On a backdrop the rows are cut, and the ground
-                // under the bar is the solid one that matches the window's (`solid-ground`).
+                // never meets the panel's grey. On a backdrop the panel is the frame's raw
+                // material down to the window's foot, and its rows are cut where the page's are.
                 Bands {
                     visible: !root.sheet && !Theme.see-through;
                     y: root.bar-top - root.bar-fade;
@@ -1004,7 +1015,7 @@ export component AppWindow inherits Window {
                     bottom: Theme.ground;
                 }
                 Rectangle {
-                    visible: !root.sheet;
+                    visible: !root.sheet && !Theme.see-through;
                     y: root.bar-top;
                     height: parent.height - self.y;
                     background: Theme.solid-ground;

@@ -426,7 +426,7 @@ export component QueuePanel inherits Rectangle {
     // list doesn't slide in as a slab.
     in property <bool> open: true;
     in property <bool> card: false;
-    background: root.card ? Theme.float-card : Theme.panel;
+    background: root.card ? Theme.float-card : Theme.side-panel;
     border-radius: root.card ? Theme.r-xl : 0px;
     border-width: root.card ? 1px : 0px;
     border-color: Theme.float-card-edge;
@@ -434,7 +434,7 @@ export component QueuePanel inherits Rectangle {
     Rectangle {
         x: 0;
         width: 1px;
-        visible: !root.card;
+        visible: !root.card && !Theme.see-through;
         background: Theme.hairline;
     }
     Rectangle {

@@ -297,7 +297,7 @@ export component Tabs inherits Rectangle {
     property <length> stretch: 4 * root.part * (1 - root.part) * 0.08 * root.seg-w;
     height: 40px;
     border-radius: self.height / 2;
-    background: Theme.hover;
+    background: Theme.tabs-track;
     // The active pill, under the labels.
     Rectangle {
         x: root.at * root.seg-w + 4px - root.stretch / 2;

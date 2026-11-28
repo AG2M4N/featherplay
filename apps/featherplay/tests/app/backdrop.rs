@@ -179,3 +179,36 @@ fn the_frame_is_the_raw_material_and_the_page_on_a_layer_that_follows_the_fold()
         }
     }
 }
+
+/// On Mica with Up next open, the frame runs round the page: the panel beside it and the strip
+/// the bar floats in are the raw material, the page's layer ends 10 px above the bar, and the
+/// bar is a layer too (see-through, no shadow, an 8 px corner). On Solid they're opaque.
+#[test]
+fn up_next_and_the_bars_strip_are_the_frame_and_the_bar_floats_as_a_layer() {
+    use featherplay::ui::Frame;
+
+    let scene = Scene::new(1568, 980, true, false).expect("scene");
+    scene.play(true).expect("play");
+    scene.open("home").expect("home");
+    scene.theme(true);
+    scene.ui.global::<Frame>().set_queue_open(true);
+    scene.settle();
+    let alpha = |x: u32, y: u32| {
+        let shot = scene.ui.window().take_snapshot().expect("snapshot");
+        shot.as_slice()[(y * shot.width() + x) as usize].a
+    };
+    // The bar: 10 px in from the window's edges, its top at 980 - 98.
+    assert_eq!(alpha(1300, 700), 255, "Solid: the panel");
+    assert_eq!(alpha(400, 895), 255, "Solid: the bar");
+
+    scene.ui.global::<Theme>().set_backdrop(1);
+    scene.settle();
+    assert_eq!(alpha(1300, 700), 0, "the panel, below its rows");
+    assert_eq!(alpha(1300, 976), 0, "under the bar");
+    assert_eq!(alpha(700, 877), 0, "between the page's layer and the bar");
+    assert!((60..=100).contains(&alpha(700, 860)), "the page's layer");
+    let bar = alpha(400, 895);
+    assert!(bar > 60 && bar < 255, "the bar's layer: {bar}");
+    // Its corner: 8 px, so the pixel just inside the corner of its box is outside it.
+    assert!(alpha(10, 969) < 40, "the bar's corner");
+}

@@ -34,8 +34,9 @@ export component SongRow inherits Rectangle {
         id: root.track.id;
     }
     // The selected row (the current track in Up next) isn't a button; the playing row rests
-    // on a light tile, hover and press over it.
-    background: root.selected ? Theme.selected : (root.track.playing ? Theme.playing-row : transparent);
+    // on a light tile, hover and press over it. On a backdrop's raw panel the selected row is
+    // a card (`Theme.current-row`).
+    background: root.selected ? Theme.current-row : (root.track.playing ? Theme.playing-row : transparent);
     accessible-role: list-item;
     accessible-label: root.track.title + ", " + root.track.artist;
     accessible-description: root.refused ? @tr("YouTube won't play this song in featherplay right now") : "";
