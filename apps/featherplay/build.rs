@@ -1,7 +1,7 @@
 //! Compiles the Slint UI, renders the Tri-vane logo into `featherplay.ico` and its light
 //! variant into `featherplay-light.ico` in `OUT_DIR` (`chrome::set_icon` picks one at runtime
 //! by the taskbar's theme) and embeds the dark `.ico` into the exe as its icon resource,
-//! which Explorer shows. Both logos also go to `installer-small{,-light}.png` and
+//! which Explorer shows, with the exe's manifest (`MANIFEST`). Both logos also go to `installer-small{,-light}.png` and
 //! `installer-panel{,-light}.png`, the installer's wizard images. For Linux the dark logo
 //! goes to `hicolor/<size>.png` as well, the icons the Linux packages install.
 //!
@@ -32,6 +32,21 @@ const SIZES: [(u32, &str); 6] = [
     (48, ""),
     (256, ""),
 ];
+
+/// The exe's manifest: every heap of the process, the CRT's that Skia, DirectWrite and the
+/// driver allocate from included, is a segment heap (Windows 10 2004 and later; older ones
+/// ignore it), which keeps less free memory committed than the default heap. Nothing else:
+/// the DPI awareness stays winit's call at start, and no `supportedOS` changes what Windows
+/// tells the app about its version.
+const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings xmlns:ws2020="http://schemas.microsoft.com/SMI/2020/WindowsSettings">
+      <ws2020:heapType>SegmentHeap</ws2020:heapType>
+    </windowsSettings>
+  </application>
+</assembly>
+"#;
 
 /// The Linux icon's sizes (the hicolor theme's usual ones), drawn the same way: 22 px from
 /// the 24 px drawing.
@@ -128,13 +143,21 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=-Wl,--icf=all");
     }
 
-    // Resource ID 1 is the first icon group, the one Explorer and the shell pick.
+    // Resource ID 1 is the first icon group, the one Explorer and the shell pick; type 24 ID 1
+    // is the exe's manifest, which Windows reads as the process starts.
     let rc = Path::new(&out).join("featherplay.rc");
-    let ico_path = ico.display().to_string().replace('\\', "/");
-    std::fs::write(&rc, format!("1 ICON \"{ico_path}\"\n")).expect("write rc");
+    let manifest = Path::new(&out).join("featherplay.manifest");
+    std::fs::write(&manifest, MANIFEST).expect("write manifest");
+    let path = |p: &Path| p.display().to_string().replace('\\', "/");
+    let (ico_path, manifest_path) = (path(&ico), path(&manifest));
+    std::fs::write(
+        &rc,
+        format!("1 ICON \"{ico_path}\"\n1 24 \"{manifest_path}\"\n"),
+    )
+    .expect("write rc");
     embed_resource::compile_for(&rc, ["featherplay"], embed_resource::NONE)
         .manifest_optional()
-        .expect("compile the icon resource");
+        .expect("compile the icon and manifest resources");
 }
 
 /// Per (context, id): the plural id ("" for none) and the forms in each language (`None`
