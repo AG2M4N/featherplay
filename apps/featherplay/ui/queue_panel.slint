@@ -304,12 +304,12 @@ export component UpNext inherits Rectangle {
         }
     }
 
-    // On the raw panel, a card in line with the tabs above it.
+    // In line with the rows below it, its cover over theirs.
     SongRow {
         visible: QueueData.has-current;
-        x: Theme.side-raw ? Theme.s5 : Theme.s4;
+        x: Theme.s4;
         y: root.head-h;
-        width: Theme.side-raw ? root.width - 2 * Theme.s5 - root.gutter : root.row-w;
+        width: root.row-w;
         track: QueueData.current;
         selected: true;
     }

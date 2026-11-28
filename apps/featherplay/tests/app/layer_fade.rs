@@ -1,6 +1,7 @@
 //! On a system backdrop the page's content, scrolled up under the row at the window's top,
 //! fades into the page's layer over a strip below the layer's top edge, rather than being cut
-//! on that edge; the edge itself stays drawn over it.
+//! on that edge; the edge itself stays drawn over it. Up next's current song reads as selected
+//! on the raw panel, in line with the rows below it.
 //!
 //! The window's pixels are composed over the material's plain colour (`Theme.material`), as
 //! Windows shows it when it drops the material; with `FEATHERPLAY_TEST_SHOTS` they're also
@@ -8,10 +9,11 @@
 
 use featherplay::offscreen;
 use featherplay::snapshot::Scene;
-use featherplay::ui::Theme;
+use featherplay::ui::{Frame, Theme};
+use i_slint_core::items::AccessibleRole;
 use slint::{ComponentHandle, LogicalPosition, Rgba8Pixel, SharedPixelBuffer};
 
-use crate::support::{frames, pixels, wheel_run};
+use crate::support::{frames, label, pixels, wheel_run};
 
 /// The row at the window's top: the layer's top edge.
 const EDGE: u32 = 48;
@@ -140,4 +142,52 @@ fn on_a_backdrop_content_fades_under_the_layers_top_edge() {
         }
     }
     assert!(cut.is_empty(), "content cut on the layer's edge: {cut:#?}");
+}
+
+/// On Mica, Up next's current song sits on the sidebar's selected fill with an edge, not on an
+/// idle card's faint fill, and its cover lines up with the covers of the rows below it.
+#[test]
+fn on_a_backdrop_up_nexts_current_song_reads_as_selected() {
+    let scene = scene(1568, 980);
+    let ui = &scene.ui;
+    scene.play(false).expect("player");
+    ui.global::<Frame>().set_queue_open(true);
+    let mut wrong = Vec::new();
+    for dark in [true, false] {
+        scene.theme(dark);
+        ui.global::<Theme>().set_backdrop(1);
+        scene.settle();
+        frames(ui.window(), 60, |_| {});
+        let side = ui.get_page_x() + ui.get_page_width();
+        let mut rows: Vec<_> = label::shown_where(&scene, |item, _| {
+            item.accessible_role() == AccessibleRole::ListItem
+        })
+        .iter()
+        .map(label::rect)
+        .filter(|r| r.origin.x > side && r.origin.y > 100.0)
+        .collect();
+        rows.sort_by(|a, b| a.origin.y.total_cmp(&b.origin.y));
+        let (current, next) = (rows[0], rows[1]);
+        let shot = ui.window().take_snapshot().expect("snapshot");
+        let what = format!("up-next-mica-{}", if dark { "dark" } else { "light" });
+        pixels::save(&what, &over(&shot, tinted(1, dark)));
+        // A queue row is as wide as the list; its tile leaves the scrollbar's gutter (`s2`).
+        if (current.origin.x, current.size.width) != (next.origin.x, next.size.width - 8.0) {
+            wrong.push(format!(
+                "{what}: the current song at {current:?}, the next at {next:?}"
+            ));
+        }
+        let a = |x: f32, y: f32| shot.as_slice()[(y as u32 * shot.width() + x as u32) as usize].a;
+        let x = current.origin.x + current.size.width * 0.55;
+        // The selected fill (white at 13 % on dark, black at 10 % on light), not the card's
+        // white at 5 % on dark; the idle row below it on the raw material.
+        let fill = a(x, current.origin.y + 5.0);
+        let (idle, edge) = (a(x, next.origin.y + 5.0), a(x, current.origin.y));
+        if fill < 25 || idle != 0 || edge == fill {
+            wrong.push(format!(
+                "{what}: alpha {fill} filled, {edge} on its edge, {idle} idle"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

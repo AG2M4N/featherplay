@@ -109,11 +109,15 @@ export global Theme {
     // not its sheet, which lies over the page). The layer ends `bar-inset` above the bar, the
     // gap the bar keeps from the window's edges, with rounded corners where it meets the
     // panel and the strip.
-    // The panel on the raw material, as the sidebar: no fill, the current song on WinUI's card
-    // fill (`card-fill`), its tabs on the subtle fill (`SubtleFillColorSecondary`).
+    // The panel on the raw material, as the sidebar: no fill, the current song selected as the
+    // sidebar's page is (`current-row`), its tabs on the subtle fill
+    // (`SubtleFillColorSecondary`).
     out property <bool> side-raw: see-through && !Frame.full-page && !Frame.sheet;
     out property <color> side-panel: see-through ? transparent : panel;
-    out property <color> current-row: side-raw ? card-fill : selected;
+    // The current song in Up next: the sidebar's selected item's fill, and on the raw panel a
+    // 1 px edge too, so it reads as picked over the material rather than as an idle card.
+    out property <color> current-row: selected;
+    out property <color> current-row-edge: side-raw ? pick(#FFFFFF14, #0000000F) : transparent;
     out property <color> tabs-track: side-raw ? pick(#FFFFFF0F, #00000009) : hover;
     // The player bar off Now playing: a layer like the page's, on the frame's strip, with the
     // page layer's corner and edge, no shadow (one would show through it), and the cover's
