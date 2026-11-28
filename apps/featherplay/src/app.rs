@@ -826,6 +826,16 @@ thread_local! {
 /// Settings › Window › Performance says so.
 pub fn drawn_with(adapter: Option<&str>) {
     DRAWN_WITH.set(adapter.map(adapter_label));
+    // On the GPU, covers decoded from now on are kept once, as textures (the renderer's
+    // change 40); any whose texture was lost before it could be read back are decoded again.
+    i_slint_renderer_skia::keep_covers_once(adapter.is_some());
+    if let Some(ctx) = Ctx::get()
+        && ctx.covers.lost()
+    {
+        crate::bar::cover_again(&ctx);
+        crate::mini::cover_again(&ctx);
+        crate::pages::home::cover_again(&ctx);
+    }
     if let Some(ui) = Ctx::get().and_then(|ctx| ctx.window()) {
         show_drawing(&ui.global::<crate::ui::SettingsData>());
     }

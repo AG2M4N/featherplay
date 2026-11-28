@@ -10,7 +10,7 @@
 
 use std::time::Duration;
 
-use crate::support::{FRAME_60, frames, quantile, resize, wheel_run};
+use crate::support::{FRAME_60, fixture_covers, frames, quantile, resize, wheel_run};
 use featherplay::memory::{self, KEEP_FOR_RESTORE};
 use featherplay::offscreen;
 use featherplay::snapshot::Scene;
@@ -59,6 +59,10 @@ fn gpu_frames_draw_what_changed_and_show_what_a_whole_frame_does() {
         eprintln!("skipped: no GPU adapter");
         return;
     }
+    // Art on every cover, kept once as textures, as the app's window on the GPU keeps them
+    // (the renderer's change 40).
+    fixture_covers();
+    i_slint_renderer_skia::keep_covers_once(true);
     let scene = Scene::new(1280, 800, false, true).expect("scene");
     scene.ui.global::<Theme>().set_motion(true);
     scene.play(false).expect("player");

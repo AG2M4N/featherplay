@@ -530,7 +530,7 @@ fn extract(ctx: &Rc<Ctx>, url: String, generation: u64) {
         if STATE.with(|s| s.borrow().generation != generation) {
             return;
         }
-        let Some(buffer) = img.and_then(|img| img.to_rgba8()) else {
+        let Some(buffer) = img.and_then(|img| i_slint_renderer_skia::image_pixels(&img)) else {
             // The cover failed to load: neutral, as for a song with no art.
             no_colour(&c);
             return;
@@ -630,7 +630,7 @@ pub fn prepare(ctx: &Rc<Ctx>, url: &str) {
     let c = ctx.clone();
     let wanted = url.to_owned();
     ctx.covers.try_load(url, COVER_PX, move |img| {
-        let Some(buffer) = img.and_then(|img| img.to_rgba8()) else {
+        let Some(buffer) = img.and_then(|img| i_slint_renderer_skia::image_pixels(&img)) else {
             return;
         };
         c.load(
@@ -878,7 +878,9 @@ pub struct Washes {
 /// Works out `img`'s washes off the UI thread, then calls `done` on it. One short job per
 /// cover, on the cover's own pixels; nothing repeats.
 pub fn washes(ctx: &Rc<Ctx>, img: &slint::Image, done: impl FnOnce(Washes) + 'static) {
-    let Some(buffer) = img.to_rgba8() else { return };
+    let Some(buffer) = i_slint_renderer_skia::image_pixels(img) else {
+        return;
+    };
     ctx.load(
         move |_| async move {
             tokio::task::spawn_blocking(move || {
@@ -949,7 +951,9 @@ pub(crate) fn lyric_ink(i: colour::LyricInk) -> crate::ui::LyricInk {
 /// Works out `img`'s colour off the UI thread (`colour::dominant`), then calls `done` with it
 /// on the UI thread: what the lyrics' panel and Home's band (a featured pick's) are made from.
 pub fn cover_seed(ctx: &Rc<Ctx>, img: &slint::Image, done: impl FnOnce(Lch) + 'static) {
-    let Some(buffer) = img.to_rgba8() else { return };
+    let Some(buffer) = i_slint_renderer_skia::image_pixels(img) else {
+        return;
+    };
     ctx.load(
         move |_| async move {
             tokio::task::spawn_blocking(move || Some(colour::dominant(&rgba_view(&buffer)?)))
@@ -965,7 +969,7 @@ pub fn cover_seed(ctx: &Rc<Ctx>, img: &slint::Image, done: impl FnOnce(Lch) + 's
     );
 }
 
-/// A cover's pixels as an image, borrowed: `Image::to_rgba8` shares a decoded cover's buffer,
+/// A cover's pixels as an image, borrowed: `image_pixels` shares a decoded cover's buffer,
 /// so the blocking task reads the pixels in place and the UI thread copies none.
 fn rgba_view(
     buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>,

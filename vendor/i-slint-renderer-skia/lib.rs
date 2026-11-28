@@ -43,6 +43,10 @@ mod itemrenderer;
 pub use font_cache::NOTDEF_GLYPHS;
 // featherplay patch (change 24): the app names the bank of rows its field is drawn from.
 pub use cached_image::field_rows;
+// featherplay patch (change 40, VENDORED.md): covers a GPU window keeps once.
+pub use cached_image::{
+    cover_image, covers_lost, covers_on_gpu_bytes, image_pixels, is_lost_cover, keep_covers_once,
+};
 
 #[cfg(skia_backend_software)]
 pub mod software_surface;
@@ -899,6 +903,10 @@ impl SkiaRenderer {
     /// Reset the surface to a new surface. (destroy the previously set surface if any)
     pub fn set_surface(&self, surface: Box<dyn Surface + 'static>) {
         self.clear_graphics_caches();
+        // featherplay patch (change 40): the covers' textures leave a GPU surface's context.
+        if self.surface.borrow().as_ref().is_some_and(|s| s.name() != "software") {
+            cached_image::leave_gpu();
+        }
         self.rendering_first_time.set(true);
         // featherplay patch: a new surface is for a window that shows.
         self.parked.set(false);
@@ -912,6 +920,11 @@ impl SkiaRenderer {
         let Some(surface) = self.surface.borrow_mut().take() else {
             return;
         };
+        // featherplay patch (change 40, VENDORED.md): read back into pixels before the context
+        // goes, the covers' textures are let go of.
+        if surface.name() != "software" {
+            cached_image::leave_gpu();
+        }
 
         // If we've rendered a frame before, then we need to invoke the RenderingTearDown notifier.
         if !self.rendering_first_time.get() {

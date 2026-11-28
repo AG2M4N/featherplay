@@ -502,6 +502,36 @@ Change 39 draws only what changed on the GPU too (2026-11-28):
     wheel (the frame log's held and late refreshes), scroll p50/p95 at 4K, dedicated GPU
     memory shown (PDH), the live switch to the processor and back, and a live resize.
 
+Change 40 keeps each cover once on the GPU (2026-11-28):
+
+40. `cached_image.rs` (`Cover`, `keep_covers_once`, `cover_image`, `image_pixels`,
+    `is_lost_cover`, `covers_lost`, `covers_on_gpu_bytes`, `leave_gpu`, and `as_skia_image`'s
+    `BackendStorage` arm), `lib.rs` (the exports, and `set_surface` and `clear_surface` calling
+    `leave_gpu` for a surface that isn't software), all marked `featherplay patch (change 40)`.
+    On the GPU a decoded cover was held twice: the `Image`'s pixels (private memory) and the
+    texture Skia uploads from them (dedicated), and each image element that showed it made a
+    raster image and an upload of its own. While the app says its window draws on the GPU
+    (`keep_covers_once`, from its `on_drawing` hook), it makes its covers with `cover_image`:
+    an `ImageInner::BackendStorage` of a `Cover` that holds the pixels. The first GPU canvas to
+    draw it makes its texture (`texture_from_image` of the same raster image, so Skia uploads
+    the same texels in the same frame) and lets go of the pixels; every element and frame after
+    draws that one texture. A raster canvas drawing it after that reads it back once and keeps
+    both (a recording keeps the texture). `image_pixels` gives the app the pixels as
+    `Image::to_rgba8` does, read back if only the GPU has them. When a GPU surface goes (a
+    renderer switch, the 30 s release, the window closed) `leave_gpu` reads every texture back
+    into pixels and lets it go, so no cover holds the context or device; one it can't read (a
+    lost device) is empty, and the app decodes it again (`covers_lost`). A cover made while the
+    window draws in software is `Image::from_rgba8` as before, so the processor, Linux and
+    the software snapshots draw what they did. Checked by
+    `apps/featherplay/tests/app/covers_once.rs` and `gpu_frames.rs` (both with `--features
+    gpu`): Home kept once shows what it did kept twice, a quick restore draws from the kept
+    textures with nothing read back or decoded, a cover held across the 30 s release comes back
+    with the same pixels, and partial frames still match whole ones. To measure: private bytes
+    shown on a 4K Home on the GPU (the decoded covers' size less), dedicated GPU memory (PDH,
+    about the same or less: one upload a cover, not one an element), the live switch to the
+    processor and back (covers still show; the switch reads them back), and the restore after
+    5 s and after 35 s hidden.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -558,6 +588,7 @@ featherplay uses.
 | 36 no indirect-call validation | Windows | By the `gpu` feature, as 29 | The GPU's device. |
 | 37 no internal MSAA on D3D12 | Windows | `target_family = "windows"` (the D3D12 module), reached by the `gpu` feature | Skia's D3D12 context. |
 | 39 the GPU's kept frame | Windows | By the `gpu` feature, as 29 | The window's wgpu surface; `frame_damage` and `covered_area` are neutral and do nothing without it. |
+| 40 covers kept once on the GPU | Neutral | No | A cover is a `Cover` only while the app says its window draws on the GPU; without a GPU backend it has no texture and draws as `Image::from_rgba8`. |
 
 ## Why
 
@@ -596,7 +627,9 @@ licence, which allows modified copies).
    and change 29 (`drawing.rs` checks the app's side; a `gpu` build run with the perf
    harness's `renderer` and `minimize` steps checks the switch and the release), and change
    30 with the winit copy's change 7 (`desktop_lyrics.rs` checks it), and change 39 unless the
-   new wgpu surface draws partially itself (`gpu_frames.rs` with `--features gpu` checks it).
+   new wgpu surface draws partially itself (`gpu_frames.rs` with `--features gpu` checks it),
+   and change 40 unless the new image cache lets a renderer drop an image's pixels once it's on
+   the GPU (`covers_once.rs` with `--features gpu` checks it).
 4. Bump the `=x.y.z` pins in the workspace `Cargo.toml`, check `cargo tree -i wgpu-core`
    prints nothing without the `gpu` feature, build (Windows and Linux, see Platforms) and measure the release exe.
 

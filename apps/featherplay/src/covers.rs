@@ -485,6 +485,45 @@ impl Covers {
         self.0.memory.borrow_mut().retain(&HashSet::new());
     }
 
+    /// The GPU's context went before the textures of some covers could be read back (a lost
+    /// device; the renderer's change 40): those draw nothing. They leave the in-memory cache,
+    /// and the shown page's covers are asked for again (decoded off the UI thread, as on a
+    /// new scale). Returns whether any was lost: the covers held outside pages are then asked
+    /// for again too.
+    pub fn lost(&self) -> bool {
+        if !i_slint_renderer_skia::covers_lost() {
+            return false;
+        }
+        {
+            let mut memory = self.0.memory.borrow_mut();
+            memory
+                .items
+                .retain(|_, (img, _, _)| !i_slint_renderer_skia::is_lost_cover(img));
+            memory.bytes = memory.items.values().map(|(_, _, bytes)| bytes).sum();
+        }
+        self.ask_again();
+        true
+    }
+
+    /// Every cover the shown page holds is asked for again, each shown as it is until its
+    /// new one replaces it.
+    fn ask_again(&self) {
+        let Some(page) = self.0.shown.get() else {
+            return;
+        };
+        let held: Vec<Holder> = self
+            .0
+            .held
+            .borrow()
+            .iter()
+            .filter(|h| h.page == page && h.what.alive())
+            .map(|h| h.what.clone())
+            .collect();
+        for what in held {
+            what.refill(self, page, true);
+        }
+    }
+
     /// Bytes of decoded covers in the in-memory cache.
     pub fn cached_bytes(&self) -> usize {
         self.0.memory.borrow().bytes
@@ -516,20 +555,7 @@ impl Covers {
                 memory.remove(key);
             }
         }
-        let Some(page) = self.0.shown.get() else {
-            return true;
-        };
-        let held: Vec<Holder> = self
-            .0
-            .held
-            .borrow()
-            .iter()
-            .filter(|h| h.page == page && h.what.alive())
-            .map(|h| h.what.clone())
-            .collect();
-        for what in held {
-            what.refill(self, page, true);
-        }
+        self.ask_again();
         true
     }
 
@@ -696,7 +722,9 @@ impl Covers {
         let waiters = self.0.waiting.borrow_mut().remove(&key).unwrap_or_default();
         match result {
             Ok(buffer) => {
-                let img = Image::from_rgba8(buffer);
+                // Kept once, as a texture, while the window draws on the GPU (the renderer's
+                // change 40).
+                let img = i_slint_renderer_skia::cover_image(buffer);
                 if !self.0.bare.get() {
                     self.0.memory.borrow_mut().put(key, img.clone());
                 }

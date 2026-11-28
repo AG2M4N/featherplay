@@ -40,6 +40,7 @@ mod content_fade;
 mod cover_crossfade;
 mod cover_scale;
 mod covers_kept;
+mod covers_once;
 mod crossfade_field;
 mod crossfade_turn;
 mod desktop_lyrics;

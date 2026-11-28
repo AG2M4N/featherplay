@@ -42,6 +42,232 @@ impl OpaqueImage for SkiaCachedImage {
     }
 }
 
+/// featherplay patch (change 40, VENDORED.md): a decoded cover a GPU window keeps once. On a
+/// raster canvas it draws as `Image::from_rgba8` of its pixels does. The first time a GPU
+/// canvas draws it, its texture is made (Skia's upload of the same pixels, in the same frame),
+/// and its pixels go: the texture is its one copy. A raster canvas drawing it after that reads
+/// it back and keeps both. When the GPU's context goes (`leave_gpu`) the texture is read back
+/// into pixels first; when that fails (a lost device), it's empty (`is_lost_cover`).
+struct Cover {
+    size: IntSize,
+    pixels: std::cell::RefCell<Option<SharedPixelBuffer<Rgba8Pixel>>>,
+    /// The pixels stay with the texture (a raster canvas draws it too).
+    keep: std::cell::Cell<bool>,
+    #[cfg(any(feature = "opengl", skia_backend_wgpu))]
+    texture: std::cell::RefCell<Option<skia_safe::Image>>,
+}
+
+i_slint_core::OpaqueImageVTable_static! {
+    static COVER_VT for Cover
+}
+
+impl OpaqueImage for Cover {
+    fn size(&self) -> IntSize {
+        self.size
+    }
+
+    fn cache_key(&self) -> ImageCacheKey {
+        ImageCacheKey::Invalid
+    }
+}
+
+#[cfg(any(feature = "opengl", skia_backend_wgpu))]
+thread_local! {
+    /// featherplay patch (change 40): the covers with a texture, and the context their textures
+    /// are in (to read them back with).
+    static ON_GPU: std::cell::RefCell<(Option<skia_safe::gpu::DirectContext>, Vec<vtable::VWeak<OpaqueImageVTable, Cover>>)> =
+        const { std::cell::RefCell::new((None, Vec::new())) };
+}
+
+thread_local! {
+    /// featherplay patch (change 40): `keep_covers_once`.
+    static ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// featherplay patch (change 40): a cover's texture couldn't be read back (`covers_lost`).
+    static LOST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// featherplay patch (change 40): whether `cover_image` makes covers a GPU window keeps once
+/// (the app says so while its window draws on the GPU). Off, it's `Image::from_rgba8`.
+pub fn keep_covers_once(on: bool) {
+    ONCE.set(on);
+}
+
+/// featherplay patch (change 40): a decoded cover, for the app's cover cache: one a GPU window
+/// keeps once while `keep_covers_once` is on, else `Image::from_rgba8(pixels)`.
+pub fn cover_image(pixels: SharedPixelBuffer<Rgba8Pixel>) -> Image {
+    if !ONCE.get() {
+        return Image::from_rgba8(pixels);
+    }
+    let size = pixels.size();
+    let cover = vtable::VRc::new(Cover {
+        size,
+        pixels: std::cell::RefCell::new(Some(pixels)),
+        keep: std::cell::Cell::new(false),
+        #[cfg(any(feature = "opengl", skia_backend_wgpu))]
+        texture: std::cell::RefCell::new(None),
+    });
+    Image::from(ImageInner::BackendStorage(vtable::VRc::into_dyn(cover)))
+}
+
+fn as_cover(image: &Image) -> Option<vtable::VRc<OpaqueImageVTable, Cover>> {
+    match <&ImageInner>::from(image) {
+        ImageInner::BackendStorage(x) => vtable::VRc::downcast::<Cover>(x),
+        _ => None,
+    }
+}
+
+/// featherplay patch (change 40): `image`'s pixels, as `Image::to_rgba8` gives them; a cover
+/// only the GPU holds is read back (and left as it is).
+pub fn image_pixels(image: &Image) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let Some(cover) = as_cover(image) else { return image.to_rgba8() };
+    if let Some(pixels) = cover.pixels.borrow().clone() {
+        return Some(pixels);
+    }
+    cover.read_back()
+}
+
+/// featherplay patch (change 40): whether `image` is a cover whose texture was lost before it
+/// could be read back: it draws nothing.
+pub fn is_lost_cover(image: &Image) -> bool {
+    as_cover(image).is_some_and(|c| c.pixels.borrow().is_none() && !c.has_texture())
+}
+
+/// featherplay patch (change 40): whether a cover was lost (`is_lost_cover`) since this was
+/// last asked.
+pub fn covers_lost() -> bool {
+    LOST.take()
+}
+
+/// featherplay patch (change 40): the bytes of decoded covers only the GPU holds now, which a
+/// raster copy would hold too.
+pub fn covers_on_gpu_bytes() -> usize {
+    #[cfg(any(feature = "opengl", skia_backend_wgpu))]
+    return ON_GPU.with_borrow(|(_, held)| {
+        held.iter()
+            .filter_map(|w| w.upgrade())
+            .filter(|c| c.pixels.borrow().is_none() && c.has_texture())
+            .map(|c| c.size.width as usize * c.size.height as usize * 4)
+            .sum()
+    });
+    #[cfg(not(any(feature = "opengl", skia_backend_wgpu)))]
+    0
+}
+
+/// featherplay patch (change 40): the GPU context goes (its surface does): every cover's
+/// texture is read back into pixels and let go of, so none holds the context.
+pub(crate) fn leave_gpu() {
+    #[cfg(any(feature = "opengl", skia_backend_wgpu))]
+    {
+        let held = ON_GPU.with_borrow_mut(|(_, held)| std::mem::take(held));
+        for cover in held.iter().filter_map(|w| w.upgrade()) {
+            if cover.pixels.borrow().is_none() {
+                let back = cover.read_back();
+                if back.is_none() {
+                    LOST.set(true);
+                }
+                *cover.pixels.borrow_mut() = back;
+            }
+            cover.texture.borrow_mut().take();
+        }
+        ON_GPU.with_borrow_mut(|(context, _)| context.take());
+    }
+}
+
+impl Cover {
+    fn has_texture(&self) -> bool {
+        #[cfg(any(feature = "opengl", skia_backend_wgpu))]
+        return self.texture.borrow().is_some();
+        #[cfg(not(any(feature = "opengl", skia_backend_wgpu)))]
+        false
+    }
+
+    /// The pixels of the texture, read back with its context; `None` without one.
+    fn read_back(&self) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+        #[cfg(any(feature = "opengl", skia_backend_wgpu))]
+        {
+            let texture = self.texture.borrow().clone()?;
+            let mut context = ON_GPU.with_borrow(|(context, _)| context.clone())?;
+            let mut pixels =
+                SharedPixelBuffer::<Rgba8Pixel>::new(self.size.width, self.size.height);
+            let info = crate::image_info(
+                skia_safe::ISize::new(self.size.width as i32, self.size.height as i32),
+                skia_safe::ColorType::RGBA8888,
+                skia_safe::AlphaType::Unpremul,
+            );
+            let stride = self.size.width as usize * 4;
+            return texture
+                .read_pixels_with_context(
+                    &mut context,
+                    &info,
+                    pixels.make_mut_bytes(),
+                    stride,
+                    (0, 0),
+                    skia_safe::image::CachingHint::Disallow,
+                )
+                .then_some(pixels);
+        }
+        #[cfg(not(any(feature = "opengl", skia_backend_wgpu)))]
+        None
+    }
+
+    /// The image `canvas` draws: the texture on a GPU canvas (made now if need be, when the
+    /// pixels go), else a raster image over the pixels.
+    fn skia_image(
+        this: &vtable::VRc<OpaqueImageVTable, Cover>,
+        canvas: &skia_safe::Canvas,
+    ) -> Option<skia_safe::Image> {
+        // Without a GPU backend every canvas is a raster one.
+        #[cfg(not(any(feature = "opengl", skia_backend_wgpu)))]
+        let _ = canvas;
+        #[cfg(any(feature = "opengl", skia_backend_wgpu))]
+        if let Some(mut context) = canvas.direct_context() {
+            let mut recording = canvas.recording_context();
+            let recorder =
+                recording.as_mut().map(|c| c.as_recorder() as &mut dyn skia_safe::Recorder);
+            if let Some(texture) = this.texture.borrow().as_ref()
+                && texture.is_valid(recorder)
+            {
+                return Some(texture.clone());
+            }
+            let pixels = this.pixels.borrow().clone().or_else(|| this.read_back())?;
+            let raster = image_buffer_to_skia_image(&SharedImageBuffer::RGBA8(pixels.clone()))?;
+            let Some(texture) = skia_safe::gpu::images::texture_from_image(
+                &mut context,
+                &raster,
+                skia_safe::gpu::Mipmapped::No,
+                skia_safe::gpu::Budgeted::Yes,
+            ) else {
+                return Some(raster);
+            };
+            let had = this.texture.borrow_mut().replace(texture.clone()).is_some();
+            ON_GPU.with_borrow_mut(|(kept, held)| {
+                *kept = Some(context);
+                if !had {
+                    held.retain(|w| w.upgrade().is_some());
+                    held.push(vtable::VRc::downgrade(this));
+                }
+            });
+            // The raster image's bytes stay alive until Skia has uploaded them.
+            *this.pixels.borrow_mut() = this.keep.get().then_some(pixels);
+            return Some(texture);
+        }
+        let kept = this.pixels.borrow().clone();
+        let pixels = match kept {
+            Some(pixels) => pixels,
+            // A recording (the scene drawn once as the window is let go of) keeps the texture.
+            #[cfg(any(feature = "opengl", skia_backend_wgpu))]
+            None if canvas.peek_pixels().is_none() => return this.texture.borrow().clone(),
+            None => {
+                let back = this.read_back()?;
+                this.keep.set(true);
+                *this.pixels.borrow_mut() = Some(back.clone());
+                back
+            }
+        };
+        image_buffer_to_skia_image(&SharedImageBuffer::RGBA8(pixels))
+    }
+}
+
 thread_local! {
     /// featherplay patch (change 24, VENDORED.md): `field_rows`' bank, and an image of each row.
     static FIELD: std::cell::RefCell<Option<Field>> = const { std::cell::RefCell::new(None) };
@@ -292,7 +518,11 @@ pub(crate) fn as_skia_image(
                 pixels.width() as usize * 4,
             )
         }
-        ImageInner::BackendStorage(x) => skia_cached_image(x),
+        // featherplay patch (change 40): a cover a GPU window keeps once.
+        ImageInner::BackendStorage(x) => match vtable::VRc::downcast::<Cover>(x) {
+            Some(cover) => Cover::skia_image(&cover, canvas),
+            None => skia_cached_image(x),
+        },
         ImageInner::BorrowedOpenGLTexture(texture) => {
             surface.and_then(|surface| surface.import_opengl_texture(canvas, texture))
         }
