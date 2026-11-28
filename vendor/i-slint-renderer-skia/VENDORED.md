@@ -1,7 +1,7 @@
 # Vendored: i-slint-renderer-skia 1.19.1
 
-This is the crate as published on crates.io, with thirty-one changes. They keep the numbers they
-had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 37 came after); 1, 2, 3, 20, 21 and 23
+This is the crate as published on crates.io, with thirty-two changes. They keep the numbers they
+had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 38 came after); 1, 2, 3, 20, 21 and 23
 went with 1.19 (see the end). The workspace `Cargo.toml` swaps it in with `[patch.crates-io]`.
 
 4. `software_surface.rs`: `PRESENTED_PIXELS`, a process-wide count of the physical pixels the
@@ -426,6 +426,25 @@ Change 37 turns off Skia's internal multisampling on D3D12 (2026-11-28):
     pixels a page (antialiased corners and icon edges, up to 108 of 255 at the title bar's
     maximise square) and didn't make the first frame any quicker. To check: the dedicated
     GPU memory shown (PDH).
+Change 38 compiles the first window's pipelines before its first frame (2026-11-28):
+
+38. `wgpu_30_surface/warm.rs` (new), hooked in `wgpu_30_surface.rs` (`mod warm`, `prepare`'s
+    thread runs `warm::make_prepared_warm`, `init_with_parts` takes `warm::take(device)` before
+    making a context), `lib.rs` `gpu_warm_millis`, `tests/gpu_warm.rs` (all marked
+    `featherplay patch (GPU, change 38)`): after change 31's thread makes the device, it makes
+    the Skia context as the window would (`Backend::make_context`, so the context options are
+    the window's), draws one of each kind of draw the app's pages make into a 256x256
+    BGRA8 texture (the format D3D12 surfaces pick), waits for the GPU, purges the scratch
+    resources, and keeps the context for the first surface made on that device. Ganesh makes a
+    pipeline the first time a kind of draw reaches it, and on D3D12 that's an FXC compile
+    inside the frame: 84-110 ms of the first frame's record, 40-63 of the second's (change
+    31's notes). The context is `!Send` in skia-safe; the hand-over wraps it (`Warmed`): the
+    thread is done with it before it's put down, and its taker is its only user after.
+    `FEATHERPLAY_GPU_WARM=0` skips it, to measure without. The app logs the warm-up's time
+    after `window ready`. Debug build, RX 9070 XT, no DXBC cache: 98-204 ms on the thread, which
+    the window's surface waits for, as it waits for the device.
+    Test: `cargo nextest run -p i-slint-renderer-skia -p featherplay --features featherplay/gpu
+    --test gpu_warm` (the crate's lib tests don't build outside Slint's repository).
 
 ## Dropped on the move to 1.19 (2026-11-25)
 

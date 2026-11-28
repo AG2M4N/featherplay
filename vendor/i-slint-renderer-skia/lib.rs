@@ -546,6 +546,16 @@ pub fn prepare_gpu() {
     wgpu_30_surface::prepare();
 }
 
+/// featherplay patch (GPU, change 38): how long [`prepare_gpu`]'s thread took to draw once
+/// with the context the window takes over, in ms, so that the window's first frames find
+/// their pipelines made; `None` before that's done, or without one.
+pub fn gpu_warm_millis() -> Option<u32> {
+    #[cfg(feature = "wgpu-30")]
+    return wgpu_30_surface::warm_millis();
+    #[cfg(not(feature = "wgpu-30"))]
+    None
+}
+
 thread_local! {
     /// featherplay patch (GPU): why `create_default_surface` fell through its GPU candidates
     /// to software, until `make_surface` takes it.

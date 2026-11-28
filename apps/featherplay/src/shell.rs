@@ -363,6 +363,9 @@ fn attach(window: Handle, tx: Sender<UiCommand>) {
     log!("window ready, HWND {window:?}");
     #[cfg(not(windows))]
     log!("window ready, {window:?}");
+    if let Some(ms) = i_slint_renderer_skia::gpu_warm_millis() {
+        log!("GPU context warmed up on its thread in {ms} ms");
+    }
     let t = Instant::now();
     let card = tx.clone();
     let on_media = move |event| {

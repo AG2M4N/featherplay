@@ -23,6 +23,9 @@ mod dx12;
 mod metal;
 #[cfg(skia_wgpu_vulkan)]
 mod vulkan;
+// featherplay patch (GPU, change 38): the first window's Skia context, warmed on the thread.
+mod warm;
+pub(crate) use warm::millis as warm_millis;
 
 /// See [`crate::attachment_color_space`].
 pub(crate) fn attachment_color_space(texture: &wgpu::Texture) -> skia_safe::ColorSpace {
@@ -136,8 +139,8 @@ impl WGPUSurface {
 
         let backend = Backend::new(adapter, device)?;
 
-        let gr_context = backend
-            .make_context(adapter, device, queue)
+        let gr_context = warm::take(device)
+            .or_else(|| backend.make_context(adapter, device, queue))
             .ok_or_else(|| PlatformError::from("Failed to create Skia context from WGPU"))?;
 
         Ok(Self {
@@ -274,7 +277,7 @@ pub(crate) fn prepare() {
     if slot.is_none() {
         *slot = std::thread::Builder::new()
             .name("featherplay-gpu".into())
-            .spawn(make_prepared)
+            .spawn(warm::make_prepared_warm)
             .ok();
     }
 }
