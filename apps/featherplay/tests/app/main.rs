@@ -129,6 +129,7 @@ mod scroll_frames;
 mod search_link;
 mod search_paste;
 mod search_suggestions;
+mod seek_pixels;
 mod setting_switches;
 mod settings_dropdown;
 mod settings_fold;

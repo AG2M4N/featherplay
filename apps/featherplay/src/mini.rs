@@ -21,7 +21,7 @@
 //! The window exists only while it shows: `open` creates it (a few milliseconds) and `close`
 //! drops it, so a closed mini player costs nothing, no window and no timer. While open it
 //! mirrors the main window's `Player` and `Theme` globals (each window has its own) on every
-//! state change and on the bar's once-a-second tick, the cover colours on every step of a
+//! state change and on the bar's tick (`bar::next_step`), the cover colours on every step of a
 //! song change's crossfade (`follow_changed`), and its buttons go through the main
 //! window's `Player` callbacks, the same path as the bar's (`popup`). It never touches the
 //! main window's visibility, page or size; only "Open featherplay" shows it.
@@ -279,15 +279,27 @@ pub fn update(ctx: &Rc<Ctx>) {
     }
 }
 
-/// The bar's once-a-second tick while sound plays: the progress line moves on.
-pub fn tick(at: Duration) {
+/// The bar's tick while sound plays: the progress line moves on, and on a new `second` the
+/// time too.
+pub fn tick(at: Duration, second: bool) {
     MINI.with_borrow(|m| {
         if let Some(mini) = m {
             let p = mini.ui.global::<Player>();
-            p.set_position_s(at.as_secs_f32());
-            p.set_elapsed(shown_duration(at));
+            p.set_line_s(at.as_secs_f32());
+            if second {
+                p.set_position_s(at.as_secs_f32());
+                p.set_elapsed(shown_duration(at));
+            }
         }
     });
+}
+
+/// The open mini player's seek line's length in physical pixels (`Player.line-px`), 0 closed.
+pub fn line_px() -> f32 {
+    MINI.with_borrow(|m| {
+        m.as_ref()
+            .map_or(0.0, |mini| mini.ui.global::<Player>().get_line_px())
+    })
 }
 
 fn wire(ui: &MiniPlayer, main: &AppWindow) {

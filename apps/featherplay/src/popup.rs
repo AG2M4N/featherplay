@@ -268,6 +268,7 @@ pub fn sync_player(from: &Player, to: &Player) {
     // The clock rather than the bar's properties, which stand still while it's minimized.
     let at = bar::position().unwrap_or_default();
     to.set_position_s(at.as_secs_f32());
+    to.set_line_s(at.as_secs_f32());
     to.set_elapsed(shown_duration(at));
 }
 

@@ -11,7 +11,7 @@
 //
 // It has its own `Player` and `Theme` globals (globals belong to their window): Rust copies
 // the main window's into them. Nothing in it runs a timer; the position arrives with the
-// bar's once-a-second tick while sound plays (the seek line shimmers only while loading).
+// bar's tick while sound plays, by the line's pixel (the seek line shimmers only while loading).
 import { Theme, Icons, Curves } from "theme.slint";
 import { Body, Cover, Display, IconButton, PlayButton } from "parts.slint";
 import { Player } from "player.slint";

@@ -2,8 +2,9 @@
 //! back as `Action`s and `UiCommand`-equivalent inputs, and the integrations (media card,
 //! taskbar, tray) fed from the same state.
 //!
-//! The position advances on a timer aligned to whole seconds of playback, so the bar
-//! redraws once a second while sound plays and never while paused. While the window is
+//! The position advances on a timer aligned to whole seconds of playback, and in between to
+//! the seek line's physical pixels (`next_step`): the times change once a second, the line's
+//! end moves a pixel at a time, and nothing ticks while paused. While the window is
 //! minimized the timer keeps time but leaves the properties alone; while it shows nothing at
 //! all (minimised or in the tray) and the tray's mini player is closed, the timer stops, and
 //! the time is brought up to date when either shows (`showing`). The mini player, when open,
@@ -35,6 +36,8 @@ struct Clock {
     duration: Cell<Option<Duration>>,
     has_track: Cell<bool>,
     timer: Timer,
+    /// The whole second of the song the times last showed (`elapsed`).
+    secs: Cell<u64>,
     cover_url: RefCell<String>,
     /// The track whose names and length the bar shows: they're made again only when it
     /// changes, not with every state (a pause, a seek, a like).
@@ -342,10 +345,39 @@ pub fn position() -> Option<Duration> {
 
 /// Sets the position properties (one redraw).
 fn show_position(ctx: &Ctx, at: Duration) {
+    CLOCK.with(|k| k.secs.set(at.as_secs()));
     let Some(ui) = ctx.window() else { return };
     let p = ui.global::<Player>();
     p.set_position_s(at.as_secs_f32());
+    p.set_line_s(at.as_secs_f32());
     p.set_elapsed(shown_duration(at));
+}
+
+/// The seek line's next step never comes sooner than a frame at 60 Hz.
+const MIN_STEP: Duration = Duration::from_micros(16_667);
+
+/// How much of the song plays from `at` until the seek line's end, `px` physical pixels long
+/// for a song of `duration`, reaches its next pixel, or until the next whole second (the time
+/// shown) if that comes first. Without a line or a length, the next whole second.
+pub fn next_step(at: Duration, duration: Option<Duration>, px: f32) -> Duration {
+    let second = Duration::from_millis(1000 - (at.as_millis() % 1000) as u64);
+    let Some(d) = duration.filter(|d| !d.is_zero() && px >= 1.0) else {
+        return second;
+    };
+    let per_px = d.as_secs_f64() / f64::from(px);
+    let now = at.as_secs_f64();
+    let next = ((now / per_px).floor() + 1.0) * per_px;
+    second.min(Duration::from_secs_f64(next - now))
+}
+
+/// The physical length of the longest seek line that shows the clock: the bar's while the
+/// window shows, the mini player's while it's open; 0 for none (or one being dragged).
+fn line_px(ctx: &Ctx, minimized: bool) -> f32 {
+    let bar = ctx
+        .window()
+        .filter(|_| !minimized && !crate::memory::is_hidden())
+        .map_or(0.0, |ui| ui.global::<Player>().get_line_px());
+    bar.max(mini::line_px())
 }
 
 /// The window shows again, or the mini player opened: the time shown is brought up to date
@@ -357,31 +389,37 @@ pub fn showing(ctx: &Rc<Ctx>) {
     }
     let at = clock.now();
     show_position(ctx, at);
-    mini::tick(at);
+    mini::tick(at, true);
     schedule(ctx);
 }
 
-/// Ticks at the next whole second of playback while sound plays and something shows the
-/// time: the window, or the mini player.
+/// Ticks while sound plays and something shows the time (the window, or the mini player): at
+/// the next whole second of playback, or sooner where the seek line's end reaches its next
+/// physical pixel (`next_step`). Only the line moves then; the times change by the second.
 fn schedule(ctx: &Rc<Ctx>) {
     let clock = CLOCK.with(Rc::clone);
     if clock.since.get().is_none() || (crate::memory::is_hidden() && !mini::is_open()) {
         clock.timer.stop();
         return;
     }
-    let ms = clock.now().as_millis() % 1000;
-    // The next whole second of the song comes sooner when it plays faster.
-    let wait =
-        Duration::from_millis((1000 - ms) as u64).div_f32(clock.speed()) + Duration::from_millis(5);
+    let minimized = ctx.window().is_some_and(|ui| ui.window().is_minimized());
+    let step = next_step(clock.now(), clock.duration.get(), line_px(ctx, minimized));
+    // The song's next step comes sooner when it plays faster.
+    let wait = step.div_f32(clock.speed()).max(MIN_STEP) + Duration::from_millis(5);
     let weak = Rc::downgrade(ctx);
     clock.timer.start(TimerMode::SingleShot, wait, move || {
         let Some(ctx) = weak.upgrade() else { return };
         let minimized = ctx.window().is_some_and(|ui| ui.window().is_minimized());
         let at = CLOCK.with(|k| k.now());
+        let second = CLOCK.with(|k| k.secs.replace(at.as_secs())) != at.as_secs();
         if !minimized {
-            show_position(&ctx, at);
+            if second {
+                show_position(&ctx, at);
+            } else if let Some(ui) = ctx.window() {
+                ui.global::<Player>().set_line_s(at.as_secs_f32());
+            }
         }
-        mini::tick(at);
+        mini::tick(at, second);
         schedule(&ctx);
     });
 }

@@ -46,7 +46,8 @@ global BarField {
 }
 
 // The seek line, between the time and the length: 4 px, 6 px while hovered, with round ends;
-// click or drag anywhere on it to seek. Hovered, a thumb sits at the fill's end and a tooltip
+// its fill moves on by the physical pixel while sound plays (`Player.line-s`); click or drag
+// anywhere on it to seek. Hovered, a thumb sits at the fill's end and a tooltip
 // shows the time under the pointer. The fill follows a drag directly and stays
 // where it was dropped until the next position arrives. The tray's mini player has one too.
 // With Skip silence on, what it drops shows as dashed marks on the line; over one the tooltip
@@ -70,7 +71,14 @@ export component SeekLine inherits Rectangle {
     property <string> track: Player.track-id;
     changed position => { root.dropped = -1; }
     changed track => { root.dropped = -1; }
-    property <float> shown: self.dragging ? self.preview : (self.dropped >= 0 ? self.dropped : (Player.duration-s > 0 ? clamp(Player.position-s / Player.duration-s, 0, 1) : 0));
+    property <float> shown: self.dragging ? self.preview : (self.dropped >= 0 ? self.dropped : (Player.duration-s > 0 ? clamp(Player.line-s / Player.duration-s, 0, 1) : 0));
+    // Whether it shows (the bar's, while the bar does): its length then goes to the clock,
+    // which moves `Player.line-s` on each time the fill's end reaches the next physical pixel.
+    // Not while a drag moves the fill.
+    in property <bool> shows: true;
+    property <float> px: root.shows && !root.dragging ? root.width / 1phx : 0;
+    init => { Player.line-px = root.px; }
+    changed px => { Player.line-px = root.px; }
     property <length> thickness: root.active ? 6px : 4px;
     property <length> mid: self.height / 2;
     // A mark is never drawn shorter than this.
@@ -170,9 +178,10 @@ export component SeekLine inherits Rectangle {
         background: Theme.accent;
         opacity: 0.4;
     }
-    // The thumb: centred on the fill's end and the line.
+    // The thumb: centred on the fill's end and the line. Hidden, it stays put, or each step of
+    // the fill would repaint its box too.
     Rectangle {
-        x: root.width * root.shown - self.width / 2;
+        x: self.visible ? root.width * root.shown - self.width / 2 : 0;
         y: root.mid - self.height / 2;
         width: 14px;
         height: 14px;
@@ -1154,6 +1163,7 @@ export component BottomBar inherits Rectangle {
         overflow: clip;
     }
     SeekLine {
+        shows: root.visible;
         rail: BarField.track;
         cut: BarField.cut;
         x: root.show-times ? root.time-x + 44px + Theme.s3 : 16px;
