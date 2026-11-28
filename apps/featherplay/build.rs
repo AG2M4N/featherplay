@@ -107,10 +107,20 @@ fn main() {
         }
     }
 
+    let target = |key: &str| std::env::var(key).unwrap_or_default();
+
+    // Windows, GPU build: Direct3D's DLLs (Skia's imports) load at the first call into them,
+    // so a window drawn by the processor never loads them.
+    if target("CARGO_CFG_TARGET_ENV") == "msvc" && std::env::var_os("CARGO_FEATURE_GPU").is_some() {
+        for dll in ["d3d12.dll", "dxgi.dll", "d3dcompiler_47.dll"] {
+            println!("cargo:rustc-link-arg-bins=/DELAYLOAD:{dll}");
+        }
+        println!("cargo:rustc-link-arg-bins=delayimp.lib");
+    }
+
     // Linux x86_64, release: the linker folds identical functions into one, as link.exe's
     // /OPT:ICF does for the Windows exe; 0.3 MB less (2026-11-13). The default linker there
     // is rust-lld; aarch64 links with the system's ld, which has no `--icf`.
-    let target = |key: &str| std::env::var(key).unwrap_or_default();
     if target("CARGO_CFG_TARGET_OS") == "linux"
         && target("CARGO_CFG_TARGET_ARCH") == "x86_64"
         && target("PROFILE") == "release"
