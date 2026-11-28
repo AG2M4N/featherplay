@@ -394,7 +394,8 @@ component ChartsHead inherits Rectangle {
         play-song(id) => { ExploreData.play-song(id); }
         play-card(it) => { ExploreData.play-card(it); }
     }
-    if ExploreData.artists.length > 0: Display {
+    Display {
+        visible: ExploreData.artists.length > 0;
         x: root.pad;
         y: root.height - Shapes.head-h;
         width: root.width - 2 * root.pad;

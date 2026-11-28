@@ -658,7 +658,8 @@ export component CollectionHeader inherits Rectangle {
         drop-shadow-offset-y: 8px;
         drop-shadow-color: Theme.cover-shadow;
     }
-    if root.liked-tile: Rectangle {
+    Rectangle {
+        visible: root.liked-tile;
         x: root.pad;
         y: root.top;
         width: root.cover-size;
@@ -676,7 +677,8 @@ export component CollectionHeader inherits Rectangle {
             stroke: transparent;
         }
     }
-    if root.kind != "": Body {
+    Body {
+        visible: root.kind != "";
         x: root.text-x;
         y: root.title-y - 20px;
         width: root.text-w;
@@ -699,7 +701,8 @@ export component CollectionHeader inherits Rectangle {
         max-lines: 2;
         vertical-alignment: center;
     }
-    if root.byline != "": Rectangle {
+    Rectangle {
+        visible: root.byline != "";
         x: root.text-x;
         y: root.byline-y;
         width: root.text-w;

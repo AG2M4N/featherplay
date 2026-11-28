@@ -62,7 +62,8 @@ component SectionLink inherits Rectangle {
         font-weight: root.active ? 600 : 400;
         vertical-alignment: center;
     }
-    if root.count > 0: Body {
+    Body {
+        visible: root.count > 0;
         x: parent.width - Theme.s3 - self.width;
         width: 24px;
         height: parent.height;

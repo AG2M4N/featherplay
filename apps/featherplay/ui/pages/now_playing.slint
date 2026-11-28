@@ -1183,7 +1183,8 @@ export component NowPlayingPage inherits Rectangle {
         property <length> album-y: stage.artists-y + root.artists-h;
         property <color> album-ink: root.stack ? root.ink2 : root.ink2.transparentize(root.tint);
         property <bool> album-repeats: Player.album == Player.title && !NowPlayingData.single;
-        if Player.album != "": Rectangle {
+        Rectangle {
+            visible: Player.album != "";
             x: root.text-x;
             y: stage.album-y;
             width: root.stack ? stage.text-w : root.cover-size;
