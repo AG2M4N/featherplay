@@ -230,6 +230,29 @@ export component AppWindow inherits Window {
     // (measured 2026-11-01). Not a change handler: those run at the
     // start of the event loop's next turn, after the click's frame is drawn.
     property <bool> full-page: Frame.full-page;
+    // Now playing's share of the frame as it's drawn: 1 on Now playing, 0 on the other pages,
+    // easing as the page changes (at once without motion). One value moves the change both
+    // ways. Leaving, Now playing stays over the page rising under it, fading out, and the
+    // sidebar and the row at the top fade in; coming, Back fades in over the stage. With Up
+    // next open on both (`twin`), the panel morphs between Now playing's card and the side
+    // panel (`card-k`). It reads `full-page` alone, so nothing drawn from it is marked dirty
+    // but by this change.
+    property <float> np-k: root.full-page ? 1 : 0;
+    animate np-k { duration: Theme.t-panel; easing: Curves.ease-drawer; }
+    // Up next is open on both sides of the change, as wide on both: the frame's side panel
+    // and Now playing's card. Between `wide-min` and `panel-wide-min` the two widths differ,
+    // and the panel slides as ever.
+    property <bool> twin: Frame.queue-open && Frame.side-open && !root.sheet && !Immersive.active && root.panel-w == root.np-panel-w;
+    property <length> np-panel-w: self.width >= Theme.wide-min ? Theme.nowplaying-side-w : Theme.panel-w;
+    // How far the frame's panel is Now playing's card: 0 the side panel, 1 the card (as
+    // `pages/now_playing.slint` places it).
+    property <float> card-k: root.twin ? root.np-k : 0;
+    property <length> card-top: Frame.own-bar ? Theme.top-bar-h : Theme.bar-inset;
+    property <length> card-bottom: root.height - Theme.bar-clear - Theme.bar-inset;
+    // The panel's contents are laid out for one end of the morph and only move with it: the
+    // side panel's, or while it becomes the card, the card's (`s2` wider each side). They
+    // change over in the morph's second frame, not its first, where the page is made.
+    property <bool> card-laid: root.twin && (root.full-page ? root.np-k > 0 : root.np-k >= 1);
     // The sidebar shows as the icon rail below `wide-min`, and while the Up next panel is in
     // where making room for it beside the full sidebar would leave the page narrower than
     // `Theme.page-min-w` (from `wide-min` to 1120 px). Beside the rail there's room down to
@@ -782,10 +805,6 @@ export component AppWindow inherits Window {
                         width: parent.width;
                         height: parent.height;
                     }
-                    if Nav.page == PageKind.now-playing: NowPlayingPage {
-                        width: parent.width;
-                        height: parent.height;
-                    }
                     if Nav.page == PageKind.settings: SettingsPage {
                         width: parent.width;
                         height: parent.height;
@@ -824,6 +843,24 @@ export component AppWindow inherits Window {
             }
         }
 
+        // Now playing takes the whole window, outside the page's box, so it keeps its place and
+        // size as it leaves: it stays while `np-k` eases back, fading out over the page rising
+        // in its box, and goes once it's gone. It fades in place, not shrinking: its card's
+        // place is the frame's panel's then, and a smaller page would show the gap beside it.
+        // Opaque at rest, so drawn without a layer then.
+        if root.full-page || root.np-k > 0: NowPlayingPage {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            opacity: root.full-page ? 1 : root.np-k;
+        }
+        // While it leaves, a click meant for the page under it goes nowhere rather than to its
+        // buttons; the wheel passes through.
+        TouchArea {
+            visible: !root.full-page && root.np-k > 0;
+        }
+
         // The row at the window's top (`TopBar`), after the page so it lies over a page that
         // runs up under it, and before the drawer, which slides over it.
         top-bar := TopBar {
@@ -834,6 +871,8 @@ export component AppWindow inherits Window {
             page-w: root.page-width;
             glide-x: root.glide-x;
             visible: (!root.full-page || Frame.own-bar) && !Immersive.active;
+            // Fading in as Now playing comes or goes (Back over the stage, or the page's row).
+            opacity: root.full-page ? root.np-k : 1 - root.np-k;
             stage: root.full-page;
             clear: root.under-top || root.no-top;
             searchable: !root.no-top;
@@ -896,6 +935,8 @@ export component AppWindow inherits Window {
             // Shown from the moment it opens, not from the slide's first frame: the keys it
             // takes from a key (`take-keys`) would leave a hidden scope at once.
             visible: root.drawer ? root.drawer-shown || root.d-out < 1 : !root.full-page;
+            // Back from Now playing it fades in, as the row at the top does.
+            opacity: root.drawer ? 1 : 1 - root.np-k;
             k: root.drawer ? 0 : root.side-k;
             o: root.drawer ? 1 : root.side-o;
             drawer: root.drawer || root.lifted;
@@ -937,24 +978,33 @@ export component AppWindow inherits Window {
             clip: root.sheet;
             queue := QueuePanel {
                 // How much of it is slid out past the right edge: that eases, not `x`, so
-                // the panel stays at the edge while the window resizes.
-                property <float> out: root.panel-open ? 0 : 1;
+                // the panel stays at the edge while the window resizes. With Up next open on
+                // both sides of Now playing (`twin`) it stays in: it becomes the card, and back.
+                property <float> out: root.panel-open || (root.twin && root.full-page) ? 0 : 1;
                 animate out { duration: root.panel-open ? Theme.t-panel : Theme.t-panel * 0.8; easing: Curves.ease-drawer; }
                 init => { root.panel-in = self.out <= 0; }
                 changed out => { root.panel-in = self.out <= 0; }
                 card: root.sheet;
+                card-k: root.sheet ? 0 : root.card-k;
+                // Beside the page, from the side panel's place to the card's (`card-k`): its
+                // left edge stays, the rest eases in to the card's inset round it.
                 x: root.sheet ? root.width - Theme.bar-inset - root.sheet-w : root.width - root.panel-w * (1 - self.out);
-                y: root.sheet ? Theme.sheet-top + root.s-out * (root.sheet-h + Theme.s2) : 0;
-                width: root.sheet ? root.sheet-w : root.panel-w;
-                height: root.sheet ? root.sheet-h : root.height;
-                visible: root.sheet ? root.s-out < 1 : self.out < 1;
-                open: root.sheet ? root.sheet-shown : root.panel-shown;
+                y: root.sheet ? Theme.sheet-top + root.s-out * (root.sheet-h + Theme.s2) : root.card-top * root.card-k;
+                width: root.sheet ? root.sheet-w : root.panel-w - Theme.bar-inset * root.card-k;
+                height: root.sheet ? root.sheet-h : root.height - (root.height - root.card-bottom + root.card-top) * root.card-k;
+                // On Now playing, only while it becomes the card: then the page's own is there.
+                visible: root.sheet ? root.s-out < 1 : self.out < 1 && root.np-k < 1;
+                open: root.sheet ? root.sheet-shown : root.panel-shown || (root.twin && root.full-page);
                 // In the sheet, its lists end 12 px above the volume row, or the sheet's foot:
                 // they keep the panel's room for the bar below them, which the sheet cuts off.
-                // Beside the page, its tabs clear the window buttons over its top.
+                // Beside the page, its tabs clear the window buttons over its top. As it
+                // morphs, laid out at one end's size (`card-laid`) and moved, never resized:
+                // the card's are `s2` wider than it each side, from its top.
                 SideTabs {
-                    y: root.sheet ? 0px : Theme.panel-top;
-                    height: root.sheet ? parent.height + Theme.bar-clear - root.sheet-foot - Theme.s3 : parent.height - self.y;
+                    x: root.sheet ? 0px : -Theme.s2 * root.card-k;
+                    y: root.sheet ? 0px : Theme.panel-top * (1 - root.card-k);
+                    width: root.sheet ? parent.width : (root.card-laid ? root.panel-w - Theme.bar-inset + 2 * Theme.s2 : root.panel-w);
+                    height: root.sheet ? parent.height + Theme.bar-clear - root.sheet-foot - Theme.s3 : (root.card-laid ? root.card-bottom - root.card-top + Theme.bar-clear - Theme.s2 : root.height - Theme.panel-top);
                     shown: root.sheet ? root.sheet-shown : root.panel-shown;
                     trail: root.sheet ? 36px + Theme.s2 : 0px;
                 }
@@ -1007,16 +1057,17 @@ export component AppWindow inherits Window {
                 // the ground, so the bar floats on one ground from edge to edge and its colour
                 // never meets the panel's grey. On a backdrop the panel is the frame's raw
                 // material down to the window's foot, and its rows are cut where the page's are.
+                // Both stay where they are in the window as it morphs; the card has neither.
                 Bands {
-                    visible: !root.sheet && !Theme.see-through;
-                    y: root.bar-top - root.bar-fade;
+                    visible: !root.sheet && !Theme.see-through && root.card-k < 1;
+                    y: root.bar-top - root.bar-fade - queue.y;
                     height: root.bar-fade;
                     top: Theme.ground.transparentize(100%);
-                    bottom: Theme.ground;
+                    bottom: Theme.ground.transparentize(root.card-k);
                 }
                 Rectangle {
-                    visible: !root.sheet && !Theme.see-through;
-                    y: root.bar-top;
+                    visible: !root.sheet && !Theme.see-through && root.card-k < 1;
+                    y: root.bar-top - queue.y;
                     height: parent.height - self.y;
                     background: Theme.solid-ground;
                 }
@@ -1029,6 +1080,7 @@ export component AppWindow inherits Window {
             width: root.width - 2 * Theme.bar-inset;
             page-w: root.width;
             page-h: root.height;
+            card-k: Theme.see-through ? root.np-k : (root.full-page ? 1 : 0);
             visible: root.immersive-chrome > 0;
             opacity: root.immersive-chrome;
         }

@@ -427,16 +427,20 @@ export component QueuePanel inherits Rectangle {
     // list doesn't slide in as a slab.
     in property <bool> open: true;
     in property <bool> card: false;
-    background: root.card ? Theme.float-card : Theme.side-panel;
-    border-radius: root.card ? Theme.bar-r : 0px;
-    border-width: root.card ? 1px : 0px;
-    border-color: Theme.float-card-edge;
+    // The side panel on its way to or from Now playing's card (app.slint's `card-k`): its
+    // corners, edge and fill ease from the panel's to the card's. On a backdrop the panel is
+    // the raw material (`side-panel`), so the card's fill fades in over it.
+    in property <float> card-k: 0;
+    background: root.card ? Theme.float-card : (root.card-k > 0 ? (Theme.see-through ? Theme.field-card.transparentize(1 - root.card-k) : Theme.field-card.mix(Theme.panel, root.card-k)) : Theme.side-panel);
+    border-radius: root.card ? Theme.bar-r : Theme.r-xl * root.card-k;
+    border-width: root.card || root.card-k > 0 ? 1px : 0px;
+    border-color: root.card ? Theme.float-card-edge : Theme.on-field-edge.transparentize(1 - root.card-k);
     clip: true;
     Rectangle {
         x: 0;
         width: 1px;
-        visible: !root.card && !Theme.see-through;
-        background: Theme.hairline;
+        visible: !root.card && !Theme.see-through && root.card-k < 1;
+        background: Theme.hairline.transparentize(root.card-k);
     }
     Rectangle {
         opacity: root.open ? 1 : 0;

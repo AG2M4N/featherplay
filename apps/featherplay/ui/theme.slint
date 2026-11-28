@@ -177,7 +177,10 @@ export global Theme {
     // up to its ceiling (2026-11-21).
     in-out property <color> field-card-dark: #181818;
     in-out property <color> field-card-light: #F7F7F7;
-    out property <color> float-card: Frame.full-page ? on-field(pick(field-card-dark, field-card-light)) : panel;
+    // Now playing's card's fill, whatever the page: the frame's panel eases to it as it becomes
+    // the card, and the card keeps it as the page fades out.
+    out property <color> field-card: on-field(pick(field-card-dark, field-card-light));
+    out property <color> float-card: Frame.full-page ? field-card : panel;
     out property <color> float-card-edge: Frame.full-page ? on-field-edge : card-edge;
     out property <color> float-bar: Frame.full-page ? float-card : (bar-layer ? page-layer : bar);
     // While a song plays, the player bar draws the song's cover field itself (`FieldPiece`,

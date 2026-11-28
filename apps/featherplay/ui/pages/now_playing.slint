@@ -8,7 +8,9 @@
 // cover blurred wide into its own colours, darker or lighter and calm, the same in both views;
 // its colours as soft bands down the page until the picture is made. Shown full width,
 // without the sidebar; the bottom bar stays. It opens with a 200 ms fade and scale from the
-// bar's cover, the side panel following 40 ms later (a fade only without motion). The Lyrics toggle glides the cover from the
+// bar's cover, the side panel following 40 ms later (a fade only without motion), or with Up
+// next open on the page it came from, the frame's panel becoming its card (app.slint's
+// `twin`); it leaves fading out over the next page. The Lyrics toggle glides the cover from the
 // centre to its column on the left over `t-lyrics`, the song's title and artist sliding
 // along, as the lines fade in; one eased value (`lyr`) drives all of it. On a stage under 800 px the lyrics view stacks instead: the song becomes a compact
 // header (the cover small in the top left, the title, artists, "album · year" and its buttons
@@ -1336,7 +1338,10 @@ export component NowPlayingPage inherits Rectangle {
     // its rounded corners), so it slides as one solid layer. On the field, toned, as the bar is. On the page's entry it comes in
     // 24 px behind the stage. That offset eases on its own, not `x`: an eased `x` followed
     // every resize of the window late.
-    property <length> side-enter: root.shown ? 0px : (Theme.moving ? 24px : 0px);
+    // With Up next open on the page it came from too (app.slint's `twin`, as wide there), the
+    // frame's panel becomes the card over it, and the card is there from the first frame.
+    property <bool> twin: Frame.queue-open && root.side-shown && (root.width >= Theme.panel-wide-min || root.width < Theme.wide-min);
+    property <length> side-enter: root.shown || root.twin ? 0px : (Theme.moving ? 24px : 0px);
     animate side-enter { duration: Theme.t-page; delay: Theme.fading ? 40ms : 0ms; easing: Curves.ease-out; }
     property <length> card-x: root.width - root.panel-w;
     // With the window's own title bar the card starts under its row, the window buttons over
@@ -1394,7 +1399,9 @@ export component NowPlayingPage inherits Rectangle {
         height: root.card-bottom - root.card-top;
         card: true;
         clip: false;
-        visible: root.side-out < 1;
+        // Leaving with Up next open on the page, the frame's panel is the card from the first
+        // frame, and this one, shrinking with the page, would show beside it.
+        visible: root.side-out < 1 && (Frame.full-page || !root.twin);
         // Its colour changes with the song in one frame, with the page's field and the cover
         // (`src/pages/now_playing/landing.rs`): the field can't fade, so nothing round it does.
         // Its shadow only while it rests: never one moving with it in the slide. A shadow
@@ -1403,7 +1410,10 @@ export component NowPlayingPage inherits Rectangle {
         drop-shadow-blur: 28px;
         drop-shadow-offset-y: 8px;
         drop-shadow-color: !root.card-in ? transparent : Theme.pick(#0000006B, #0000001A);
-        opacity: root.shown ? 1.0 : 0.0;
+        // Its fill and edge Now playing's whatever the page, so they hold as the page fades out.
+        background: Theme.field-card;
+        border-color: Theme.on-field-edge;
+        opacity: root.shown || root.twin ? 1.0 : 0.0;
         animate opacity { duration: Theme.t-page; delay: Theme.fading ? 40ms : 0ms; easing: Curves.ease-out; }
         // Its lists keep the room at their foot that the panel kept for the bar, which the
         // card ends above: they end `s2` inside the card.

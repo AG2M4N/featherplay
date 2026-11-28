@@ -908,9 +908,9 @@ export component BottomBar inherits Rectangle {
     height: Theme.bar-h;
     // On a backdrop the bar is the frame's layer off Now playing and Now playing's card on it
     // (`Theme.bar-layer`): it turns from one to the other over the page's own turn, its
-    // corner, fill, shadow, tint and the field under it, 0 the layer and 1 the card.
-    property <float> card-k: Frame.full-page ? 1 : 0;
-    animate card-k { duration: Theme.see-through ? Theme.t-panel : 0ms; easing: Curves.ease-drawer; }
+    // corner, fill, shadow, tint and the field under it, 0 the layer and 1 the card. The
+    // window passes Now playing's own clock (app.slint's `np-k`), so the bar turns with it.
+    in property <float> card-k: Frame.full-page ? 1 : 0;
     border-radius: Theme.see-through ? Theme.page-layer-r + (Theme.r-xl - Theme.page-layer-r) * root.card-k : Theme.r-xl;
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 4px;
