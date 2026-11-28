@@ -40,7 +40,9 @@ fn shows_a_whole_frame(w: &Window, what: &str) {
             .unwrap_or(0)
     };
     let pairs = || shown.as_slice().iter().zip(whole.as_slice());
-    let rounded = pairs().filter(|(a, b)| (1..=2).contains(&off(a, b))).count();
+    let rounded = pairs()
+        .filter(|(a, b)| (1..=2).contains(&off(a, b)))
+        .count();
     let far = pairs().position(|(a, b)| off(a, b) > 2);
     if let Some(i) = far {
         let count = pairs().filter(|(a, b)| off(a, b) > 2).count();
@@ -189,4 +191,55 @@ fn gpu_frames_draw_what_changed_and_show_what_a_whole_frame_does() {
     memory::hidden(&scene.ctx, false);
     frames(w, 30, |_| {});
     shows_a_whole_frame(w, "shown again");
+}
+
+/// A window that draws nothing for 2 s lets go of its kept frame (the renderer's change 45):
+/// the next frame draws the window whole, into a new one, and shows what a whole frame does;
+/// the frames after draw only what changed again.
+#[test]
+fn an_idle_gpu_window_lets_go_of_its_kept_frame_and_draws_whole_after() {
+    if !offscreen::draw_on_gpu() {
+        eprintln!("skipped: no GPU adapter");
+        return;
+    }
+    fixture_covers();
+    i_slint_renderer_skia::keep_covers_once(true);
+    let scene = Scene::new(1280, 800, false, true).expect("scene");
+    scene.ui.global::<Theme>().set_motion(true);
+    scene.play(false).expect("player");
+    scene.open("home").expect("home");
+    scene.ui.show().expect("show");
+    scene.settle();
+    offscreen::freeze_clock();
+    let w = scene.ui.window();
+    let window = u64::from(w.size().width) * u64::from(w.size().height);
+    frames(w, 10, |_| {});
+    let idle = || i_slint_renderer_skia::wgpu_30_surface::GPU_KEPT_IDLE.load(Ordering::Relaxed);
+    let before = idle();
+    offscreen::advance(Duration::from_millis(1500));
+    assert_eq!(idle(), before, "let go of before the window was idle 2 s");
+    for _ in 0..10 {
+        offscreen::advance(Duration::from_millis(500));
+    }
+    assert_eq!(idle(), before + 1, "kept after 6.5 s idle");
+
+    let hover = |x: f32| {
+        w.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x, 300.0),
+        })
+    };
+    hover(600.0);
+    let first = frames(w, 1, |_| {});
+    assert_eq!(
+        first[0].damaged, window,
+        "the first frame after idle isn't whole"
+    );
+    shows_a_whole_frame(w, "after idle");
+    hover(700.0);
+    let next = frames(w, 1, |_| {});
+    assert!(
+        next[0].damaged < window,
+        "the frame after that drew the window whole"
+    );
+    shows_a_whole_frame(w, "after idle, partial again");
 }

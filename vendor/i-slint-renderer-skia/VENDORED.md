@@ -1,7 +1,7 @@
 # Vendored: i-slint-renderer-skia 1.19.1
 
-This is the crate as published on crates.io, with thirty-three changes. They keep the numbers they
-had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 39 came after); 1, 2, 3, 20, 21 and 23
+This is the crate as published on crates.io, with thirty-nine changes. They keep the numbers they
+had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 45 came after); 1, 2, 3, 20, 21 and 23
 went with 1.19 (see the end). The workspace `Cargo.toml` swaps it in with `[patch.crates-io]`.
 
 4. `software_surface.rs`: `PRESENTED_PIXELS`, a process-wide count of the physical pixels the
@@ -604,6 +604,20 @@ Change 44 gives back the GPU memory resizes leave behind (2026-11-28):
     again for each size) has a block of its own and goes back when dropped: 19 MB stayed
     reserved after the resizes before. Test: `gpu_memory.rs`.
 
+Change 45 lets an idle GPU window's kept frame go (2026-11-28):
+
+45. `wgpu_30_surface.rs` (`KEEP_IDLE`, `idle_soon`, `GPU_KEPT_IDLE`; `kept` and `gr_context`
+    behind `Rc`s for its timer), marked `featherplay patch (GPU, change 45)`. The kept frame
+    (change 39) is a window-sized texture that only partial frames need. A window that has
+    drawn nothing into it for 2 s on Slint's clock (paused, nothing moving; a song playing
+    draws the bar's clock every second) lets go of it, syncing Skia and polling wgpu so it's
+    freed at once. The next frame draws the window whole into a new one, as every GPU frame
+    did before change 39, and the frames after draw partially again. A frame pays only for
+    a timestamp and, when the timer isn't running, its start. Offscreen at 2970x1836 on Home:
+    at rest 285-295 MB against 314-319 drawing (0.8.0 285-293); restored and at rest 222-228
+    (0.8.0 222-225). Test: `gpu_frames.rs` (the next frame is whole and shows what a whole
+    frame does; the one after is partial) and `gpu_memory.rs`.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -666,6 +680,7 @@ featherplay uses.
 | 42 a hidden GPU window's memory freed | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
 | 43 a GPU frame's rectangles without a stencil | Neutral | No | Taken only on a GPU canvas; software clips as before. |
 | 44 Skia's GPU heaps compacted | Windows | By the `gpu` feature, as 29 | The window's wgpu surface and the GPU's device. |
+| 45 an idle GPU window's kept frame let go of | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
 
 ## Why
 

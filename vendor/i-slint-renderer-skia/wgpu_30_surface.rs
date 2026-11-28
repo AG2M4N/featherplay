@@ -45,7 +45,7 @@ pub(crate) fn sampled_texture_color_space(texture: &wgpu::Texture) -> skia_safe:
 /// Skia rendering surface backed by WGPU. Supports both on-screen rendering (with a
 /// window surface) and offscreen rendering into caller-provided textures.
 pub struct WGPUSurface {
-    pub(crate) gr_context: RefCell<skia_safe::gpu::DirectContext>,
+    pub(crate) gr_context: Rc<RefCell<skia_safe::gpu::DirectContext>>,
     wgpu: Rc<SharedWgpuState>,
     surface_config: RefCell<Option<wgpu::SurfaceConfiguration>>,
     surface: Option<wgpu::Surface<'static>>,
@@ -56,8 +56,13 @@ pub struct WGPUSurface {
     /// swapchain takes copies), so a frame draws only what changed since the one before.
     keeps: bool,
     /// featherplay patch (GPU, change 39): the window-sized frame of our own; `None` until the
-    /// first frame, and after `release_buffer` or during a live resize.
-    kept: RefCell<Option<KeptFrame>>,
+    /// first frame, and after `release_buffer`, during a live resize, and (change 45) once the
+    /// window has drawn nothing for [`KEEP_IDLE`].
+    kept: Rc<RefCell<Option<KeptFrame>>>,
+    /// featherplay patch (GPU, change 45): lets go of `kept` once no frame drew into it for
+    /// [`KEEP_IDLE`] (`idle_soon`), and when one last did, on Slint's clock.
+    idle: Rc<i_slint_core::timers::Timer>,
+    drawn: Rc<Cell<i_slint_core::animations::Instant>>,
     /// featherplay patch (GPU, change 39): how many frames in a row changed most of the window
     /// by themselves (`frame_damage`); from [`WHOLE_RUN`] on, frames go straight to the image.
     whole_frames: Cell<u8>,
@@ -97,6 +102,53 @@ const WHOLE_RUN: u8 = 2;
 static UNUSED_FOR_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(15_000);
 /// featherplay patch (GPU, change 41): how often a frame looks for them, at most.
 const CLEAN_UP_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// featherplay patch (GPU, change 45): how long a window that draws nothing keeps its kept
+/// frame. The first frame after draws the window whole, into a new one, as every GPU frame did
+/// before change 39; one at rest (paused, nothing moving) doesn't hold a window's texture.
+const KEEP_IDLE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// featherplay patch (GPU, change 45): the kept frames let go of for being idle.
+#[doc(hidden)]
+pub static GPU_KEPT_IDLE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// featherplay patch (GPU, change 45): `kept` goes once [`KEEP_IDLE`] passes with no frame
+/// drawn into it (`drawn`), or the wait goes on; freed at once: Skia and wgpu let go of a
+/// texture a frame used only at a later submission, and an idle window submits nothing.
+fn idle_soon(
+    timer: &Rc<i_slint_core::timers::Timer>,
+    wait: std::time::Duration,
+    drawn: Rc<Cell<i_slint_core::animations::Instant>>,
+    kept: std::rc::Weak<RefCell<Option<KeptFrame>>>,
+    gr_context: std::rc::Weak<RefCell<skia_safe::gpu::DirectContext>>,
+    wgpu: std::rc::Weak<SharedWgpuState>,
+) {
+    let weak_timer = Rc::downgrade(timer);
+    timer.start(i_slint_core::timers::TimerMode::SingleShot, wait, move || {
+        let (Some(timer), Some(held)) = (weak_timer.upgrade(), kept.upgrade()) else {
+            return;
+        };
+        let idle = i_slint_core::animations::current_tick().duration_since(drawn.get());
+        if idle < KEEP_IDLE {
+            let (drawn, kept, gr_context, wgpu) =
+                (drawn.clone(), kept.clone(), gr_context.clone(), wgpu.clone());
+            idle_soon(&timer, KEEP_IDLE - idle, drawn, kept, gr_context, wgpu);
+            return;
+        }
+        if held.borrow_mut().take().is_none() {
+            return;
+        }
+        if let Some(gr_context) = gr_context.upgrade()
+            && let Ok(mut gr_context) = gr_context.try_borrow_mut()
+        {
+            let _ = gr_context.flush_submit_and_sync_cpu();
+        }
+        if let Some(wgpu) = wgpu.upgrade() {
+            let _ = wgpu.device.poll(wgpu::PollType::wait_indefinitely());
+        }
+        GPU_KEPT_IDLE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    });
+}
 
 /// featherplay patch (GPU, change 44): how many times Skia's GPU memory was compacted after a
 /// clean-up let go of a window's worth of spare textures (`clean_up`).
@@ -222,7 +274,7 @@ impl WGPUSurface {
             .ok_or_else(|| PlatformError::from("Failed to create Skia context from WGPU"))?;
 
         Ok(Self {
-            gr_context: gr_context.into(),
+            gr_context: Rc::new(gr_context.into()),
             wgpu,
             surface_config: Some(surface_config).into(),
             surface: Some(surface),
@@ -230,7 +282,9 @@ impl WGPUSurface {
             backend,
             alpha_modes: swapchain_capabilities.alpha_modes,
             keeps,
-            kept: RefCell::new(None),
+            kept: Default::default(),
+            idle: Default::default(),
+            drawn: Default::default(),
             whole_frames: Cell::new(0),
             cleaned: Cell::new(None),
             screen: RefCell::new(None),
@@ -246,7 +300,7 @@ impl WGPUSurface {
         gr_context: skia_safe::gpu::DirectContext,
     ) -> Self {
         Self {
-            gr_context: RefCell::new(gr_context),
+            gr_context: Rc::new(RefCell::new(gr_context)),
             wgpu: Rc::new(SharedWgpuState { instance, adapter, device, queue }),
             surface_config: None.into(),
             surface: None,
@@ -254,7 +308,9 @@ impl WGPUSurface {
             backend,
             alpha_modes: vec![],
             keeps: false,
-            kept: RefCell::new(None),
+            kept: Default::default(),
+            idle: Default::default(),
+            drawn: Default::default(),
             whole_frames: Cell::new(0),
             cleaned: Cell::new(None),
             screen: RefCell::new(None),
@@ -285,7 +341,7 @@ impl WGPUSurface {
             .make_context(&wgpu.adapter, &wgpu.device, &wgpu.queue)
             .ok_or_else(|| PlatformError::from("Failed to create Skia context from WGPU"))?;
         let surface = Self {
-            gr_context: RefCell::new(gr_context),
+            gr_context: Rc::new(RefCell::new(gr_context)),
             wgpu,
             surface_config: None.into(),
             surface: None,
@@ -293,7 +349,9 @@ impl WGPUSurface {
             backend,
             alpha_modes: vec![],
             keeps: true,
-            kept: RefCell::new(None),
+            kept: Default::default(),
+            idle: Default::default(),
+            drawn: Default::default(),
             whole_frames: Cell::new(0),
             cleaned: Cell::new(None),
             screen: RefCell::new(None),
@@ -356,6 +414,18 @@ impl WGPUSurface {
             multiview_mask: None,
         });
         self.wgpu.queue.submit(Some(encoder.finish()));
+    }
+
+    /// featherplay patch (GPU, change 45): see [`idle_soon`].
+    fn idle_soon(&self, wait: std::time::Duration) {
+        idle_soon(
+            &self.idle,
+            wait,
+            self.drawn.clone(),
+            Rc::downgrade(&self.kept),
+            Rc::downgrade(&self.gr_context),
+            Rc::downgrade(&self.wgpu),
+        );
     }
 
     /// featherplay patch (GPU, change 39): the kept frame to draw this frame into, for `target`,
@@ -481,6 +551,10 @@ impl WGPUSurface {
             && let Some(kept) = self.kept.borrow_mut().as_mut()
         {
             kept.fresh = true;
+            self.drawn.set(i_slint_core::animations::current_tick());
+            if !self.idle.running() {
+                self.idle_soon(KEEP_IDLE);
+            }
         }
         let size = target.size();
         let whole = u64::from(size.width) * u64::from(size.height);
@@ -1026,6 +1100,7 @@ impl crate::Surface for WGPUSurface {
     // later submission, and a window that shows nothing submits nothing.
     fn release_buffer(&self) {
         self.kept.take();
+        self.idle.stop();
         let gr_context = &mut self.gr_context.borrow_mut();
         gr_context.free_gpu_resources();
         let _ = gr_context.flush_submit_and_sync_cpu();

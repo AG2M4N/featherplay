@@ -5,7 +5,8 @@
 //! - a window that shows nothing lets go of its kept frame and of what Skia holds unused
 //!   (change 42);
 //! - after a run of resizes, once the spare textures they left go, Skia's heaps go with them
-//!   (change 44).
+//!   (change 44);
+//! - a window that drew nothing for 2 s lets go of its kept frame (change 45).
 //!
 //! The D3D12 driver gives freed memory back to Windows a few seconds late, so a drop is
 //! waited for. Skipped with no GPU adapter.
@@ -98,9 +99,8 @@ fn after_a_run_of_resizes_skias_heaps_go_with_its_spare_textures() {
     let Some(scene) = scene() else { return };
     let w = scene.ui.window();
     let start = private_mb();
-    let compactions = || {
-        i_slint_renderer_skia::wgpu_30_surface::GPU_COMPACTIONS.load(Ordering::Relaxed)
-    };
+    let compactions =
+        || i_slint_renderer_skia::wgpu_30_surface::GPU_COMPACTIONS.load(Ordering::Relaxed);
     let live = &i_slint_renderer_skia::software_surface::LIVE_RESIZE;
     for _ in 0..3 {
         for (from, to) in [(W, W / 2), (W / 2, W)] {
@@ -127,5 +127,26 @@ fn after_a_run_of_resizes_skias_heaps_go_with_its_spare_textures() {
         settled <= start + 4.5 * WINDOW_MB,
         "{start:.0} MB at first, {resized:.0} after the resizes, {settled:.0} once the spares went"
     );
-    assert!(compactions() > before, "no compaction after the spares went");
+    assert!(
+        compactions() > before,
+        "no compaction after the spares went"
+    );
+}
+
+#[test]
+fn an_idle_window_lets_go_of_its_kept_frame() {
+    let Some(scene) = scene() else { return };
+    let w = scene.ui.window();
+    scene.sound(false).expect("paused");
+    scene.settle();
+    frames(w, 10, |_| {});
+    let shown = private_mb();
+    for _ in 0..12 {
+        offscreen::advance(Duration::from_millis(500));
+    }
+    let idle = falls_to(shown - WINDOW_MB);
+    assert!(
+        shown - idle >= WINDOW_MB,
+        "idle: {shown:.0} MB to {idle:.0}, under the kept frame's {WINDOW_MB:.1} MB"
+    );
 }
