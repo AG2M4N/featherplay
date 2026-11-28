@@ -141,6 +141,16 @@ pub fn opaque(_h: Handle) -> Result<(), String> {
     Ok(())
 }
 
+/// Always an error: `Feature::Backdrop` is Windows 11's; the window keeps its own ground.
+pub fn backdrop(_h: Handle, _backdrop: Option<Backdrop>) -> Result<(), String> {
+    Err(Unsupported(Feature::Backdrop).to_string())
+}
+
+/// None here: no backdrop to let through.
+pub fn transparency_effects() -> bool {
+    false
+}
+
 /// Never calls back yet; each paint runs as it would without the watch.
 pub fn repaint_when_invalidated(
     _h: Handle,

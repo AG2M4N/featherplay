@@ -1,6 +1,6 @@
 // Settings' Window section, by topic: Start and close (starting when the user signs in,
-// closing, the tray), Look and language (the appearance, the language, the accent and its
-// custom colour), Performance (what draws the window, Windows only), Notifications and hints (notifications, tooltips, the search's
+// closing, the tray), Look and language (the appearance, the title bar and the window's
+// background on Windows, the language, the accent and its custom colour), Performance (what draws the window, Windows only), Notifications and hints (notifications, tooltips, the search's
 // suggestions), Keyboard (the shortcuts, the global hotkeys and the quick search's key); and
 // the Home group after it.
 import { Theme, Appearance } from "../../theme.slint";
@@ -318,6 +318,45 @@ component DrawingStatus inherits Rectangle {
     }
 }
 
+// Background's status line while Windows' Transparency effects are off and a backdrop is
+// picked, in Draw with's style: the dot in the error tone, what shows instead, and the link to
+// Windows' Colors page, where the setting is.
+component TransparencyOff inherits Rectangle {
+    height: max(line.preferred-height, 24px);
+    Rectangle {
+        x: 0;
+        y: (root.height - self.height) / 2 + 1px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.error;
+    }
+    HorizontalLayout {
+        x: 12px;
+        width: root.width - 12px;
+        spacing: Theme.s2;
+        alignment: start;
+        line := Text {
+            horizontal-stretch: 1;
+            max-width: self.preferred-width;
+            vertical-alignment: center;
+            // Status under Background: Windows draws no backdrop while its Transparency
+            // effects are off.
+            text: @tr("Solid for now: transparency effects are off in Windows.");
+            font-size: Theme.t-meta;
+            color: Rows.detail;
+            overflow: elide;
+        }
+        TextLink {
+            reveal: true;
+            text: @tr("Open Windows settings");
+            font-size: Theme.t-meta;
+            font-weight: 400;
+            clicked => { SettingsData.open-colour-settings(); }
+        }
+    }
+}
+
 export component WindowSection inherits Group {
     // How many of the sections below the fold the page has made (`SettingsPage.made`).
     in property <int> made;
@@ -404,6 +443,32 @@ export component WindowSection inherits Group {
                     labels: [@tr("title bar" => "Integrated"), @tr("title bar" => "System")];
                     active: SettingsData.system-title-bar ? 1 : 0;
                     selected(i) => { SettingsData.toggled(SettingKey.system-title-bar, i == 1); }
+                }
+            }
+            // The window's background: Solid, or a system backdrop under the window's
+            // tempered ground (`Theme.temper`), switched live. Windows 11 22H2 and later only.
+            if SettingsData.offer-backdrop: Rectangle {
+                min-height: backdrop-row.min-height;
+                preferred-height: backdrop-row.preferred-height;
+                backdrop-row := SettingRow {
+                    width: parent.width;
+                    height: parent.height;
+                    label: @tr("Background");
+                    search: SettingId.backdrop;
+                    detail: @tr("Mica and Mica Alt tint the window with your wallpaper. Acrylic blurs what's behind it.");
+                    under-h: SettingsData.transparency-off ? off.gap + off.height : 0px;
+                    Chips {
+                        labels: [@tr("background" => "Solid"), @tr("background" => "Mica"), @tr("background" => "Mica Alt"), @tr("background" => "Acrylic")];
+                        active: SettingsData.backdrop;
+                        selected(i) => { SettingsData.pick-backdrop(i); }
+                    }
+                }
+                off := TransparencyOff {
+                    property <length> gap: 7px;
+                    x: 0;
+                    y: backdrop-row.under-y + self.gap;
+                    width: backdrop-row.label-w;
+                    visible: SettingsData.transparency-off && !backdrop-row.hidden;
                 }
             }
             if SettingsData.offer-languages: SettingRow {

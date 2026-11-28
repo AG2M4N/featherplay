@@ -23,8 +23,9 @@ pub use session::{
     save_session_position,
 };
 pub use settings::{
-    Accent, AccentColour, CloseAction, DiscordOptions, DiscordStatusText, DiscordTime, Equalizer,
-    Hotkeys, Loudness, LyricsSize, Renderer, Settings, SkipSilence, StreamingQuality, ThemeMode,
+    Accent, AccentColour, Backdrop, CloseAction, DiscordOptions, DiscordStatusText, DiscordTime,
+    Equalizer, Hotkeys, Loudness, LyricsSize, Renderer, Settings, SkipSilence, StreamingQuality,
+    ThemeMode,
 };
 pub use silence_cache::{SilenceCache, SongSilences};
 pub use window_place::WindowPlace;

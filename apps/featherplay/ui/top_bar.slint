@@ -641,7 +641,7 @@ export component TopBar inherits Rectangle {
         visible: !root.stage && (!root.clear || Frame.contrast);
         x: root.side-w;
         width: root.width - root.side-w;
-        background: Frame.contrast ? Frame.hc-ground : Theme.ground;
+        background: Frame.contrast ? Frame.hc-ground : Theme.ground-fill;
     }
     // A contrast theme: a line under the row.
     Rectangle {

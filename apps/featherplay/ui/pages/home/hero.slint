@@ -625,7 +625,7 @@ component FieldCorner inherits Rectangle {
         height: 4 * root.r;
         border-radius: 2 * root.r;
         border-width: root.r;
-        border-color: Theme.ground;
+        border-color: Theme.solid-ground;
     }
 }
 
@@ -640,7 +640,7 @@ component BandField inherits Rectangle {
     // the field doesn't reach): a scroll frame copies it rather than drawing the field and
     // blending its gradient over ~0.8 Mpx again (~2.5 ms of a 4K frame while the card shows).
     // Drawn again only when the field or the card's size changes.
-    background: Theme.ground;
+    background: Theme.solid-ground;
     cache-rendering-hint: true;
     Image {
         width: NowPlayingData.backdrop-w * 1phx;

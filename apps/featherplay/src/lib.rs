@@ -31,6 +31,7 @@ pub mod age_note;
 pub mod album_actions;
 pub mod app;
 pub mod autostart;
+pub mod backdrop;
 pub mod bar;
 pub mod busy;
 pub mod chrome;

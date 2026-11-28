@@ -23,7 +23,7 @@ use featherplay_core::tr;
 use featherplay_integrations::local_api::Token;
 use featherplay_platform::{Feature, supports};
 use featherplay_store::{
-    CloseAction, DesktopLyrics, Equalizer, Paths, Renderer, Settings, WindowPlace,
+    Backdrop, CloseAction, DesktopLyrics, Equalizer, Paths, Renderer, Settings, WindowPlace,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
@@ -80,8 +80,9 @@ use sound::{
 };
 use window::{
     CLOSE_ACTIONS, accent_index, accent_swatches, appearance, close_action_index,
-    custom_hex_entered, custom_hue_moved, fill_default_hotkeys, hotkeys_edited, pick_accent,
-    pick_language, pick_theme, show_custom, show_languages, theme_mode,
+    custom_hex_entered, custom_hue_moved, fill_default_hotkeys, hotkeys_edited,
+    open_colour_settings, pick_accent, pick_backdrop, pick_language, pick_theme, show_custom,
+    show_languages, theme_mode,
 };
 
 /// Shown with `--fixtures`, so snapshots don't depend on the machine.
@@ -297,6 +298,11 @@ pub fn renderer() -> Renderer {
     SETTINGS.with(|s| s.borrow().renderer)
 }
 
+/// The window's background, as picked (`backdrop` shows what Windows lets it be).
+pub fn backdrop() -> Backdrop {
+    SETTINGS.with(|s| s.borrow().backdrop)
+}
+
 /// Once at startup: load the settings, apply the theme and the accent, connect
 /// `SettingsData`.
 pub fn init(ctx: &Rc<Ctx>) {
@@ -347,6 +353,10 @@ pub fn init(ctx: &Rc<Ctx>) {
     data.on_pick_device(move |i| pick_device(&c, i));
     let c = ctx.clone();
     data.on_pick_appearance(move |a| pick_theme(&c, theme_mode(a)));
+    let c = ctx.clone();
+    data.on_pick_backdrop(move |i| pick_backdrop(&c, i));
+    let c = ctx.clone();
+    data.on_open_colour_settings(move || open_colour_settings(&c));
     let c = ctx.clone();
     data.on_pick_language(move |i| pick_language(&c, i));
     let c = ctx.clone();
@@ -581,6 +591,7 @@ fn show(ctx: &Ctx) {
     data.set_tooltips(s.tooltips);
     ui.global::<Tooltips>().set_on(s.tooltips);
     data.set_system_title_bar(s.system_title_bar);
+    data.set_backdrop(crate::backdrop::index(s.backdrop));
     data.set_processor_draws(s.renderer == Renderer::Software);
     data.set_drawing_fallback(crate::app::gpu_unavailable());
     crate::app::show_drawing(&data);

@@ -75,7 +75,7 @@ fn topic(id: SettingId) -> usize {
         | S::StartMinimised
         | S::CloseAction
         | S::TrayClickOpensWindow => 16,
-        S::Appearance | S::TitleBar | S::Language | S::Accent => 17,
+        S::Appearance | S::TitleBar | S::Backdrop | S::Language | S::Accent => 17,
         S::DrawWith => 18,
         S::Notifications | S::Tooltips | S::SettingsInSuggestions => 19,
         S::Shortcuts | S::Hotkeys | S::QuickSearch => 20,
@@ -545,6 +545,18 @@ fn table() -> Vec<Row> {
             tr!("search keywords" => "window buttons, caption, frame, snap"),
         ),
         row(
+            SettingId::Backdrop,
+            6,
+            tr!("Background"),
+            &[
+                tr!("background" => "Solid"),
+                tr!("background" => "Mica"),
+                tr!("background" => "Mica Alt"),
+                tr!("background" => "Acrylic"),
+            ],
+            tr!("search keywords" => "Mica, Acrylic, backdrop, transparency, transparent, see-through, blur, glass, Windows 11, wallpaper"),
+        ),
+        row(
             SettingId::Language,
             6,
             tr!("Language"),
@@ -699,6 +711,7 @@ struct View {
     has_hotkeys: bool,
     languages: bool,
     on_windows: bool,
+    backdrop: bool,
     lyrics: bool,
     desktop_lyrics_here: bool,
     lastfm: LastfmState,
@@ -728,6 +741,7 @@ impl View {
             has_hotkeys: data.get_has_hotkeys(),
             languages: data.get_offer_languages(),
             on_windows: data.get_on_windows(),
+            backdrop: data.get_offer_backdrop(),
             lyrics: data.get_lyrics(),
             desktop_lyrics_here: data.get_desktop_lyrics_here(),
             lastfm: data.get_lastfm_state(),
@@ -774,6 +788,7 @@ impl View {
             S::Hotkeys => self.has_hotkeys,
             S::Language => self.languages,
             S::TitleBar | S::DrawWith => self.on_windows,
+            S::Backdrop => self.backdrop,
             S::DesktopLyrics => self.lyrics,
             _ => true,
         }
@@ -963,6 +978,9 @@ impl View {
             S::Appearance => tr!("System follows your desktop's light or dark mode."),
             S::TitleBar => tr!(
                 "Integrated puts search, Back and the window buttons in one row. System is the plain bar Windows draws."
+            ),
+            S::Backdrop => tr!(
+                "Mica and Mica Alt tint the window with your wallpaper. Acrylic blurs what's behind it."
             ),
             S::Language if win => tr!(
                 "System follows Windows' display language when featherplay has it, and English otherwise."
@@ -1680,6 +1698,7 @@ mod tests {
             has_hotkeys: false,
             languages: false,
             on_windows: true,
+            backdrop: false,
             lyrics: false,
             desktop_lyrics_here: true,
             lastfm: LastfmState::SignedOut,

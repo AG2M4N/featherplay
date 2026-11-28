@@ -8,7 +8,7 @@ use featherplay_core::model::{
 use featherplay_core::player::{Input, PlaybackPrefs, Player, Status};
 use featherplay_store::settings::SCHEMA;
 use featherplay_store::{
-    Accent, AccentColour, CloseAction, DesktopLyrics, DiscordOptions, DiscordStatusText,
+    Accent, AccentColour, Backdrop, CloseAction, DesktopLyrics, DiscordOptions, DiscordStatusText,
     DiscordTime, Equalizer, Hotkeys, Loudness, LyricsSize, Paths, Renderer, Settings, SkipSilence,
     StreamingQuality, StripPlace, StripSize, ThemeMode, WindowPlace, load_client_version,
     load_session, save_client_version, save_session, save_session_position, write_atomic,
@@ -93,6 +93,7 @@ fn settings_defaults_when_missing() {
             sleep_fade: 20,
             tooltips: true,
             system_title_bar: false,
+            backdrop: Backdrop::Solid,
             dns_over_https: false,
             settings_in_suggestions: true,
             shortcuts: true,
@@ -197,6 +198,7 @@ fn every_setting_changed() -> Settings {
         sleep_fade: 0,
         tooltips: false,
         system_title_bar: true,
+        backdrop: Backdrop::MicaAlt,
         dns_over_https: true,
         settings_in_suggestions: false,
         shortcuts: false,
@@ -362,6 +364,9 @@ clear_after_minutes = 3"
     for bad in ["\"vulkan\"", "1", "true"] {
         cases.push((format!("renderer = {bad}"), d()));
     }
+    for bad in ["\"glass\"", "\"mica_alt\"", "2", "true"] {
+        cases.push((format!("backdrop = {bad}"), d()));
+    }
     for (text, want) in cases {
         let want = Settings {
             volume: 0.5,
@@ -485,6 +490,13 @@ fn each_choice_is_spelled_the_same_in_the_file() {
             "renderer = \"software\"".into(),
             Settings {
                 renderer: Renderer::Software,
+                ..d()
+            },
+        ),
+        (
+            "backdrop = \"mica-alt\"".into(),
+            Settings {
+                backdrop: Backdrop::MicaAlt,
                 ..d()
             },
         ),

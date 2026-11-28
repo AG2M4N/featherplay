@@ -205,6 +205,7 @@ export enum SettingId {
     tray-click-opens-window,
     appearance,
     title-bar,
+    backdrop,
     language,
     accent,
     draw-with,
@@ -401,6 +402,12 @@ export global SettingsData {
     in property <bool> on-windows: true;
     // Settings › Window › Title bar: System (Windows' own) instead of Integrated (Windows only).
     in property <bool> system-title-bar: false;
+    // Settings › Window › Background: 0 Solid, 1 Mica, 2 Mica Alt, 3 Acrylic. Offered only on
+    // Windows 11 22H2 and later, with a window of its own (`backdrop::install`); with Windows'
+    // Transparency effects off, a backdrop picked shows Solid and says so (`transparency-off`).
+    in property <bool> offer-backdrop: false;
+    in property <int> backdrop;
+    in property <bool> transparency-off;
     // Draw with: the processor picked (`processor-draws`), or the graphics card; and the
     // graphics card picked but unusable this run, so the processor draws (`drawing-fallback`),
     // with its "Why?" open (`drawing-why`).
@@ -474,6 +481,9 @@ export global SettingsData {
     callback forget-suggestions();
     callback pick-device(int);
     callback pick-appearance(Appearance);
+    callback pick-backdrop(int);
+    // "Open Windows settings" under Background: Windows' Colors page.
+    callback open-colour-settings();
     callback pick-language(int);
     callback pick-accent(int);
     // The hue slider moved (degrees); `done` when the button is let go or a key stepped it,

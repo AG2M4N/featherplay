@@ -1,5 +1,6 @@
 //! Settings' Window section (ui/pages/settings/window.slint): the close choice, the theme, the
-//! language, the accent with its custom colour picker, and the global hotkeys.
+//! window's background, the language, the accent with its custom colour picker, and the global
+//! hotkeys.
 
 use std::rc::Rc;
 
@@ -19,6 +20,33 @@ pub(super) const DEFAULT_HOTKEYS: [&str; 3] = ["Ctrl+Alt+Space", "Ctrl+Alt+Right
 /// The close choices in the order the page lists them.
 pub(super) const CLOSE_ACTIONS: [CloseAction; 3] =
     [CloseAction::Ask, CloseAction::Quit, CloseAction::Tray];
+
+/// Background's chip `i`: the window shows it at once (`backdrop::apply`), and it's saved.
+pub(super) fn pick_backdrop(ctx: &Ctx, i: i32) {
+    let Some(&b) = usize::try_from(i)
+        .ok()
+        .and_then(|i| crate::backdrop::CHOICES.get(i))
+    else {
+        return;
+    };
+    if let Some(ui) = ctx.window() {
+        ui.global::<SettingsData>().set_backdrop(i);
+        crate::backdrop::apply(&ui, ctx.handle(), b);
+    }
+    if SETTINGS.with(|s| s.borrow().backdrop) != b {
+        commit(ctx, Change::Backdrop(b));
+    }
+}
+
+/// "Open Windows settings" under Background: Windows' Colors page, where Transparency effects
+/// are. Off the UI thread, as the shell may take a moment.
+pub(super) fn open_colour_settings(ctx: &Ctx) {
+    featherplay_controller::task::blocking_detached(ctx.catalog.runtime(), || {
+        if let Err(e) = featherplay_platform::open::url("ms-settings:colors") {
+            log!("background: opening Windows' colour settings: {e}");
+        }
+    });
+}
 
 /// Shows `mode` (live, without saving): `--snapshot --theme` forces Dark or Light this way.
 pub fn apply_theme(ctx: &Ctx, mode: ThemeMode) {

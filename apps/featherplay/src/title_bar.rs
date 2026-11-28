@@ -83,12 +83,14 @@ pub fn switch(ctx: &Ctx, own: bool) {
 }
 
 /// The caption in the window's colours as they are: with Windows' title bar the ground and
-/// the text, dark or light buttons; with the row, only dark or light (the window menu, the
-/// frame), the caption's colours left to Windows so a system backdrop can run through.
+/// the text, dark or light buttons; with the row, or on a system backdrop (`backdrop`), only
+/// dark or light (the window menu, the frame), the caption's colours left to Windows so the
+/// backdrop can run through.
 pub fn colours(ui: &AppWindow, h: Handle) {
     let theme = ui.global::<Theme>();
     let own = ui.global::<Frame>().get_own_bar();
-    let colours = (!own).then(|| (theme.get_ground(), theme.get_text1()));
+    let colours =
+        (!own && theme.get_backdrop() == 0).then(|| (theme.get_ground(), theme.get_text1()));
     if let Err(e) = crate::chrome::title_bar(h, theme.get_shade() >= 0.5, colours) {
         log!("title bar: {e}");
     }

@@ -1,6 +1,7 @@
 //! Window operations on a window's `Handle` (its HWND here): a title bar in the app's
 //! colours, an opaque surface that's repainted whole when Windows drops it (or painted one
-//! colour until a new GPU surface's first frame), the window icon,
+//! colour until a new GPU surface's first frame), a system backdrop under it (and Windows'
+//! Transparency effects setting), the window icon,
 //! minimising it and bringing it forward, and watching its theme, displays, size, presses and
 //! taskbar button; Windows' animation setting. For the tray's mini player: the work area and
 //! scale of the screen under a point, where the taskbar is, the popup's border, whether a press is what brought it
@@ -87,8 +88,8 @@ impl std::fmt::Debug for Handle {
 /// The title bar in the app's own colours: dark or light caption buttons, and `colours`' caption
 /// colour and title colour, so it matches the app even when Windows' app mode differs. `None`
 /// puts Windows' own colours back: under the app's own title bar (`own_title_bar`), where a
-/// system backdrop can then run through the caption. No Mica: its wallpaper tint didn't match the
-/// opaque client area below it. Caption and text colours need Windows 11; older versions
+/// system backdrop (`backdrop`) can then run through the caption, and under Windows' caption
+/// while a backdrop is on. Caption and text colours need Windows 11; older versions
 /// keep the plain dark or light title bar.
 pub fn title_bar(h: Handle, dark: bool, colours: Option<(Rgb, Rgb)>) -> Result<(), String> {
     use windows::Win32::Graphics::Dwm::DWMWA_COLOR_DEFAULT;
@@ -106,7 +107,8 @@ pub fn title_bar(h: Handle, dark: bool, colours: Option<(Rgb, Rgb)>) -> Result<(
 
 /// Makes DWM ignore the client area's alpha. Slint asks winit for a transparent window,
 /// which on Windows turns on blur-behind with an empty region: every pixel the renderer
-/// hasn't painted (alpha 0) then shows the windows behind. The app is opaque throughout.
+/// hasn't painted (alpha 0) then shows the windows behind. The app is opaque throughout, or
+/// lets only a system backdrop through (`backdrop`).
 pub fn opaque(h: Handle) -> Result<(), String> {
     let off = DWM_BLURBEHIND {
         dwFlags: DWM_BB_ENABLE,
@@ -115,6 +117,75 @@ pub fn opaque(h: Handle) -> Result<(), String> {
     };
     // SAFETY: a live HWND and a filled-in DWM_BLURBEHIND.
     unsafe { DwmEnableBlurBehindWindow(h.hwnd(), &off) }.map_err(|e| e.message())
+}
+
+// Declared here rather than turning on the `windows` crate's `Win32_UI_Controls` for MARGINS.
+#[repr(C)]
+struct Margins {
+    left: i32,
+    right: i32,
+    top: i32,
+    bottom: i32,
+}
+
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmExtendFrameIntoClientArea(hwnd: HWND, margins: *const Margins) -> windows::core::HRESULT;
+}
+
+/// Puts `backdrop` under the window, or takes it away (`None`: the window's own ground, as
+/// before). With one, DWM draws the material behind the whole window, the frame extended over
+/// the client area, so the client area's alpha lets it through (the app's own title bar has
+/// taken the caption out of the frame; with Windows' caption, it runs through that too). The
+/// window stays `opaque`'s otherwise: blur-behind off, so only the frame's material shows
+/// through, never the windows behind. The caption's colour must be Windows' own meanwhile
+/// (`title_bar(.., None)`), or it covers the material. Windows 11 22H2 and later
+/// (`Feature::Backdrop`); earlier builds refuse the attribute.
+pub fn backdrop(h: Handle, backdrop: Option<Backdrop>) -> Result<(), String> {
+    use windows::Win32::Graphics::Dwm::{
+        DWMSBT_AUTO, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW, DWMSBT_TRANSIENTWINDOW,
+        DWMWA_SYSTEMBACKDROP_TYPE,
+    };
+    let (kind, inset) = match backdrop {
+        None => (DWMSBT_AUTO, 0),
+        Some(Backdrop::Mica) => (DWMSBT_MAINWINDOW, -1),
+        Some(Backdrop::MicaAlt) => (DWMSBT_TABBEDWINDOW, -1),
+        Some(Backdrop::Acrylic) => (DWMSBT_TRANSIENTWINDOW, -1),
+    };
+    let margins = Margins {
+        left: inset,
+        right: inset,
+        top: inset,
+        bottom: inset,
+    };
+    // SAFETY: a live HWND and a MARGINS on the stack.
+    unsafe { DwmExtendFrameIntoClientArea(h.hwnd(), &margins) }
+        .ok()
+        .map_err(|e| e.message())?;
+    set(h, DWMWA_SYSTEMBACKDROP_TYPE, &kind)
+}
+
+/// Windows' "Transparency effects" (Settings > Personalization > Colors): off, a backdrop shows
+/// as its plain colour. On when it can't be read, as Windows has it by default.
+pub fn transparency_effects() -> bool {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    let mut value = 1u32;
+    let mut len = size_of::<u32>() as u32;
+    // SAFETY: the data pointer is `value`, the 4 bytes `len` says it has, and RRF_RT_REG_DWORD
+    // makes the call fail rather than write anything but a DWORD; the names are static
+    // NUL-terminated strings.
+    let res = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            windows::core::w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            windows::core::w!("EnableTransparency"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut value as *mut u32 as *mut c_void),
+            Some(&mut len),
+        )
+    };
+    res.is_err() || value != 0
 }
 
 /// Keeps a window that winit has just made click-through visible and opaque. Winit makes a

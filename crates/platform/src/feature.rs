@@ -34,11 +34,14 @@ pub enum Feature {
     /// Desktop lyrics: a strip kept above other apps, placed by the app, that lets clicks
     /// through when locked.
     DesktopLyrics,
+    /// A system backdrop under the window (Mica, Mica Alt, Acrylic): Windows 11 22H2 (build
+    /// 22621) and later.
+    Backdrop,
 }
 
 impl Feature {
     /// Every feature, in declaration order.
-    pub const ALL: [Feature; 12] = [
+    pub const ALL: [Feature; 13] = [
         Feature::TaskbarButtons,
         Feature::Tray,
         Feature::MiniPlayerPlacement,
@@ -51,13 +54,18 @@ impl Feature {
         Feature::OwnTitleBar,
         Feature::SecretStorage,
         Feature::DesktopLyrics,
+        Feature::Backdrop,
     ];
 }
 
-/// Whether this build's OS has `feature`. Windows has them all.
+/// Whether this build's OS has `feature`. Windows has them all; the system backdrops since
+/// Windows 11 22H2.
 #[cfg(windows)]
 pub fn supports(feature: Feature) -> bool {
+    /// The first build with `DWMWA_SYSTEMBACKDROP_TYPE`.
+    const FIRST_BACKDROP_BUILD: u32 = 22621;
     match feature {
+        Feature::Backdrop => crate::system::build().is_some_and(|b| b >= FIRST_BACKDROP_BUILD),
         Feature::TaskbarButtons
         | Feature::Tray
         | Feature::MiniPlayerPlacement
@@ -96,7 +104,8 @@ pub fn supports(feature: Feature) -> bool {
         Feature::TaskbarButtons
         | Feature::WebViewSignIn
         | Feature::TitleBarColour
-        | Feature::OwnTitleBar => false,
+        | Feature::OwnTitleBar
+        | Feature::Backdrop => false,
     }
 }
 
@@ -133,6 +142,10 @@ mod tests {
                 Feature::DesktopLyrics,
             ];
             if cfg!(target_os = "linux") && on_the_session.contains(&feature) {
+                continue;
+            }
+            // On Windows, by its build: CI's runners may be older than 22H2.
+            if cfg!(windows) && feature == Feature::Backdrop {
                 continue;
             }
             assert_eq!(supports(feature), cfg!(windows), "{feature:?}");

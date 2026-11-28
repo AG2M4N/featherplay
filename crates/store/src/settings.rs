@@ -207,6 +207,11 @@ pub struct Settings {
     /// featherplay's (off by default). Anything but a bool loads as off.
     #[serde(deserialize_with = "lenient")]
     pub system_title_bar: bool,
+    /// "Background" (Settings > Window, Windows 11 22H2 and later): Solid (the default), or a
+    /// system backdrop under the window, Mica, Mica Alt or Acrylic. A value this build doesn't
+    /// know loads as Solid.
+    #[serde(deserialize_with = "lenient")]
+    pub backdrop: Backdrop,
     /// "Look up YouTube directly" (Settings > Playback, off by default): YouTube's hosts are
     /// looked up over DNS over HTTPS instead of the system's DNS (`featherplay_proxy::doh`),
     /// for networks whose DNS sends YouTube abroad. Does nothing through a proxy.
@@ -333,6 +338,18 @@ pub enum Renderer {
     #[default]
     Gpu,
     Software,
+}
+
+/// What's behind the window's ground (`Settings::backdrop`): its own solid colour, or one of
+/// Windows' system backdrops.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Backdrop {
+    #[default]
+    Solid,
+    Mica,
+    MicaAlt,
+    Acrylic,
 }
 
 /// What closing the window does: ask each time until the user picks (the default), quit,
@@ -499,6 +516,7 @@ impl Default for Settings {
             sleep_fade: Settings::SLEEP_FADE,
             tooltips: true,
             system_title_bar: false,
+            backdrop: Backdrop::Solid,
             dns_over_https: false,
             settings_in_suggestions: true,
             shortcuts: true,

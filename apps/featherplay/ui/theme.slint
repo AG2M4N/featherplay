@@ -82,7 +82,39 @@ export global Theme {
     // the bar and panels a step lighter, raised cards lighter again; light is white, with
     // the sidebar, bar and cards in light greys.
     out property <color> ground: pick(#0F0F0F, #FFFFFF);
-    out property <color> surface: pick(#030303, #F7F7F7);      // sidebar
+    out property <color> solid-surface: pick(#030303, #F7F7F7);  // the sidebar (and as the drawer)
+    out property <color> surface: see-through ? side-shade : solid-surface;
+
+    // A system backdrop under the window (Settings › Window › Background, Windows 11 22H2 and
+    // later): 0 none (Solid), 1 Mica, 2 Mica Alt, 3 Acrylic. Rust sets it (`src/backdrop.rs`)
+    // only while DWM really draws one: picked, offered, Transparency effects on, no contrast
+    // theme. Every value the backdrops are tuned by is in this file: this block, the Settings
+    // cards' and dropdowns' fills and `text3`, so a re-tune changes nothing else (the values:
+    // board v2 of 2026-11-28).
+    in-out property <int> backdrop: 0;
+    out property <bool> see-through: backdrop != 0;
+    // The tempering, THE values to tune by eye: how much of `ground` the window keeps over the
+    // backdrop, by material, dark then light, with no tint of its own. The backdrop then shows
+    // as a quiet tint, as in Windows' own apps, not a wash of the wallpaper.
+    out property <float> temper: backdrop == 1 ? between(0.75, 0.15) : backdrop == 2 ? between(0.82, 0.65) : backdrop == 3 ? between(0.85, 0.78) : 1;
+    // The sidebar keeps its step darker than the page: a black veil over the window's tempered
+    // ground (layers blend, so `solid-surface` at `temper` can't take the ground's place there),
+    // as strong as the tempering, so it follows it. Near the board's sidebar on Bloom, and the
+    // window keeps its depth in dark.
+    property <float> side-veil: see-through ? temper * between(0.55, 0.03) : 0;
+    property <color> side-shade: #000000.with-alpha(side-veil);
+    // The material's own colour, as Windows shows it on an inactive window: for `solid-ground`.
+    property <color> material: backdrop == 2 ? pick(#0A0A0A, #DADADA) : pick(#202020, #F3F3F3);
+    // The window's ground: the tempered layer over the backdrop. It's the window's background,
+    // which the renderer clears each frame's damage to: one layer, nothing drawn on top of it.
+    out property <color> window-ground: see-through ? ground.with-alpha(temper) : ground;
+    // The ground where a part fills it again over the window's own (the top bar's page part):
+    // none on a backdrop, where a second layer would double the tempering.
+    out property <color> ground-fill: see-through ? transparent : ground;
+    // The ground as it shows over the backdrop, opaque, near enough: for what has to hide
+    // content under it or is baked with the ground (the scrims content scrolls under, the
+    // artist photo's foot, Home's card corners). On Solid, the ground.
+    out property <color> solid-ground: see-through ? ground.mix(material, temper) : ground;
     // The player bar: tinted, subtly, with the cover's hue while the accent follows it.
     out property <color> plain-bar: pick(#181818, #F7F7F7);
     out property <color> bar: follow ? follow-bar : plain-bar;
@@ -92,12 +124,13 @@ export global Theme {
     // Settings' cards by topic, named apart from the panels so a Mica backdrop can take the
     // ground round them (`settings-ground`, the window's own ground today) and WinUI-like
     // fills the cards, without touching a layout.
+    // On a backdrop the cards take WinUI's card fill: white over the tempered ground.
     out property <color> settings-ground: ground;
-    out property <color> settings-card: panel;
+    out property <color> settings-card: see-through ? pick(#FFFFFF0C, #FFFFFFB3) : panel;
     out property <color> settings-card-edge: card-edge;
     // A setting's dropdown (Settings' lists of choices): its fill at rest, none today, and its
     // 1 px edge. Named so a Mica backdrop can give it WinUI's control fill.
-    out property <color> dropdown: transparent;
+    out property <color> dropdown: see-through ? pick(#FFFFFF0F, #FFFFFFB3) : transparent;
     out property <color> dropdown-edge: field-edge;
     // The menus (the song, lyrics, account, sidebar, Shortcuts and album menus, Settings'
     // choices, Explore's countries): a step above the panels and cards they open over, which
@@ -260,7 +293,9 @@ export global Theme {
     in-out property <color> field-text2-light: #606060;
     property <color> field-text2: pick(field-text2-dark, field-text2-light);
     out property <color> text2: Frame.full-page ? field-text2 : base-text2;
-    out property <color> text3: Frame.full-page ? field-text2 : pick(#909090, #6B6B6B);
+    // On a backdrop, light level 3 a step stronger: the wallpaper can darken what's under it
+    // (4.5:1 or more on the board's worst pixels, 2026-11-28).
+    out property <color> text3: Frame.full-page ? field-text2 : pick(#909090, see-through ? #686868 : #6B6B6B);
     // The filled button (Play, the current chip): a white pill with black text on dark,
     // a black pill with white text on light.
     out property <color> solid: pick(#FFFFFF, #0F0F0F);

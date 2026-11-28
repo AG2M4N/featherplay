@@ -107,7 +107,7 @@ component Banner inherits Rectangle {
     // The photo's size and ground, told to Rust, which makes the photo for them.
     property <int> px-w: ceil(root.width / 1phx);
     property <int> px-h: ceil(root.height / 1phx);
-    property <color> ground: Theme.ground;
+    property <color> ground: Theme.solid-ground;
     function tell() {
         ArtistData.banner-size(root.px-w, root.px-h, root.ground);
     }
@@ -119,7 +119,7 @@ component Banner inherits Rectangle {
     // photo has it baked in; this one is for the grey until then, the photo fading in over it.
     Rectangle {
         visible: photo.opacity < 1;
-        background: @linear-gradient(180deg, Theme.ground.transparentize(1) 0%, Theme.ground.transparentize(0.9) 30%, Theme.ground.transparentize(0.3) 65%, Theme.ground 100%);
+        background: @linear-gradient(180deg, root.ground.transparentize(1) 0%, root.ground.transparentize(0.9) 30%, root.ground.transparentize(0.3) 65%, root.ground 100%);
     }
     // Drawn at its own size, opaque and unscaled: it's made for the banner. Until one for a
     // new size comes (a resize), the last one covers the banner from the top, scaled.

@@ -1154,6 +1154,7 @@ fn run_window(
         if let Some(ui) = weak.upgrade() {
             crate::title_bar::install(&ui, handle);
             crate::title_bar::colours(&ui, handle);
+            crate::backdrop::install(&ui, handle, crate::pages::settings::backdrop());
             c.set_scale(ui.window().scale_factor());
             if let Err(e) = chrome::set_icon(handle, ui.window().scale_factor()) {
                 log!("window icon: {e}");
@@ -1258,6 +1259,8 @@ fn run_window(
             if let Err(e) = chrome::set_icon(handle, ui.window().scale_factor()) {
                 log!("window icon: {e}");
             }
+            // Transparency effects switched in Windows come with it too.
+            crate::backdrop::apply(&ui, Some(handle), crate::pages::settings::backdrop());
         });
         if let Err(e) = watched {
             log!("icon on theme change: {e}");

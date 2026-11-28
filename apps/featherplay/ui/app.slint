@@ -118,7 +118,8 @@ export component AppWindow inherits Window {
     preferred-height: 800px;
     min-width: 480px;
     min-height: 600px;
-    background: Theme.ground;
+    // On a system backdrop, the tempered layer over it (`Theme.window-ground`).
+    background: Theme.window-ground;
     default-font-family: Theme.body-font;
     default-font-size: Theme.t-body;
     // Immersive mode is the platform's real borderless full-screen state. This two-way link
@@ -653,18 +654,19 @@ export component AppWindow inherits Window {
             // Content scrolling down to the bar dissolves into the ground over the strip just
             // above its top, rather than being cut. It repaints whenever content scrolls under
             // it, so it's only this strip, not the bar's height, and solid bands rather than a
-            // gradient with alpha, the costliest fill to draw.
+            // gradient with alpha, the costliest fill to draw. On a system backdrop the ground
+            // is see-through and a fade to it would be a layer: there the page is cut.
             Bands {
-                visible: !root.full-page;
+                visible: !root.full-page && !Theme.see-through;
                 y: root.bar-top - root.bar-fade;
                 height: root.bar-fade;
                 top: Theme.ground.transparentize(100%);
                 bottom: Theme.ground;
             }
             // Content scrolling up under the bar fades out rather than being cut. At rest the
-            // pages' top padding is blank ground, so the fade is invisible.
+            // pages' top padding is blank ground, so the fade is invisible. Cut on a backdrop.
             Bands {
-                visible: !root.full-page && !root.under-top && !root.no-top;
+                visible: !root.full-page && !root.under-top && !root.no-top && !Theme.see-through;
                 y: Theme.top-bar-h;
                 height: Theme.s4;
                 count: 16;
@@ -742,6 +744,9 @@ export component AppWindow inherits Window {
             visible: root.drawer ? root.d-out < 1 : !root.full-page;
             rail: root.rail && !root.drawer;
             drawer: root.drawer;
+            // On a system backdrop the sidebar is see-through (`Theme.surface`), but as the
+            // drawer over its scrim it stays solid.
+            background: root.drawer ? Theme.solid-surface : Theme.surface;
             picked => { root.close-drawer(false); }
             escaped => { root.close-drawer(true); }
         }
@@ -838,9 +843,10 @@ export component AppWindow inherits Window {
                 // Beside the page, the panel's foot ends in the ground as the page's does: its
                 // rows dissolve over the same strip above the bar, and under the bar's row it's
                 // the ground, so the bar floats on one ground from edge to edge and its colour
-                // never meets the panel's grey.
+                // never meets the panel's grey. On a backdrop the rows are cut, and the ground
+                // under the bar is the solid one that matches the window's (`solid-ground`).
                 Bands {
-                    visible: !root.sheet;
+                    visible: !root.sheet && !Theme.see-through;
                     y: root.bar-top - root.bar-fade;
                     height: root.bar-fade;
                     top: Theme.ground.transparentize(100%);
@@ -850,7 +856,7 @@ export component AppWindow inherits Window {
                     visible: !root.sheet;
                     y: root.bar-top;
                     height: parent.height - self.y;
-                    background: Theme.ground;
+                    background: Theme.solid-ground;
                 }
             }
         }

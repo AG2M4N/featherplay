@@ -913,9 +913,9 @@ export component NowPlayingPage inherits Rectangle {
     // gradient makes anyway (~1 ms a 4K frame).
     property <float> ground-in: root.shown ? 1 : 0;
     animate ground-in { duration: Theme.t-page; easing: Curves.ease-out; }
-    property <color> ground-top: root.field-top.mix(Theme.ground, root.ground-in);
-    property <color> ground-mid: root.field-mid.mix(Theme.ground, root.ground-in);
-    property <color> ground-low: root.field-low.mix(Theme.ground, root.ground-in);
+    property <color> ground-top: root.field-top.mix(Theme.solid-ground, root.ground-in);
+    property <color> ground-mid: root.field-mid.mix(Theme.solid-ground, root.ground-in);
+    property <color> ground-low: root.field-low.mix(Theme.solid-ground, root.ground-in);
     // The ground `at` that share of the way down the page, as the bands have it.
     pure function ground-at(at: float) -> color {
         return at < 0.55 ? root.ground-top.mix(root.ground-mid, 1 - at / 0.55) : root.ground-mid.mix(root.ground-low, 1 - (at - 0.55) / 0.45);
