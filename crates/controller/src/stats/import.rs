@@ -36,12 +36,16 @@ pub async fn bring_in(
     stop: &AtomicBool,
     mut progress: impl FnMut(u32),
 ) -> Result<u32, String> {
-    super::remove(dir, Some(&|r: &PlayRecord| r.src.is_some())).map_err(|e| e.to_string())?;
-    // From before featherplay's own first line: what came after is in the record already.
-    let mut max_ts = stats::load(dir, i64::MIN / 2, i64::MAX / 2)
-        .iter()
-        .map(|r| r.start)
-        .min();
+    let from = dir.to_path_buf();
+    let mut max_ts = off_worker(move || {
+        super::remove(&from, Some(&|r: &PlayRecord| r.src.is_some()))?;
+        // From before featherplay's own first line: what came after is in the record already.
+        Ok(stats::load(&from, i64::MIN / 2, i64::MAX / 2)
+            .iter()
+            .map(|r| r.start)
+            .min())
+    })
+    .await?;
     let (mut brought, mut refused) = (0u32, 0u32);
     while !stop.load(Ordering::Relaxed) {
         let page = pages.page(max_ts, count).await?;
@@ -58,8 +62,9 @@ pub async fn bring_in(
             break;
         };
         let rows: Vec<PlayRecord> = page.listens.iter().map(|l| record(l, tz)).collect();
-        super::save(dir, &rows).map_err(|e| e.to_string())?;
         brought += rows.len() as u32;
+        let to = dir.to_path_buf();
+        off_worker(move || super::save(&to, &rows)).await?;
         progress(brought);
         if page.listens.len() < count as usize {
             break;
@@ -70,6 +75,17 @@ pub async fn bring_in(
         }
     }
     Ok(brought)
+}
+
+/// `work` on tokio's blocking pool: rewriting the record and reading all of it takes a while
+/// for a long history, and the runtime has only a few workers.
+async fn off_worker<T: Send + 'static>(
+    work: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> Result<T, String> {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(done) => done.map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// The line for a listen brought in.
