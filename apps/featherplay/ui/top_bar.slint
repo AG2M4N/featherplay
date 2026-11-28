@@ -290,7 +290,11 @@ component RoundButton inherits Rectangle {
     border-radius: self.height / 2;
     background: root.filled ? Theme.field-solid : transparent;
     border-width: root.filled ? 1px : 0px;
-    border-color: root.lit ? Theme.field-edge-hover : Theme.field-edge;
+    // Eased as a private property: Slint copies a component whose root animates a public one
+    // into each place it's used.
+    property <brush> edge: root.lit ? Theme.field-edge-hover : Theme.field-edge;
+    animate edge { duration: Theme.t-hover; easing: Curves.ease-hover; }
+    border-color: root.edge;
     accessible-role: button;
     accessible-label: root.label;
     accessible-description: root.description;
@@ -298,7 +302,6 @@ component RoundButton inherits Rectangle {
     accessible-expandable: root.expandable;
     accessible-expanded: root.open;
     accessible-action-default => { root.activated(false); }
-    animate border-color { duration: Theme.t-hover; easing: Curves.ease-hover; }
     fs := FocusScope {
         enabled: root.visible && root.enabled;
         focus-on-click: false;
