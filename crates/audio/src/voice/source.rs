@@ -401,7 +401,8 @@ impl RingSource {
             v.played_frame.store(front, Ordering::Relaxed);
         }
         v.front_frame.store(front + n / ch, Ordering::Relaxed);
-        if write - (read + n) < slots.len() / 2 {
+        // Below three quarters full: the decoder tops it up (`RING`).
+        if write - (read + n) < slots.len() / 4 * 3 {
             v.cv.notify_one();
         }
         if !v.started.swap(true, Ordering::Relaxed) {
