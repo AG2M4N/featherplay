@@ -170,7 +170,7 @@ pub fn confirm_with(ctx: &Rc<Ctx>, rater: impl Rater + 'static) {
     // `--snapshot` and the tests wait for it as for a load.
     let busy = Busy::start();
     let c = ctx.clone();
-    let spawned = slint::spawn_local(async move {
+    let spawned = crate::app::spawn_local(async move {
         let said = run(&c, &job, &rater).await;
         c.toast(&said);
         if let Some(ui) = c.window() {

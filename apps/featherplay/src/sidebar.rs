@@ -282,7 +282,7 @@ fn load_library(ctx: &Rc<Ctx>) {
             Kept::load(&LibraryCache::new(&Paths::resolve()), &key)
         });
         let c = ctx.clone();
-        let spawned = slint::spawn_local(async move {
+        let spawned = crate::app::spawn_local(async move {
             let kept = task.await.unwrap_or_default();
             let current = LIBRARY.with_borrow_mut(|l| {
                 let current = l.session == session;

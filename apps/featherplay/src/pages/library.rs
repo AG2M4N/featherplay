@@ -241,7 +241,7 @@ fn show_cached(ctx: &Rc<Ctx>, tab: LibraryTab, started: Instant) {
         Lists::read(&LibraryCache::new(&paths), &key, tab)
     });
     let ctx = ctx.clone();
-    let spawned = slint::spawn_local(async move {
+    let spawned = crate::app::spawn_local(async move {
         let cached = task.await.ok().flatten();
         let current = visit == ctx.visit() && generation_then == generation();
         if let Some(lists) = cached

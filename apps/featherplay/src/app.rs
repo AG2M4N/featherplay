@@ -396,7 +396,7 @@ impl Ctx {
         let busy = Busy::start();
         self.spawn(move |source| work(source, parts), None, |_, _, ()| {});
         let ctx = self.clone();
-        let spawned = slint::spawn_local(async move {
+        let spawned = spawn_local(async move {
             while let Some(part) = arrived.recv().await {
                 let Some(ui) = ctx.window() else { break };
                 if apply(&ctx, &ui, part).is_break() {
@@ -453,7 +453,7 @@ impl Ctx {
         let busy = Busy::start();
         let task = self.catalog.runtime().spawn(work(self.catalog.source()));
         let ctx = self.clone();
-        let spawned = slint::spawn_local(async move {
+        let spawned = spawn_local(async move {
             let result = task.await;
             match result {
                 Ok(value) => {
@@ -480,6 +480,15 @@ type BoxedWork =
     Box<dyn FnOnce(Source) -> Pin<Box<dyn Future<Output = Box<dyn Any + Send>> + Send>>>;
 /// A load's `apply`, on the UI thread with the work's result.
 type BoxedApply = Box<dyn FnOnce(&Rc<Ctx>, &AppWindow, Box<dyn Any + Send>)>;
+
+/// `slint::spawn_local` for the UI thread's own tasks, boxed: Slint's executor code is
+/// compiled once for all of them rather than once for each.
+pub fn spawn_local(
+    task: impl Future<Output = ()> + 'static,
+) -> Result<slint::JoinHandle<()>, slint::EventLoopError> {
+    let task: Pin<Box<dyn Future<Output = ()>>> = Box::pin(task);
+    slint::spawn_local(task)
+}
 
 /// Connects the frame to `ctx`: navigation, the sidebar, the bar, the panel, the pages.
 pub fn wire(ctx: &Rc<Ctx>, ui: &AppWindow) {

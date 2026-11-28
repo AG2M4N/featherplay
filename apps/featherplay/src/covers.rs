@@ -661,7 +661,7 @@ impl Covers {
         );
         let this = self.clone();
         let stuck = key.clone();
-        let spawned = slint::spawn_local(async move {
+        let spawned = crate::app::spawn_local(async move {
             let result = task.await.unwrap_or_else(|e| Err(format!("task: {e}")));
             this.finish(key, result);
             drop(busy);

@@ -222,7 +222,7 @@ pub(super) fn show_cached(ctx: &Rc<Ctx>) {
         LibraryCache::new(&Paths::resolve()).load::<CachedFeed>(&key, LibraryList::Home)
     });
     let ctx = ctx.clone();
-    let spawned = slint::spawn_local(async move {
+    let spawned = crate::app::spawn_local(async move {
         let cached = task.await.ok().flatten();
         let shelves = cached.and_then(|c| c.usable(SystemTime::now()));
         let current = STATE.with(|s| {
