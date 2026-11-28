@@ -80,14 +80,17 @@ export component Card inherits Rectangle {
         horizontal-alignment: root.item.round ? center : left;
     }
     // The veil can vanish on very dark or pale art; the underlined title shows on any cover.
+    // It comes and goes with the veil, rather than at once.
+    property <float> underline: ta.has-hover ? 1 : 0;
+    animate underline { duration: Theme.t-hover; }
     Rectangle {
-        visible: ta.has-hover;
+        visible: root.underline > 0;
         property <length> w: min(root.size, title.preferred-width);
         x: root.item.round ? (root.size - self.w) / 2 : 0px;
         y: root.art-h + Theme.card-text-gap + 18px;
         width: self.w;
         height: 1px;
-        background: Theme.text1;
+        background: Theme.text1.transparentize(1 - root.underline);
     }
     Body {
         visible: root.subtitle;
