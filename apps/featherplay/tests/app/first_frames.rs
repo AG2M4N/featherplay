@@ -97,6 +97,55 @@ fn up_next_slides_repaint_only_its_strip() {
     }
 }
 
+/// The sidebar folding and unfolding from its toggle slides only the sidebar's column (and
+/// the row's part above it): the page moves once, at the slide's start folding and at its
+/// end unfolding, so at most one frame each way repaints the whole window. The frame after
+/// that one and the playing marks' ticks repaint more (measured 2026-11-28: 73 % and 23 %),
+/// so the slide is judged by its typical frame, 9 % (the full sidebar's column at 150 %).
+#[test]
+fn the_sidebars_slide_repaints_only_its_column() {
+    let scene = playing_4k();
+    show(&scene, "home");
+    for label in ["Collapse", "Expand"] {
+        crate::support::label::act(&scene, "Sidebar");
+        let frames: Vec<Frame1> = (0..100).map(|_| step(&scene)).collect();
+        let whole = frames
+            .iter()
+            .filter(|f| f.damaged as f64 >= 0.9 * WINDOW)
+            .count();
+        let mut shares: Vec<f64> = frames
+            .iter()
+            .filter(|f| f.damaged > 0)
+            .map(|f| f.damaged as f64 / WINDOW * 100.0)
+            .collect();
+        let series: Vec<String> = shares.iter().map(|s| format!("{s:.0}")).collect();
+        println!(
+            "{label}, % of the window per frame drawn: {}",
+            series.join(" ")
+        );
+        // Unfolding, nothing the page reads changes at the click: its first frame is the
+        // sidebar's alone.
+        if label == "Expand" {
+            assert!(
+                shares[0] < 15.0,
+                "unfolding's first frame repainted {:.1} %",
+                shares[0]
+            );
+        }
+        shares.sort_by(f64::total_cmp);
+        let typical = shares.get(shares.len() / 2).copied().unwrap_or(0.0);
+        assert!(
+            whole <= 1,
+            "{label}: {whole} frames repainted the whole window"
+        );
+        assert!(shares.len() > 5, "{label}: the sidebar didn't slide");
+        assert!(
+            typical < 15.0,
+            "{label}: its typical frame repainted {typical:.1} %"
+        );
+    }
+}
+
 /// Settings: its first show in the session (the fonts and glyphs only it uses, then the page),
 /// then shown again. Nothing but the ceilings, which a debug build doesn't hold.
 #[test]

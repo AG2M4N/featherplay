@@ -99,9 +99,10 @@ fn the_own_title_bar_is_the_default_on_windows_and_windows_one_takes_its_buttons
         (1280.0, 48.0, 46.0)
     );
     assert!(label::shows(&scene, "Minimise") && label::shows(&scene, "Maximise"));
-    // The hit test leaves Back, Forward and the field to the app, and nothing else in the row.
-    let spans = in_row(&scene, &["Back", "Forward", "Search settings"]);
-    assert_eq!(spans.len(), 3, "{spans:?}");
+    // The hit test leaves the sidebar's toggle, Back, Forward and the field to the app, and
+    // nothing else in the row.
+    let spans = in_row(&scene, &["Sidebar", "Back", "Forward", "Search settings"]);
+    assert_eq!(spans.len(), 4, "{spans:?}");
 
     // Windows' own title bar: no window buttons in the window; back again.
     data.invoke_toggled(SettingKey::SystemTitleBar, true);

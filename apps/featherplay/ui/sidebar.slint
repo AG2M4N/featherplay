@@ -5,13 +5,16 @@
 // `Theme.drawer-below`, the full sidebar as a drawer over the page (`drawer`), opened by the
 // top bar's menu button, which takes the keys while it's open: Up, Down, Tab and Shift+Tab
 // move through its entries, Home and End to the ends, Enter opens one, Escape closes it.
-// Filled by `src/sidebar.rs`. Search is the top bar's (top_bar.slint).
+// The user can fold it to the rail at any width (issue #19): it slides between the two (`k`),
+// its labels fading first or last (`o`), and on the rail each entry names itself in a tip
+// beside it (`SideTip`). Filled by `src/sidebar.rs`. Search is the top bar's (top_bar.slint).
 import { ListView } from "list_view.slint";
 import { Theme, Icons, Curves } from "theme.slint";
 import { CardItem, ItemKind, Icon, Body, Cover, IconButton, Pill, PageIntent } from "parts.slint";
 import { Nav, PageKind } from "nav.slint";
 import { AccountMenu } from "account_menu.slint";
 import { PlaylistMenu } from "playlist_menu.slint";
+import { SideTip } from "bar_tip.slint";
 
 export global SidebarData {
     // The library playlists in the library's order (the song menu's Add to playlist).
@@ -105,11 +108,38 @@ component SideChips inherits Rectangle {
     }
 }
 
+// Names a rail's entry under the pointer in the tip beside the rail, centred on it (`key`
+// tells the entries apart). Its users hide the tip on a press.
+component RailHover inherits TouchArea {
+    in property <bool> rail;
+    in property <string> key;
+    in property <string> name;
+    in property <string> hint;
+    mouse-cursor: pointer;
+    changed has-hover => {
+        if self.has-hover && root.rail {
+            SideTip.enter(root.key, root.name, root.hint, Theme.rail-w + Theme.s2, self.absolute-position.y + self.height / 2, false);
+        } else {
+            SideTip.leave(root.key);
+        }
+    }
+}
+
+// A label's width beside the full sidebar's cover column, kept while the sidebar narrows so
+// the label is clipped at its edge, never elided again on a frame of the slide.
+global Side {
+    out property <length> label-w: Theme.sidebar-w - 16px - 52px;
+}
+
 component NavItem inherits Rectangle {
     in property <string> icon;
     in property <string> label;
     in property <bool> active;
+    // At rest on the rail: it names itself in a tip.
     in property <bool> rail;
+    // How far the sidebar is toward the rail (0 full, 1 the rail), and the label's opacity.
+    in property <float> k;
+    in property <float> o: 1;
     // The drawer's keyboard cursor is on it: the focus ring.
     in property <bool> ring;
     callback clicked();
@@ -124,27 +154,33 @@ component NavItem inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := RailHover {
+        rail: root.rail;
+        key: root.label;
+        name: root.label;
         clicked => { root.clicked(); }
         pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                SideTip.dismiss();
+            }
             if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
                 root.right-clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
     }
+    // The icon's axis glides from 30 px (the full sidebar's) to 36 (the rail's middle).
     Icon {
-        x: root.rail ? (parent.width - self.width) / 2 : 12px;
+        x: 12px + 6px * root.k;
         commands: root.icon;
         stroke: root.active ? Theme.text1 : Theme.text2;
     }
     Body {
-        visible: !root.rail;
+        visible: root.o > 0;
         x: 44px;
-        width: parent.width - 52px;
+        width: Side.label-w;
         height: parent.height;
         text: root.label;
-        color: root.active ? Theme.text1 : Theme.text2;
+        color: (root.active ? Theme.text1 : Theme.text2).transparentize(1 - root.o);
         font-weight: root.active ? 600 : 400;
         vertical-alignment: center;
     }
@@ -158,7 +194,13 @@ component NavItem inherits Rectangle {
 }
 
 export component Sidebar inherits Rectangle {
-    in property <bool> rail: false;
+    // How far it is toward the icon rail: 0 the full sidebar, 1 the rail, eased between as it
+    // slides (app.slint); and its labels' opacity, which fade out first and in last.
+    in property <float> k: 0;
+    in property <float> o: 1;
+    // At rest as the rail; `labelled` while it shows any of its labels.
+    property <bool> rail: root.k >= 1;
+    property <bool> labelled: root.k < 1;
     // Shown as the drawer over the page: a hairline at its edge, a soft shadow past it, and the
     // keys while it's open.
     in property <bool> drawer: false;
@@ -302,11 +344,16 @@ export component Sidebar inherits Rectangle {
     property <length> chips-y: root.liked-y + 40px + Theme.s3;
     property <length> chips-h: 28px;
     // The Playlists chip's first row, New playlist, sits above the list (not on the rail).
-    property <bool> new-row: !root.rail && !SidebarData.signed-out && SidebarData.chip == 0;
-    property <length> list-top: root.rail ? root.liked-y + 48px : root.chips-y + root.chips-h + Theme.s3 + (root.new-row ? 40px : 0px);
+    property <bool> new-row: root.labelled && !SidebarData.signed-out && SidebarData.chip == 0;
+    // On the rail the list rises to under Liked songs, with the sidebar's edge.
+    property <length> list-full: root.chips-y + root.chips-h + Theme.s3 + (root.new-row ? 40px : 0px);
+    property <length> list-top: root.list-full + (root.liked-y + 48px - root.list-full) * root.k;
     property <length> list-bottom: root.foot - 128px;
-    width: root.rail ? Theme.rail-w : Theme.sidebar-w;
+    width: Theme.sidebar-w - (Theme.sidebar-w - Theme.rail-w) * root.k;
     background: Theme.surface;
+    // Its labels keep their width as it narrows, clipped at its edge. Not when full, where the
+    // drawer's shadow lies past it.
+    clip: root.k > 0;
     // As the drawer, a soft shadow past its hairline edge lifts it off the dimmed page (the
     // other edges are off the window). It slides with the drawer: one blur, made once.
     drop-shadow-blur: root.drawer ? 32px : 0px;
@@ -317,6 +364,8 @@ export component Sidebar inherits Rectangle {
         y: root.lead;
         width: root.item-w;
         rail: root.rail;
+        k: root.k;
+        o: root.o;
         icon: Icons.home;
         label: @tr("Home");
         active: Nav.page == PageKind.home;
@@ -328,6 +377,8 @@ export component Sidebar inherits Rectangle {
         y: root.lead + 40px;
         width: root.item-w;
         rail: root.rail;
+        k: root.k;
+        o: root.o;
         icon: Icons.library;
         label: @tr("Library");
         active: Nav.page == PageKind.library;
@@ -339,6 +390,8 @@ export component Sidebar inherits Rectangle {
         y: root.lead + 80px;
         width: root.item-w;
         rail: root.rail;
+        k: root.k;
+        o: root.o;
         icon: SideIcons.explore;
         label: @tr("Explore");
         active: Nav.page == PageKind.explore || Nav.page == PageKind.mood;
@@ -350,6 +403,8 @@ export component Sidebar inherits Rectangle {
         y: root.lead + 120px;
         width: root.item-w;
         rail: root.rail;
+        k: root.k;
+        o: root.o;
         icon: Icons.history;
         label: @tr("History");
         active: Nav.page == PageKind.history;
@@ -371,6 +426,8 @@ export component Sidebar inherits Rectangle {
         y: root.liked-y;
         width: root.item-w;
         rail: root.rail;
+        k: root.k;
+        o: root.o;
         icon: Icons.heart;
         label: @tr("Liked songs");
         active: Nav.page == PageKind.playlist && Nav.page-id == "LM";
@@ -386,10 +443,11 @@ export component Sidebar inherits Rectangle {
     }
 
     SideChips {
-        visible: !root.rail && !SidebarData.signed-out;
+        visible: root.labelled && root.o > 0 && !SidebarData.signed-out;
+        opacity: root.o;
         x: root.chips-x;
         y: root.chips-y;
-        width: parent.width - 2 * root.chips-x;
+        width: Theme.sidebar-w - 2 * root.chips-x;
         height: root.chips-h;
         labels: [@tr("Playlists"), @tr("Albums"), @tr("Artists")];
         active: SidebarData.chip;
@@ -399,7 +457,8 @@ export component Sidebar inherits Rectangle {
     // New playlist: a quiet plus tile in the cover column, the label in text2. It opens New
     // playlist's dialog; the new playlist then opens. Placed by hand, so shown rather than made.
     Rectangle {
-        visible: root.new-row;
+        visible: root.new-row && root.o > 0;
+        opacity: root.o;
         x: root.inset;
         y: root.list-top - 40px;
         width: root.item-w;
@@ -430,7 +489,7 @@ export component Sidebar inherits Rectangle {
         }
         Body {
             x: 44px;
-            width: parent.width - 52px;
+            width: Side.label-w;
             height: parent.height;
             text: @tr("New playlist");
             color: Theme.text2;
@@ -480,18 +539,24 @@ export component Sidebar inherits Rectangle {
                     kind: p.kind;
                     id: p.id;
                 }
-                pta := TouchArea {
-                    mouse-cursor: pointer;
+                pta := RailHover {
+                    rail: root.rail;
+                    key: p.id;
+                    name: p.title;
+                    hint: p.subtitle;
                     clicked => { root.activate(root.first-entry + i); }
                     // The playlist menu, at the pointer.
                     pointer-event(e) => {
+                        if e.kind == PointerEventKind.down {
+                            SideTip.dismiss();
+                        }
                         if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
                             PlaylistMenu.show(p, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, self.absolute-position.y + self.mouse-y);
                         }
                     }
                 }
                 Cover {
-                    x: root.rail ? (parent.width - self.width) / 2 : 10px;
+                    x: 10px + 6px * root.k;
                     y: 8px;
                     width: 24px;
                     height: 24px;
@@ -500,17 +565,18 @@ export component Sidebar inherits Rectangle {
                     source: p.cover;
                 }
                 Body {
-                    visible: !root.rail;
+                    visible: root.o > 0;
                     x: 44px;
-                    width: parent.width - 52px - (entry.pinned ? 20px : 0px);
+                    width: Side.label-w - (entry.pinned ? 20px : 0px);
                     height: parent.height;
                     text: p.title;
-                    color: parent.active ? Theme.text1 : Theme.text2;
+                    color: (parent.active ? Theme.text1 : Theme.text2).transparentize(1 - root.o);
                     vertical-alignment: center;
                 }
                 Icon {
-                    visible: !root.rail && entry.pinned;
-                    x: parent.width - self.width - 10px;
+                    visible: root.o > 0 && entry.pinned;
+                    opacity: root.o;
+                    x: Theme.sidebar-w - 2 * root.inset - self.width - 10px;
                     y: (parent.height - self.height) / 2;
                     width: 14px;
                     height: 14px;
@@ -529,10 +595,11 @@ export component Sidebar inherits Rectangle {
         }
     }
     Body {
-        visible: !root.rail && !SidebarData.signed-out && SidebarData.items.length == 0 && SidebarData.empty-text != "";
+        visible: root.labelled && root.o > 0 && !SidebarData.signed-out && SidebarData.items.length == 0 && SidebarData.empty-text != "";
+        opacity: root.o;
         x: 20px;
         y: root.list-top + 4px;
-        width: parent.width - 40px;
+        width: Theme.sidebar-w - 40px;
         text: SidebarData.empty-text;
         font-size: Theme.t-meta;
         color: Theme.text2;
@@ -544,9 +611,10 @@ export component Sidebar inherits Rectangle {
     Rectangle {
         x: root.inset + 4px;
         y: root.chips-y;
-        width: parent.width - 2 * self.x;
+        width: Theme.sidebar-w - 2 * self.x;
         height: card.preferred-height;
-        visible: !root.rail && SidebarData.signed-out && self.y + self.height <= root.foot - 120px - Theme.s2;
+        visible: root.labelled && root.o > 0 && SidebarData.signed-out && self.y + self.height <= root.foot - 120px - Theme.s2;
+        opacity: root.o;
         border-radius: Theme.r-l;
         background: Theme.panel;
         border-width: 1px;
@@ -604,6 +672,8 @@ export component Sidebar inherits Rectangle {
         y: root.foot - 120px;
         width: root.item-w;
         rail: root.rail;
+        k: root.k;
+        o: root.o;
         icon: Icons.gear;
         label: @tr("Settings");
         active: Nav.page == PageKind.settings || Nav.page == PageKind.about;
@@ -630,12 +700,18 @@ export component Sidebar inherits Rectangle {
             : SidebarData.display-name != "" ? @tr("Account, {}", SidebarData.display-name) : @tr("Account");
         accessible-action-default => { root.account-clicked(); }
         animate background { duration: Theme.t-hover; }
-        ata := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.account-clicked(); }
+        ata := RailHover {
+            rail: root.rail;
+            key: "account";
+            name: !SidebarData.signed-in ? @tr("Sign in") : (SidebarData.display-name != "" ? SidebarData.display-name : @tr("Account"));
+            hint: SidebarData.signed-in && SidebarData.display-name != "" ? SidebarData.handle : "";
+            clicked => {
+                SideTip.dismiss();
+                root.account-clicked();
+            }
         }
         Rectangle {
-            x: root.rail ? (parent.width - self.width) / 2 : 6px;
+            x: 6px + 6px * root.k;
             y: (parent.height - self.height) / 2;
             width: 32px;
             height: 32px;
@@ -663,9 +739,10 @@ export component Sidebar inherits Rectangle {
                 source: SidebarData.avatar;
             }
         }
-        if !root.rail: VerticalLayout {
+        if root.labelled: VerticalLayout {
             x: 44px;
-            width: parent.width - 52px;
+            width: Side.label-w;
+            opacity: root.o;
             alignment: center;
             spacing: 1px;
             if SidebarData.display-name != "": Body {

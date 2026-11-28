@@ -38,6 +38,7 @@ import { CloseDialog, CloseChoice } from "close_dialog.slint";
 import { AgeNote, AgeNoteLayer } from "age_note.slint";
 import { LastfmNote, LastfmNoteLayer } from "lastfm_note.slint";
 import { Shortcuts, ShortcutKind } from "shortcuts.slint";
+import { SideTipLayer } from "bar_tip.slint";
 import { Immersive, LyricsMenu, LyricsMenuLayer, LyricsChoose, LyricsChooseLayer, LyricsResetLayer } from "lyrics_menu.slint";
 import { ChoiceMenu, ChoiceMenuLayer } from "choice_menu.slint";
 
@@ -145,15 +146,23 @@ export component AppWindow inherits Window {
             Frame.sheet-open = false;
         }
     }
+    // Where the rail is forced (below `wide-min`, or while Up next needs the room), the
+    // sidebar's toggle opens the full sidebar over the page: the rail widens to it under the
+    // row at the window's top, as the toggle unfolds it on a wide window, but the page stays.
+    property <bool> drawer-able: root.drawer || root.forced;
     // Widened past it with the drawer open: the sidebar is back beside the page, and the keys
     // come back to the window.
-    changed drawer => {
-        if !root.drawer && Frame.drawer-open {
+    changed drawer-able => {
+        if !root.drawer-able && Frame.drawer-open {
             Frame.drawer-open = false;
             keys.focus();
         }
     }
-    property <bool> drawer-shown: root.drawer && Frame.drawer-open && !root.full-page;
+    property <bool> drawer-shown: root.drawer-able && Frame.drawer-open && !root.full-page;
+    // The full sidebar is open over the forced rail; `lifted` while it is or slides back:
+    // the drawer's shadow and edge, and the keys.
+    property <bool> over-open: root.drawer-shown && !root.drawer;
+    property <bool> lifted: root.over-open || (root.forced && !root.drawer && root.side-k < 1);
     property <bool> sheet-shown: root.sheet && Frame.sheet-open;
     // Keyboard actions don't animate: a drawer opened with the keys is there at once, and
     // Escape closes the drawer or the sheet at once. A click or the bar's button eases them.
@@ -181,6 +190,7 @@ export component AppWindow inherits Window {
     function open-drawer(by-key: bool) {
         root.drawer-by-key = by-key;
         root.drawer-snap = false;
+        root.side-sliding = !root.drawer && !by-key && Theme.moving;
         Frame.drawer-open = true;
         sidebar.take-keys(by-key);
     }
@@ -191,6 +201,7 @@ export component AppWindow inherits Window {
             return;
         }
         root.drawer-snap = by-key;
+        root.side-sliding = !root.drawer && !by-key && Theme.moving;
         Frame.drawer-open = false;
         if root.drawer-by-key && !root.no-top && !root.full-page {
             top-bar.focus-menu();
@@ -224,8 +235,71 @@ export component AppWindow inherits Window {
     // the slide's first frame though nothing folds, and the whole window repainted there
     // (`tests/app/first_frames.rs`).
     property <bool> fold: root.width - Theme.sidebar-w - root.panel-w < Theme.page-min-w && root.panel-in && root.panel-shown;
-    property <bool> rail: !root.wide || root.fold;
+    property <bool> forced: !root.wide || root.fold;
+    // The page's room beside the sidebar: the rail's where it's forced or the user folded the
+    // sidebar (issue #19), and while an unfolding slide runs (`side-opening`).
+    property <bool> rail: root.forced || Frame.sidebar-collapsed;
     property <length> side-w: root.full-page || root.drawer ? 0px : (root.rail ? Theme.rail-w : Theme.sidebar-w);
+    // The toggle's slide, the Up next panel's way: the page is laid out once, never on a frame
+    // of it, and only the sidebar's column repaints. Collapsing, the page moves at once and
+    // the sidebar narrows over it, uncovering it (40-280 ms), its labels gone by 90 ms;
+    // expanding, the sidebar widens over the page (0-240 ms), which moves as it arrives, and
+    // the labels come in over 160-300 ms. Only from a click with motion on (`side-sliding`):
+    // from the keys, with Windows' animations off and as the window resizes, it's at once.
+    property <bool> side-sliding;
+    // Unfolding by a click: the sidebar slides to full while `Frame.sidebar-collapsed`, which
+    // the page reads, stays set until it has arrived. Nothing the page reads changes at the
+    // click, so its first frames repaint only the sidebar (`tests/app/first_frames.rs`).
+    property <bool> side-opening;
+    // The sidebar folded, as the user sees it.
+    property <bool> chosen-rail: Frame.sidebar-collapsed && !root.side-opening;
+    // How far the sidebar is toward the rail (0 full, 1 the rail), and its labels' opacity.
+    // Open over the forced rail, the sidebar is full again.
+    property <bool> k-rail: (root.forced && !root.over-open) || root.chosen-rail;
+    property <float> side-k: root.k-rail ? 1 : 0;
+    animate side-k {
+        duration: root.side-sliding ? Theme.t-panel : 0ms;
+        delay: root.side-sliding && root.k-rail ? 40ms : 0ms;
+        easing: Curves.ease-drawer;
+    }
+    property <float> side-o: root.k-rail ? 0 : 1;
+    animate side-o {
+        duration: root.side-sliding ? (root.k-rail ? 90ms : Theme.t-fast) : 0ms;
+        delay: root.side-sliding && !root.k-rail ? 160ms : 0ms;
+        easing: Curves.ease-out;
+    }
+    changed side-k => {
+        if root.side-k <= 0 && root.side-opening {
+            root.side-opening = false;
+            Frame.sidebar-collapsed = false;
+        }
+        root.slid();
+    }
+    changed side-o => { root.slid(); }
+    function slid() {
+        if root.side-k == (root.k-rail ? 1 : 0) && root.side-o == (root.k-rail ? 0 : 1) {
+            root.side-sliding = false;
+        }
+    }
+    // The toggle (the sidebar toggle, the menu button, Ctrl+B): where the rail is forced, the
+    // drawer opens or closes; elsewhere the sidebar folds or unfolds, and the choice is saved.
+    function toggle-sidebar(by-key: bool) {
+        if root.forced {
+            if root.drawer-shown {
+                root.close-drawer(by-key);
+            } else {
+                root.open-drawer(by-key);
+            }
+            return;
+        }
+        let collapse = !root.chosen-rail;
+        root.side-sliding = !by-key && Theme.moving;
+        root.side-opening = !collapse && root.side-sliding;
+        if collapse || !root.side-opening {
+            Frame.sidebar-collapsed = collapse;
+        }
+        Frame.sidebar-toggled(collapse);
+    }
     // The player bar floats over the bottom of everything (`Theme.bar-inset` in from the
     // edges): the sidebar and the panel run the window's height behind it with their rows
     // ending at its top; the pages end at its top, fading into the ground just above it.
@@ -401,6 +475,16 @@ export component AppWindow inherits Window {
                 Shortcuts.used(ShortcutKind.search-settings);
                 if Nav.page == PageKind.settings && !root.overlay-open {
                     top-bar.focus-search();
+                }
+                return accept;
+            }
+            // The sidebar folded or unfolded, at once; where the rail is forced, the drawer.
+            // Not on Now playing (no sidebar there), nor under a menu or a dialog. A held key
+            // acts once.
+            if e.modifiers.control && !e.modifiers.alt && !e.modifiers.shift && !e.modifiers.meta && (e.text == "b" || e.text == "B") {
+                Shortcuts.used(ShortcutKind.sidebar);
+                if !e.repeat && !root.full-page && (!root.overlay-open || root.drawer-shown) {
+                    root.toggle-sidebar(true);
                 }
                 return accept;
             }
@@ -688,15 +772,14 @@ export component AppWindow inherits Window {
             clear: root.under-top || root.no-top;
             searchable: !root.no-top;
             narrow: root.rail;
+            forced: root.forced;
+            strip-w: root.full-page || root.drawer ? 0px : Theme.sidebar-w - (Theme.sidebar-w - Theme.rail-w) * root.side-k;
+            k: root.side-k;
+            o: root.side-o;
+            expanded: !root.k-rail;
             menu: root.drawer;
             menu-open: root.drawer-shown;
-            menu-pressed(by-key) => {
-                if root.drawer-shown {
-                    root.close-drawer(by-key);
-                } else {
-                    root.open-drawer(by-key);
-                }
-            }
+            menu-pressed(by-key) => { root.toggle-sidebar(by-key); }
             area-h: root.bar-top;
             settings: Nav.page == PageKind.settings;
             submitted(q) => {
@@ -716,9 +799,12 @@ export component AppWindow inherits Window {
         }
 
         // The drawer's scrim, over the page and under the drawer: a click on it closes the
-        // drawer, and the page under it doesn't scroll. Faded through its colour.
+        // drawer, and the page under it doesn't scroll. Faded through its colour. Over the
+        // forced rail, from under the row at the window's top, whose toggle closes it too.
         Rectangle {
-            visible: root.drawer && (root.drawer-shown || root.d-out < 1);
+            visible: root.drawer-able && (root.drawer-shown || root.d-out < 1);
+            y: root.drawer ? 0 : Theme.top-bar-h;
+            height: root.height - self.y;
             background: root.drawer-shown ? Theme.drawer-scrim : Theme.drawer-scrim.transparentize(100%);
             animate background { duration: root.drawer-shown ? (root.drawer-by-key ? 0ms : Theme.t-menu) : (root.drawer-snap ? 0ms : Theme.t-fast); easing: Curves.ease-out; }
             TouchArea {
@@ -742,13 +828,21 @@ export component AppWindow inherits Window {
             lead: root.drawer ? Theme.s3 : Theme.s1;
             clear: Theme.bar-clear;
             visible: root.drawer ? root.d-out < 1 : !root.full-page;
-            rail: root.rail && !root.drawer;
-            drawer: root.drawer;
+            k: root.drawer ? 0 : root.side-k;
+            o: root.drawer ? 1 : root.side-o;
+            drawer: root.drawer || root.lifted;
             // On a system backdrop the sidebar is see-through (`Theme.surface`), but as the
-            // drawer over its scrim it stays solid.
-            background: root.drawer ? Theme.solid-surface : Theme.surface;
+            // drawer over its scrim, or lifted over the page beside the forced rail, it stays
+            // solid.
+            background: root.drawer || root.lifted ? Theme.solid-surface : Theme.surface;
             picked => { root.close-drawer(false); }
             escaped => { root.close-drawer(true); }
+        }
+
+        // The sidebar's tips: the rail's names beside it, the toggle's under it. Its own
+        // layer, as the rail's list clips its rows; the rail's only while it's at rest.
+        SideTipLayer {
+            beside: root.k-rail && !root.side-sliding && !root.full-page;
         }
 
         // The sheet's scrim, over the page and the rail, under the sheet and the bar.

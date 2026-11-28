@@ -10,12 +10,14 @@
 // typed filters the page (`SettingsSearch`), and nothing drops down under it.
 // In a window without a sidebar (below `Theme.drawer-below`) a menu button at the row's start
 // opens the sidebar as a drawer (app.slint); it takes Tab's focus, and Enter or Space opens it.
+// From 560 px a quiet button before Back folds and unfolds the sidebar (`SidebarToggle`).
 import { Theme, Icons, Curves } from "theme.slint";
 import { Icon, Body, Cover } from "parts.slint";
 import { Nav, Frame } from "nav.slint";
-import { SmallLogo } from "logo.slint";
 import { Divider } from "song_menu.slint";
 import { SettingsSearch } from "pages/settings/data.slint";
+import { SmallLogo } from "logo.slint";
+import { SidebarToggle } from "sidebar_toggle.slint";
 
 // What a suggestion row is.
 export enum SuggestionKind { query, history, song, album, artist, playlist, setting }
@@ -572,8 +574,18 @@ export component TopBar inherits Rectangle {
     // The sidebar beside the page (0 without one), and the page's width beside it.
     in property <length> side-w;
     in property <length> page-w;
-    // The sidebar is the icon rail: the field is narrower.
+    // The sidebar is the icon rail; `forced`, because the window is too narrow for the full
+    // one (the field is narrower then).
     in property <bool> narrow: false;
+    in property <bool> forced: false;
+    // The sidebar's width as it eases (`side-w` moves once, at the slide's start or end), how
+    // far it is toward the rail (0 full, 1 the rail), and its labels' opacity: the row's part
+    // over it, the icon, the name and the toggle's symbol follow them.
+    in property <length> strip-w;
+    in property <float> k;
+    in property <float> o: 1;
+    // The sidebar is full, or open over the rail: the toggle folds it.
+    in property <bool> expanded: true;
     // Over a page that runs up under it (album, playlist, artist, Sign in): no ground of its
     // own over the page, so the page's wash shows through; the page's `TopScrim` covers what
     // scrolls under it.
@@ -590,10 +602,14 @@ export component TopBar inherits Rectangle {
     // drawer is open).
     in property <bool> menu: false;
     in property <bool> menu-open: false;
-    // The menu button was pressed, by a click or a key (`by-key`).
+    // The menu button or the sidebar toggle was pressed, by a click or a key (`by-key`).
     callback menu-pressed(bool);
     public function focus-menu() {
-        menu-button.focus-by-key();
+        if toggle.visible {
+            toggle.focus-by-key();
+        } else {
+            menu-button.focus-by-key();
+        }
     }
     out property <bool> searching: field.focused;
     out property <bool> suggestions-open: field.suggestions-open;
@@ -629,19 +645,19 @@ export component TopBar inherits Rectangle {
     property <length> room-end: root.own ? root.width - 3 * Theme.caption-w - Theme.s8 : root.width;
     property <bool> drawer: root.menu && !root.stage;
     property <bool> wide: !root.stage && !root.drawer && !root.narrow;
-    // The sidebar's part, in its colour.
-    Rectangle {
-        visible: !root.stage && root.side-w > 0;
-        x: 0;
-        width: root.side-w;
-        background: Frame.contrast ? Frame.hc-ground : Theme.surface;
-    }
     // The page's part.
     Rectangle {
         visible: !root.stage && (!root.clear || Frame.contrast);
         x: root.side-w;
         width: root.width - root.side-w;
         background: Frame.contrast ? Frame.hc-ground : Theme.ground-fill;
+    }
+    // The sidebar's part, in its colour, over the page's while the sidebar slides over it.
+    Rectangle {
+        visible: !root.stage && root.strip-w > 0;
+        x: 0;
+        width: root.strip-w;
+        background: Frame.contrast ? Frame.hc-ground : Theme.surface;
     }
     // A contrast theme: a line under the row.
     Rectangle {
@@ -677,10 +693,12 @@ export component TopBar inherits Rectangle {
         }
     }
     // The icon and "featherplay", as Windows' apps name themselves in their title bar; on the
-    // rail the icon alone, centred on it. It drags the window too. Inactive, it fades.
+    // rail the icon alone, centred on it. The icon glides with the sidebar's edge as its own
+    // icons do (axis 24 to 36), the name fades with its labels. It drags the window too.
+    // Inactive, it fades.
     Rectangle {
         visible: root.own && !root.drawer && !root.stage;
-        x: root.wide ? Theme.s4 : (root.side-w - 16px) / 2;
+        x: Theme.s4 + 12px * root.k;
         width: 16px;
         SmallLogo {
             y: (parent.height - self.height) / 2;
@@ -688,18 +706,19 @@ export component TopBar inherits Rectangle {
             height: 16px;
             opacity: Frame.active ? 1 : 0.45;
         }
-        Text {
-            visible: root.wide;
-            x: 16px + 10px;
-            width: self.preferred-width;
-            text: "featherplay";
-            font-size: Theme.t-meta;
-            color: Frame.contrast ? Frame.hc-text : (Frame.active ? Theme.text1 : Theme.caption-off);
-            vertical-alignment: center;
-            accessible-role: none;
-        }
     }
-    // Before Back and the field, so Tab goes menu, Back, Forward, search.
+    Text {
+        visible: root.own && !root.drawer && !root.stage && root.o > 0;
+        x: Theme.s4 + 16px + 10px;
+        width: self.preferred-width;
+        height: root.height;
+        text: "featherplay";
+        font-size: Theme.t-meta;
+        color: (Frame.contrast ? Frame.hc-text : (Frame.active ? Theme.text1 : Theme.caption-off)).transparentize(1 - root.o);
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    // Below `drawer-below`, the menu button opens the drawer, before Back.
     menu-button := RoundButton {
         x: Theme.s3;
         y: root.y-in;
@@ -712,9 +731,23 @@ export component TopBar inherits Rectangle {
         open: root.menu-open;
         activated(by-key) => { root.menu-pressed(by-key); }
     }
-    // On a wide window over the sidebar, right of the name (first without it); beside the
-    // rail in front of the field; without a sidebar after the menu button.
-    property <length> back-x: root.stage || (root.wide && !root.own) ? Theme.s3 : (root.wide ? 156px : (root.drawer ? 52px : root.side-w + Theme.s3));
+    // The sidebar's toggle, then Back and Forward: one group that stands still while the
+    // sidebar's edge slides under it, at 116, 156 and 196 after the name beside the full
+    // sidebar and the rail alike; with the system's title bar leading the row (12, 52, 92; on
+    // the rail the toggle on its axis, 18, 84, 124). Beside the rail in a narrow window, where
+    // the field after them would fall under 240 px, the three slide left together, 32 px at
+    // most. Tab goes toggle, Back, Forward, search.
+    property <length> lead: root.own ? 116px - root.squeeze : (root.narrow ? (root.side-w - Theme.top-control) / 2 : Theme.s3);
+    property <length> squeeze: root.own && root.narrow ? max(0px, min(32px, 240px - (root.field-end - 244px))) : 0px;
+    toggle := SidebarToggle {
+        visible: !root.drawer && !root.stage;
+        x: root.lead;
+        y: root.y-in;
+        expanded: root.expanded;
+        k: root.k;
+        activated(by-key) => { root.menu-pressed(by-key); }
+    }
+    property <length> back-x: root.stage ? Theme.s3 : (root.drawer ? 52px : (root.own || !root.narrow ? root.lead + Theme.top-control + Theme.s1 : root.side-w + Theme.s3));
     property <bool> back-shown: !root.stage || root.own;
     property <bool> forward-shown: !root.stage && !root.drawer;
     property <length> forward-x: root.back-x + Theme.top-control + Theme.s1;
@@ -758,7 +791,8 @@ export component TopBar inherits Rectangle {
         visible: !root.stage && root.searchable;
         x: root.field-x;
         y: root.y-in;
-        width: max(0px, min(root.wide ? Theme.top-search-w : Theme.top-search-narrow, root.field-end - root.field-x));
+        // Beside a rail the user chose, as wide as beside the full sidebar.
+        width: max(0px, min(root.wide || !root.forced ? Theme.top-search-w : Theme.top-search-narrow, root.field-end - root.field-x));
         submitted(q) => {
             root.close-suggestions(true);
             TopBarData.dismissed();
@@ -780,6 +814,7 @@ export component TopBar inherits Rectangle {
         Frame.np-controls-x, Frame.np-controls-w,
         Frame.np-source-x, Frame.np-source-w] : [
         menu-button.visible ? menu-button.x : 0px, menu-button.visible ? menu-button.width : 0px,
+        toggle.visible ? toggle.x : 0px, toggle.visible ? toggle.width : 0px,
         root.back-shown ? root.back-x : 0px, root.back-shown ? Theme.top-control : 0px,
         root.forward-shown ? root.forward-x : 0px, root.forward-shown ? Theme.top-control : 0px,
         field.visible ? field.x : 0px, field.visible ? field.width : 0px];

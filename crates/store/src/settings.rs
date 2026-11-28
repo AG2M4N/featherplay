@@ -45,6 +45,9 @@ pub struct Settings {
     /// Now playing's side panel (Up next and Related) shows; hidden with the bar's Up next
     /// button there.
     pub nowplaying_side_open: bool,
+    /// The sidebar folded to its icon rail by the user (the sidebar toggle, Ctrl+B), at any
+    /// width; off (the full sidebar where it fits) by default.
+    pub sidebar_collapsed: bool,
     /// Scrobbling as a whole (Pear's Scrobbler "Enabled"); each service has its own switch.
     pub scrobbling: bool,
     pub lastfm_enabled: bool,
@@ -467,6 +470,7 @@ impl Default for Settings {
             volume: 0.7,
             queue_open: false,
             nowplaying_side_open: true,
+            sidebar_collapsed: false,
             scrobbling: true,
             lastfm_enabled: false,
             listenbrainz_enabled: false,

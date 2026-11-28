@@ -335,6 +335,10 @@ const NOT_TRANSLATED: &[&str] = &[
     // Keys on the shortcuts list (F also on Settings' search field).
     "R",
     "F",
+    "B",
+    // The sidebar's tip anchors (`SideTip.enter`): keys, never shown.
+    "account",
+    "toggle",
     // Slint's `AboutSlint`, which shows them untranslated (`made_with_slint.slint`).
     "#MadeWithSlint",
     "Version 1.18.1\nhttps://slint.dev/",

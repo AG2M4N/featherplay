@@ -127,6 +127,8 @@ pub enum Change {
     LyricsSize(LyricsSize),
     /// Where the main window was left (the window saves it as it settles and at quit).
     MainWindow(WindowPlace),
+    /// The sidebar folded to its icon rail, or unfolded (the window applies it).
+    SidebarCollapsed(bool),
 }
 
 impl Change {
@@ -205,6 +207,7 @@ impl Change {
             Change::DnsOverHttps(v) => s.dns_over_https = v,
             Change::LyricsSize(v) => s.lyrics_size = v,
             Change::MainWindow(v) => s.main_window = Some(v),
+            Change::SidebarCollapsed(v) => s.sidebar_collapsed = v,
         }
     }
 }

@@ -57,8 +57,14 @@ export global Frame {
     in-out property <bool> volume-in-sheet: false;
     // The bar's volume popup, from its volume button where the slider doesn't fit.
     in-out property <bool> volume-open: false;
-    // Below `Theme.drawer-below`: the sidebar's drawer, from the top bar's menu button.
+    // Below `Theme.drawer-below`: the sidebar's drawer, from the top bar's menu button. Below
+    // `Theme.wide-min` too, from the sidebar toggle: the full sidebar over the rail.
     in-out property <bool> drawer-open: false;
+    // The user folded the sidebar to the icon rail (the sidebar toggle, Ctrl+B), at any width;
+    // below `Theme.wide-min` the rail is there anyway. Remembered across restarts: Rust sets it
+    // before the first frame, and `sidebar-toggled` saves a change.
+    in-out property <bool> sidebar-collapsed: false;
+    callback sidebar-toggled(bool);
     // The bar's mini player button, shown where the desktop has no tray: opens the mini
     // player above the point given (the button's top centre, logical pixels in the window),
     // or closes it, as a click on the tray icon does.

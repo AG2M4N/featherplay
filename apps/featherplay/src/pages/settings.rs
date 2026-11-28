@@ -155,6 +155,14 @@ pub fn set_desktop_lyrics(ctx: &Ctx, value: DesktopLyrics) {
     }
 }
 
+/// Saves the sidebar folded to its rail or unfolded (the sidebar toggle, Ctrl+B). Not a row
+/// of the page, so its search stays as it is.
+fn set_sidebar_collapsed(ctx: &Ctx, collapsed: bool) {
+    let change = Change::SidebarCollapsed(collapsed);
+    SETTINGS.with(|s| change.apply(&mut s.borrow_mut()));
+    ctx.send(Action::Account(AccountAction::Set(change)));
+}
+
 /// Where the main window was left (`window_place`).
 pub fn main_window() -> Option<WindowPlace> {
     SETTINGS.with(|s| s.borrow().main_window)
@@ -313,10 +321,16 @@ pub fn init(ctx: &Rc<Ctx>) {
     let theme = settings.theme;
     let show_lyrics = settings.lyrics;
     let language_setting = settings.language.clone();
+    let sidebar_collapsed = settings.sidebar_collapsed;
     SETTINGS.with(|s| *s.borrow_mut() = settings);
     lyrics::on_changed(ctx, show_lyrics);
 
     let Some(ui) = ctx.window() else { return };
+    // The sidebar as it was left, before the first frame: no slide at startup.
+    let frame = ui.global::<Frame>();
+    frame.set_sidebar_collapsed(sidebar_collapsed);
+    let c = ctx.clone();
+    frame.on_sidebar_toggled(move |collapsed| set_sidebar_collapsed(&c, collapsed));
     // The theme flips (the setting, or Windows under System): the window crossfades to it,
     // the cover's colours and the title bar with it.
     let c = ctx.clone();
