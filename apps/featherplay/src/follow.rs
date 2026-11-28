@@ -428,8 +428,8 @@ fn step(ui: &crate::ui::AppWindow, eased: f32) {
 /// The title bar in the window's colours as they are (`title_bar::colours`): its caption
 /// buttons turn dark or light halfway through a switch.
 fn title_bar(ui: &crate::ui::AppWindow) {
-    if let Some(h) = crate::shell::handle(ui.window()) {
-        crate::title_bar::colours(ui, h);
+    if let Some(native) = Ctx::get().and_then(|c| c.native()) {
+        crate::title_bar::colours(ui, &*native);
     }
 }
 

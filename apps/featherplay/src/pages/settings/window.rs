@@ -31,7 +31,7 @@ pub(super) fn pick_backdrop(ctx: &Ctx, i: i32) {
     };
     if let Some(ui) = ctx.window() {
         ui.global::<SettingsData>().set_backdrop(i);
-        crate::backdrop::apply(&ui, ctx.handle(), b);
+        crate::backdrop::apply(&ui, ctx.native().as_deref(), b);
     }
     if SETTINGS.with(|s| s.borrow().backdrop) != b {
         commit(ctx, Change::Backdrop(b));

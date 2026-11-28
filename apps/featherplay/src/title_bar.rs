@@ -12,7 +12,7 @@ use featherplay_platform::window::{self, CaptionButton, CaptionState, Handle, Ti
 use featherplay_platform::{Feature, supports};
 use slint::{ComponentHandle, Model};
 
-use crate::app::Ctx;
+use crate::app::{Ctx, NativeWindow};
 use crate::ui::{AppWindow, Frame, Theme};
 
 /// Whether the window draws its own title bar: where the system lets it, unless Settings ›
@@ -78,20 +78,23 @@ pub fn switch(ctx: &Ctx, own: bool) {
     if let Err(e) = window::set_own_title_bar(h, own) {
         log!("title bar: {e}");
     }
-    colours(&ui, h);
+    if let Some(native) = ctx.native() {
+        colours(&ui, &*native);
+    }
     log!("title bar: {}", if own { "integrated" } else { "system" });
 }
 
 /// The caption in the window's colours as they are: with Windows' title bar the ground and
 /// the text, dark or light buttons; with the row, or on a system backdrop (`backdrop`), only
-/// dark or light (the window menu, the frame), the caption's colours left to Windows so the
-/// backdrop can run through.
-pub fn colours(ui: &AppWindow, h: Handle) {
+/// dark or light (the window menu, the frame, the material's variant), the caption's colours
+/// left to Windows so the backdrop can run through. Dark or light is the app's theme, not
+/// Windows' app mode: a dark app on a light Windows gets dark Mica.
+pub fn colours(ui: &AppWindow, window: &dyn NativeWindow) {
     let theme = ui.global::<Theme>();
     let own = ui.global::<Frame>().get_own_bar();
     let colours =
         (!own && theme.get_backdrop() == 0).then(|| (theme.get_ground(), theme.get_text1()));
-    if let Err(e) = crate::chrome::title_bar(h, theme.get_shade() >= 0.5, colours) {
+    if let Err(e) = window.title_bar(theme.get_shade() >= 0.5, colours) {
         log!("title bar: {e}");
     }
 }

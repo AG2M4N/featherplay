@@ -6,11 +6,11 @@
 //! they change (the first says so under the row). Nothing runs per frame: DWM draws the
 //! material.
 
-use featherplay_platform::window::{self, Backdrop as Material, Handle};
-use featherplay_platform::{Feature, supports};
+use featherplay_platform::window::Backdrop as Material;
 use featherplay_store::Backdrop;
 use slint::ComponentHandle;
 
+use crate::app::NativeWindow;
 use crate::ui::{AppWindow, SettingsData, Theme};
 
 /// The chips in the page's order, which `Theme.backdrop` and `SettingsData.backdrop` number.
@@ -40,30 +40,38 @@ pub fn shown(
     }
 }
 
-/// The window has been made: Background is offered where the system has backdrops, and the
-/// saved one goes under the window. Solid touches nothing, as before the setting.
-pub fn install(ui: &AppWindow, h: Handle, setting: Backdrop) {
+/// The window has been made, hidden: its ground before the first frame, in the order a pick
+/// of Background sets it. Blur-behind off first (`opaque`: winit turned it on for a
+/// see-through window), then the caption's dark or light mode, which picks the material's
+/// variant, then the saved background. With blur-behind turned off after the backdrop went
+/// in, the window started on the frame's plain colour until Background was picked again.
+/// Background is offered where the system has backdrops; Solid touches nothing more.
+pub fn install(ui: &AppWindow, window: &dyn NativeWindow, setting: Backdrop) {
+    if let Err(e) = window.opaque() {
+        log!("opaque window: {e}");
+    }
+    crate::title_bar::colours(ui, window);
     ui.global::<SettingsData>()
-        .set_offer_backdrop(supports(Feature::Backdrop));
+        .set_offer_backdrop(window.backdrop_conditions().0);
     if setting != Backdrop::Solid {
-        apply(ui, Some(h), setting);
+        apply(ui, Some(window), setting);
     }
 }
 
 /// Shows `setting` now, and again when Windows' colours or Transparency effects change
-/// (`when_colours_change`). Without a window of its own (`h` is `None`: tests, snapshots) it's
-/// Solid. The caption's colours follow (`title_bar::colours`), and the whole window repaints:
-/// every pixel's alpha changes.
-pub fn apply(ui: &AppWindow, h: Option<Handle>, setting: Backdrop) {
-    let offered = h.is_some() && supports(Feature::Backdrop);
-    let transparency = offered && window::transparency_effects();
-    let mut material = shown(setting, offered, transparency, window::contrast().is_some());
+/// (`when_colours_change`). Without a window of its own (`None`: tests, snapshots) it's Solid.
+/// The caption's colours follow (`title_bar::colours`), and the whole window repaints: every
+/// pixel's alpha changes.
+pub fn apply(ui: &AppWindow, window: Option<&dyn NativeWindow>, setting: Backdrop) {
+    let (offered, transparency, contrast) =
+        window.map_or((false, false, false), |w| w.backdrop_conditions());
+    let mut material = shown(setting, offered, transparency, contrast);
     let theme = ui.global::<Theme>();
     let was = theme.get_backdrop();
-    if let Some(h) = h
+    if let Some(w) = window
         && offered
         && (material.is_some() || was != 0)
-        && let Err(e) = window::backdrop(h, material)
+        && let Err(e) = w.backdrop(material)
     {
         log!("background: {e}");
         material = None;
@@ -79,8 +87,8 @@ pub fn apply(ui: &AppWindow, h: Option<Handle>, setting: Backdrop) {
     }
     log!("background: {material:?}");
     show(ui, now);
-    if let Some(h) = h {
-        crate::title_bar::colours(ui, h);
+    if let Some(w) = window {
+        crate::title_bar::colours(ui, w);
     }
 }
 

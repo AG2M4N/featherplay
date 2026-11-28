@@ -500,26 +500,26 @@ msgid "the music service said no"
 msgstr "[the music service said no]"
 
 #. Opens featherplay's sign-in page.
-#: src/app.rs:230 ui/age_note.slint:24 ui/pages/content.slint:234
-#: src/app.rs:230 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626
-#: src/app.rs:230 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626 ui/sidebar.slint:718 ui/sidebar.slint:725
-#: src/app.rs:230 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626 ui/sidebar.slint:718 ui/sidebar.slint:725
+#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234
+#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626
+#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626 ui/sidebar.slint:718 ui/sidebar.slint:725
+#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626 ui/sidebar.slint:718 ui/sidebar.slint:725
 msgid "Sign in"
 msgstr "[Sign in]"
 
-#: src/app.rs:661
+#: src/app.rs:713
 msgid "Signed in, but Windows couldn't save it for next time."
 msgstr "[Signed in, but Windows couldn't save it for next time.]"
 
-#: src/app.rs:663
+#: src/app.rs:715
 msgid "Signed in, but the keyring didn't save it for next time."
 msgstr "[Signed in, but the keyring didn't save it for next time.]"
 
-#: src/app.rs:665
+#: src/app.rs:717
 msgid "Signed in for now: no keyring is running to save it."
 msgstr "[Signed in for now: no keyring is running to save it.]"
 
-#: src/app.rs:709 ui/pages/about.slint:367
+#: src/app.rs:761 ui/pages/about.slint:367
 msgid "Copy diagnostics"
 msgstr "[Copy diagnostics]"
 

@@ -1,15 +1,69 @@
 //! Settings › Window › Background, on the offscreen platform: there's no window of its own, so
 //! the row isn't offered (as on Windows 10, before 22H2 and on Linux) and the window stays
-//! Solid; offered, a chip's pick is saved, and the window still shows Solid without one.
+//! Solid; offered, a chip's pick is saved, and the window still shows Solid without one. With
+//! a stand-in for the window's Win32 side, the start puts the saved one under the window in
+//! the order a pick does.
 
+use std::cell::RefCell;
+
+use featherplay::app::NativeWindow;
 use featherplay::snapshot::Scene;
 use featherplay::ui::{SettingsData, Theme};
+use featherplay_platform::window::Backdrop as Material;
 use featherplay_store::Backdrop;
 use i_slint_core::accessibility::AccessibilityAction;
 use i_slint_core::items::AccessibleRole;
 use slint::ComponentHandle;
 
 use crate::support::label;
+
+/// The window's Win32 side on Windows 11 22H2 with Transparency effects on: what it's asked,
+/// in order.
+#[derive(Default)]
+struct Dwm(RefCell<Vec<String>>);
+
+impl NativeWindow for Dwm {
+    fn minimise(&self) {}
+    fn is_minimised(&self) -> bool {
+        false
+    }
+    fn bring_forward(&self) {}
+    fn animations_enabled(&self) -> bool {
+        true
+    }
+    fn opaque(&self) -> Result<(), String> {
+        self.0.borrow_mut().push("opaque".into());
+        Ok(())
+    }
+    fn title_bar(&self, dark: bool, _: Option<(slint::Color, slint::Color)>) -> Result<(), String> {
+        self.0
+            .borrow_mut()
+            .push(if dark { "dark" } else { "light" }.into());
+        Ok(())
+    }
+    fn backdrop_conditions(&self) -> (bool, bool, bool) {
+        (true, true, false)
+    }
+    fn backdrop(&self, material: Option<Material>) -> Result<(), String> {
+        self.0.borrow_mut().push(format!("{material:?}"));
+        Ok(())
+    }
+}
+
+#[test]
+fn the_saved_background_goes_under_the_window_at_start_after_blur_behind_goes() {
+    let scene = Scene::new(1100, 800, true, false).expect("scene");
+    scene.theme(true);
+    scene.settle();
+    let dwm = Dwm::default();
+    featherplay::backdrop::install(&scene.ui, &dwm, Backdrop::Mica);
+    // Blur-behind off before the backdrop goes in, as when it's picked: turned off after, it
+    // left the window on the frame's plain colour. The caption dark before the material and
+    // after the ground turns see-through.
+    assert_eq!(*dwm.0.borrow(), ["opaque", "dark", "Some(Mica)", "dark"]);
+    assert_eq!(scene.ui.global::<Theme>().get_backdrop(), 1);
+    assert!(scene.ui.global::<SettingsData>().get_offer_backdrop());
+}
 
 /// A press on the chip labelled `name`, as a screen reader makes it (it may lie below the
 /// page's fold).

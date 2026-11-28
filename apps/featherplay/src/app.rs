@@ -70,6 +70,32 @@ pub trait NativeWindow {
         let _ = ground;
         Ok(())
     }
+    /// Makes DWM ignore the client area's alpha but where a system backdrop shows
+    /// (`window::opaque`).
+    fn opaque(&self) -> Result<(), String> {
+        Ok(())
+    }
+    /// The caption's dark or light mode, which also picks a system backdrop's variant, and its
+    /// colours (`None`: Windows' own) (`chrome::title_bar`).
+    fn title_bar(
+        &self,
+        dark: bool,
+        colours: Option<(slint::Color, slint::Color)>,
+    ) -> Result<(), String> {
+        let _ = (dark, colours);
+        Ok(())
+    }
+    /// Whether Windows can draw a system backdrop under it (`Feature::Backdrop`), whether its
+    /// Transparency effects are on, and whether a contrast theme is (`backdrop::apply`). A
+    /// test's stand-in offers none unless it says so.
+    fn backdrop_conditions(&self) -> (bool, bool, bool) {
+        (false, false, false)
+    }
+    /// Puts a system backdrop under it, or takes it away (`window::backdrop`).
+    fn backdrop(&self, material: Option<window::Backdrop>) -> Result<(), String> {
+        let _ = material;
+        Ok(())
+    }
 }
 
 /// The real window, by its handle.
@@ -94,6 +120,32 @@ impl NativeWindow for Win32 {
 
     fn paint(&self, ground: Option<slint::Color>) -> Result<(), String> {
         chrome::fill(self.0, ground)
+    }
+
+    fn opaque(&self) -> Result<(), String> {
+        window::opaque(self.0)
+    }
+
+    fn title_bar(
+        &self,
+        dark: bool,
+        colours: Option<(slint::Color, slint::Color)>,
+    ) -> Result<(), String> {
+        chrome::title_bar(self.0, dark, colours)
+    }
+
+    fn backdrop_conditions(&self) -> (bool, bool, bool) {
+        use featherplay_platform::{Feature, supports};
+        let offered = supports(Feature::Backdrop);
+        (
+            offered,
+            offered && window::transparency_effects(),
+            window::contrast().is_some(),
+        )
+    }
+
+    fn backdrop(&self, material: Option<window::Backdrop>) -> Result<(), String> {
+        window::backdrop(self.0, material)
     }
 }
 
@@ -1192,12 +1244,12 @@ fn run_window(
     shell::start(find_handle, tx, hotkeys, tray_now, move |handle| {
         c.handle.set(Some(handle));
         // Before the backdrop and the first surface, which paint its bitmap through it.
-        c.set_native(Rc::new(Win32(handle)));
+        let native: Rc<dyn NativeWindow> = Rc::new(Win32(handle));
+        c.set_native(native.clone());
         // Before a window that opens maximised is first shown (`window_place::made`).
         if let Some(ui) = weak.upgrade() {
             crate::title_bar::install(&ui, handle);
-            crate::title_bar::colours(&ui, handle);
-            crate::backdrop::install(&ui, handle, crate::pages::settings::backdrop());
+            crate::backdrop::install(&ui, &*native, crate::pages::settings::backdrop());
             c.set_scale(ui.window().scale_factor());
             if let Err(e) = chrome::set_icon(handle, ui.window().scale_factor()) {
                 log!("window icon: {e}");
@@ -1228,9 +1280,6 @@ fn run_window(
             slint::Timer::single_shot(std::time::Duration::ZERO, || {
                 eprintln!("first_frame_ms={}", crate::controller::uptime().as_millis());
             });
-        }
-        if let Err(e) = window::opaque(handle) {
-            log!("opaque window: {e}");
         }
         // Minimised, the window shows nothing: what it drew with goes (`memory`). After the
         // window has handled the WM_SIZE, on the event loop's next turn.
@@ -1302,7 +1351,7 @@ fn run_window(
                 log!("window icon: {e}");
             }
             // Transparency effects switched in Windows come with it too.
-            crate::backdrop::apply(&ui, Some(handle), crate::pages::settings::backdrop());
+            crate::backdrop::apply(&ui, Some(&*native), crate::pages::settings::backdrop());
         });
         if let Err(e) = watched {
             log!("icon on theme change: {e}");
