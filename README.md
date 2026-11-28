@@ -409,7 +409,7 @@ when a feature needs them:
 - **Discord**, only if you turn on the status, through the Discord app on your own PC;
 - **Google's or Cloudflare's DNS over HTTPS**, only with Look up YouTube directly on.
 
-Your YouTube Music session, your Last.fm session, your ListenBrainz token and the local API's
+Your YouTube Music session, your Last.fm session and API key, your ListenBrainz token and the local API's
 token are kept in Windows Credential Manager, or on Linux in your keyring.
 [Privacy](docs/privacy.md) says what each service is sent, which folders featherplay uses, and
 how to remove everything.

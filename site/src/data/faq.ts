@@ -70,7 +70,7 @@ export const faqGroups: FaqGroup[] = [
       {
         q: "Is my account safe with it?",
         a: [
-          "Your YouTube Music session, your Last.fm session and your ListenBrainz token stay on your PC, in Windows Credential Manager, or on Linux in your desktop’s keyring. With no keyring running, Linux keeps a sign-in only until featherplay closes, never in a file. The YouTube Music session also goes into a temporary file while yt-dlp looks up a song, deleted as soon as it’s done. The code is public for anyone to read.",
+          "Your YouTube Music session, your Last.fm session and API key, and your ListenBrainz token stay on your PC, in Windows Credential Manager, or on Linux in your desktop’s keyring. With no keyring running, Linux keeps a sign-in only until featherplay closes, never in a file. The YouTube Music session also goes into a temporary file while yt-dlp looks up a song, deleted as soon as it’s done. The code is public for anyone to read.",
           "It is still an unofficial client, using YouTube Music in a way Google doesn’t support. If that worries you, sign in with a second account, or listen without signing in.",
         ],
       },
@@ -125,7 +125,7 @@ export const faqGroups: FaqGroup[] = [
         q: "How do I uninstall it?",
         a: [
           "**Installed:** uninstall it from *Settings > Apps*. That removes everything featherplay keeps: settings, cache, the helpers, the sign-in window’s data, its entries in Credential Manager and its entry for starting when you sign in.",
-          "**Portable:** sign out and disconnect Last.fm in Settings first, which clears both from Credential Manager, and turn off Start when you sign in to Windows if it’s on. Then delete the exe and its two folders, %APPDATA%\\featherplay and %LOCALAPPDATA%\\featherplay.",
+          "**Portable:** sign out, disconnect Last.fm and remove your ListenBrainz token in Settings first, which clears them from Credential Manager, and turn off Start when you sign in to Windows if it’s on. Then delete the exe and its two folders, %APPDATA%\\featherplay and %LOCALAPPDATA%\\featherplay.",
           "**Linux:** turn off Start when you log in if it’s on, then delete the AppImage, or the unpacked .tar.gz and what you installed from it in ~/.local, and the folders ~/.config/featherplay, ~/.cache/featherplay and ~/.local/state/featherplay. Then remove the items whose names end in @featherplay from your keyring.",
         ],
       },
