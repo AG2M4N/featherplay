@@ -486,3 +486,47 @@ fn lyrics_asked_by_the_word_but_timed_by_line_say_so_beside_the_tools() {
         "\"Playing from\" gave way with room for both"
     );
 }
+
+#[test]
+fn timed_by_line_coming_late_should_never_move_playing_from() {
+    // "Playing from"'s button, where it is and how much of it shows.
+    let source = |scene: &Scene| {
+        label::shown_where(scene, |item, l| {
+            l.starts_with("Playing from ") && item.accessible_role() == AccessibleRole::Button
+        })
+        .first()
+        .map(label::rect)
+    };
+    let scene = scene();
+    let data = scene.ui.global::<LyricsData>();
+    scene
+        .ui
+        .global::<featherplay::ui::SettingsData>()
+        .invoke_toggled(featherplay::ui::SettingKey::LyricsWordTimed, true);
+    // A source too long for the room beside the tools: its label is cut short.
+    scene
+        .ui
+        .global::<featherplay::ui::QueueData>()
+        .set_playing_from("A playlist with a name far too long for the header's middle".into());
+    let mut said = 0;
+    for width in [1100, 1280, 1400, 1700] {
+        support::resize(scene.ui.window(), width, 800);
+        scene.settle();
+        data.set_words_pending(true);
+        scene.settle();
+        let pending = source(&scene);
+        assert!(pending.is_some(), "no \"Playing from\" at {width} px");
+        data.set_words_pending(false);
+        scene.settle();
+        assert_eq!(
+            source(&scene),
+            pending,
+            "\"Playing from\" moved at {width} px"
+        );
+        said += label::shown_where(&scene, |item, l| {
+            l == "Timed by line" && item.accessible_role() == AccessibleRole::Text
+        })
+        .len();
+    }
+    assert!(said > 0, "\"Timed by line\" never came");
+}

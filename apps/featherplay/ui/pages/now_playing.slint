@@ -966,10 +966,13 @@ export component NowPlayingPage inherits Rectangle {
         property <length> tools-room: 2 * (root.head-end - lyrics-pill.width - Theme.s3 - (root.full || root.immersive ? lyrics-actions.preferred-width + Theme.s3 : 0px) - root.stage-w / 2);
         property <bool> source-wanted: Player.has-track && QueueData.playing-from != "";
         // "Timed by line" left of the tools when it applies (`by-line`), giving way to
-        // "Playing from" when both don't fit.
+        // "Playing from" when both don't fit. Its room is kept from the moment it may come
+        // (`by-line-room`), while Lyrictified and Unison may still answer, so its late arrival
+        // never narrows "Playing from".
         property <length> by-line-w: by-line-measure.preferred-width + 32px + Theme.s2;
-        property <bool> by-line-shown: (root.full || root.immersive) && LyricsData.timed-by-line && (stage.tools-room - 2 * stage.by-line-w >= 96px || (stage.tools-room - 2 * stage.by-line-w >= 0 && !(stage.source-wanted && stage.tools-room >= 96px)));
-        property <length> source-room: stage.tools-room - (stage.by-line-shown ? 2 * stage.by-line-w : 0px);
+        property <bool> by-line-room: (root.full || root.immersive) && LyricsData.may-be-timed-by-line && (stage.tools-room - 2 * stage.by-line-w >= 96px || (stage.tools-room - 2 * stage.by-line-w >= 0 && !(stage.source-wanted && stage.tools-room >= 96px)));
+        property <bool> by-line-shown: stage.by-line-room && LyricsData.timed-by-line;
+        property <length> source-room: stage.tools-room - (stage.by-line-room ? 2 * stage.by-line-w : 0px);
         property <bool> source-shown: stage.source-wanted && stage.source-room >= 96px;
         by-line-measure := Body {
             visible: false;
