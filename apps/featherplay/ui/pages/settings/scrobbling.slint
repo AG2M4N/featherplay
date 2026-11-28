@@ -209,7 +209,8 @@ export component ScrobblingSection inherits Group {
                         clicked => { SettingsData.past-bring-in(); }
                     }
                 }
-                if SettingsData.past-progress >= 0 && !past.hidden: Rectangle {
+                Rectangle {
+                    visible: SettingsData.past-progress >= 0 && !past.hidden;
                     x: 0;
                     y: past.under-y + 8px;
                     width: min(300px, past.label-w);
