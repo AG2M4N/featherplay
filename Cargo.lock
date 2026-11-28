@@ -1608,6 +1608,7 @@ name = "featherplay-listenbrainz"
 version = "0.8.0"
 dependencies = [
  "featherplay-proxy",
+ "proptest",
  "reqwest",
  "serde_json",
  "tokio",
