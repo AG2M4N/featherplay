@@ -178,7 +178,7 @@ async fn keep_session<E: fmt::Display + 'static>(
     cookies: Cookies,
     store: impl FnOnce(&str) -> Result<(), E> + Send + 'static,
 ) -> bool {
-    let refused = tokio::task::spawn_blocking(move || store(&cookies.0).map_err(|e| e.to_string()))
+    let refused = crate::task::blocking(move || store(&cookies.0).map_err(|e| e.to_string()))
         .await
         .unwrap_or_else(|e| Err(e.to_string()))
         .err();

@@ -102,7 +102,7 @@ impl Controller {
         if opts.fixture_stream.is_none() {
             crate::task::spawn_detached(async {
                 tokio::time::sleep(DNS_CHECK_AFTER).await;
-                let _ = tokio::task::spawn_blocking(featherplay_proxy::dns::check).await;
+                let _ = crate::task::blocking(featherplay_proxy::dns::check).await;
             });
         }
 

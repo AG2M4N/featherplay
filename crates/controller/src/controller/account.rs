@@ -454,10 +454,7 @@ impl Controller {
         let tx = self.tx.clone();
         let refused = self.scrobblers.refused().keys();
         crate::task::spawn_detached(async move {
-            let keys = tokio::task::spawn_blocking(lastfm_keys)
-                .await
-                .ok()
-                .flatten();
+            let keys = crate::task::blocking(lastfm_keys).await.ok().flatten();
             let Some(keys) = keys else {
                 log!("Last.fm: no API key");
                 let why = "Last.fm needs an API key, and this build has none. Create one at \
@@ -481,7 +478,7 @@ impl Controller {
             let result = match asked {
                 Ok((url, token)) => {
                     let opened =
-                        tokio::task::spawn_blocking(move || featherplay_platform::open::url(&url))
+                        crate::task::blocking(move || featherplay_platform::open::url(&url))
                             .await
                             .unwrap_or_else(|e| Err(e.to_string()));
                     match opened {
@@ -516,7 +513,7 @@ impl Controller {
             }
             .await;
             let result = match session {
-                Ok(session) => tokio::task::spawn_blocking(move || {
+                Ok(session) => crate::task::blocking(move || {
                     set_secret(SecretKey::LastfmSession, &session)
                         .map_err(|e| (tr!("Saving the session failed: {}", e), false))
                 })
@@ -583,7 +580,7 @@ impl Controller {
             let token = token.0.trim().to_string();
             let checked = async { ListenBrainz::new(&token)?.validate_token().await }.await;
             let result = match checked {
-                Ok(user) => tokio::task::spawn_blocking(move || {
+                Ok(user) => crate::task::blocking(move || {
                     set_secret(SecretKey::ListenbrainzToken, &token)
                         .map(|()| user)
                         .map_err(|e| tr!("Saving the token failed: {}", e))
