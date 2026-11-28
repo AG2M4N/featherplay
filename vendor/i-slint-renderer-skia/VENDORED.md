@@ -1,7 +1,7 @@
 # Vendored: i-slint-renderer-skia 1.19.1
 
-This is the crate as published on crates.io, with twenty-nine changes. They keep the numbers they
-had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 35 came after); 1, 2, 3, 20, 21 and 23
+This is the crate as published on crates.io, with thirty changes. They keep the numbers they
+had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 36 came after); 1, 2, 3, 20, 21 and 23
 went with 1.19 (see the end). The workspace `Cargo.toml` swaps it in with `[patch.crates-io]`.
 
 4. `software_surface.rs`: `PRESENTED_PIXELS`, a process-wide count of the physical pixels the
@@ -398,6 +398,20 @@ Change 35 asks wgpu for no optional feature and for FXC (2026-11-28):
     DXC, both while wgpu still compiled its indirect-validation pipelines (change 36).
     Offer the feature change upstream (Slint's `default_device_descriptor` does the same).
 
+Change 36 makes the device without wgpu's indirect-call checks (2026-11-28):
+
+36. `wgpu_30_surface.rs`, `make_prepared` (marked `featherplay patch (GPU)`): the instance's
+    flags leave out VALIDATION_INDIRECT_CALL, which wgpu sets in every build. With it, making
+    the device compiles wgpu's compute pipelines that check indirect draws and dispatches
+    (`wgpu-core` 30.0.2, `device/resource.rs`, `IndirectValidation::new`); nothing here draws
+    indirectly through wgpu (Skia draws through D3D12 itself). `request_device` alone, with
+    wgpu's release flags, 7 runs each: 26-47 ms with it, 9.4-13 ms without, FXC or DXC alike.
+    That's on the `featherplay-gpu` thread, which the window waits for (72-88 ms in 0.8.0).
+    Note: `WGPU_VALIDATION_INDIRECT_CALL=0` and wgpu's other `WGPU_*` instance variables do
+    nothing in this build (`wgpu-types` without its `std` feature reads no environment), so
+    the earlier "no change" with that variable measured nothing. To check: the log's `window
+    ready` and `Play taken`, starts n=6.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -451,6 +465,7 @@ featherplay uses.
 | 33 a GPU frame past the partial renderer | Neutral | No | Taken only on a surface that draws whole frames; software keeps it. |
 | 34 one GPU frame queued | Windows | By the `gpu` feature, as 29 | The window's wgpu surface; software has no swapchain. |
 | 35 no optional wgpu feature, FXC | Windows | By the `gpu` feature, as 29 | The GPU's device; the compiler option is D3D12's. |
+| 36 no indirect-call validation | Windows | By the `gpu` feature, as 29 | The GPU's device. |
 
 ## Why
 

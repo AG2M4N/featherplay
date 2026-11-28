@@ -286,8 +286,8 @@ fn take_prepared() -> Option<Result<SharedWgpuState, String>> {
 }
 
 /// featherplay patch (GPU): as `init_instance_adapter_device_queue_surface` does for no
-/// requested graphics API, less the surface, with a smaller view heap, no optional features
-/// and FXC as wgpu's shader compiler.
+/// requested graphics API, less the surface, with a smaller view heap, no optional features,
+/// FXC as wgpu's shader compiler and no indirect-call validation.
 /// `FEATHERPLAY_GPU_FAIL` set fails it as a machine with no adapter would, to test the
 /// software fallback.
 fn make_prepared() -> Result<SharedWgpuState, String> {
@@ -303,9 +303,13 @@ fn make_prepared() -> Result<SharedWgpuState, String> {
     // `Auto` would only load whatever `dxcompiler.dll` it finds on the PATH.
     let mut backend_options = slint_wgpu::default_backend_options();
     backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;
+    // Without VALIDATION_INDIRECT_CALL: with it the device compiles compute pipelines to check
+    // indirect draws (17-20 ms of making it), and nothing here draws indirectly through wgpu.
+    let flags =
+        wgpu::InstanceFlags::from_build_config() - wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends,
-        flags: wgpu::InstanceFlags::from_build_config().with_env(),
+        flags: flags.with_env(),
         backend_options,
         memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
         display: None,
