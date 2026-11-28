@@ -140,6 +140,7 @@ mod settings_dropdown;
 mod settings_fold;
 mod settings_index;
 mod settings_search;
+mod settings_shift;
 mod settings_tab_reveal;
 mod shelf_cards_made;
 mod shelf_rail;
