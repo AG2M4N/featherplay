@@ -764,18 +764,16 @@ export component Sidebar inherits Rectangle {
             opacity: root.o;
             alignment: center;
             spacing: 1px;
-            if SidebarData.display-name != "": Body {
-                text: SidebarData.display-name;
+            // The name, or without one whether the account is signed in: one line, always there.
+            Body {
+                text: SidebarData.display-name != "" ? SidebarData.display-name
+                    : SidebarData.signed-in ? @tr("Signed in") : @tr("Sign in");
                 font-weight: 600;
             }
             if SidebarData.display-name != "" && SidebarData.handle != "": Body {
                 text: SidebarData.handle;
                 font-size: Theme.t-meta;
                 color: Theme.side-text3;
-            }
-            if SidebarData.display-name == "": Body {
-                text: SidebarData.signed-in ? @tr("Signed in") : @tr("Sign in");
-                font-weight: 600;
             }
         }
         // The keyboard's focus ring, as the app's other rings: 2 px of the accent.
