@@ -96,7 +96,7 @@ pub fn show_dialog_for_snapshot(ctx: &Rc<Ctx>, lastfm: bool) {
 }
 
 /// `--snapshot settings-scrobbling{state}`: Last.fm and ListenBrainz connected, each open on
-/// its switch; `-new`, neither (Last.fm not set up); `-refused`, Last.fm connected with the
+/// its switch; `-new`, neither; `-refused`, Last.fm connected with the
 /// built-in key and `-own-refused` with the user's, refused, 23 scrobbles waiting.
 pub fn show_scrobbling_for_snapshot(ctx: &Rc<Ctx>, state: &str) {
     if state == "-new" {

@@ -3,7 +3,6 @@
 import { Theme } from "theme.slint";
 import { Body } from "parts.slint";
 import { Dialog } from "pages/settings/dialog.slint";
-import { SettingsData } from "pages/settings/data.slint";
 
 export global LastfmNote {
     // Shown over the window.
@@ -16,14 +15,13 @@ export global LastfmNote {
 
 export component LastfmNoteLayer inherits Rectangle {
     callback closed();
-    property <int> waiting: SettingsData.lastfm-waiting;
     Dialog {
         init => { self.focus-keys(); }
         width: root.width;
         height: root.height;
-        // A dialog's title: Last.fm stopped taking featherplay's built-in API key.
-        title: @tr("Last.fm needs your own key now");
-        detail: @tr("Last.fm now gives working API keys only with a Last.fm Pro subscription, so the key built into featherplay stopped working.");
+        // A dialog's title: Last.fm refused featherplay's built-in API key.
+        title: @tr("Last.fm isn't taking scrobbles");
+        detail: @tr("Last.fm refused featherplay's key, so your scrobbles are kept here for now.");
         // Opens Last.fm's API settings, to enter the user's own key.
         extra: @tr("Add my key");
         ok-label: @tr("Use ListenBrainz");
@@ -44,10 +42,7 @@ export component LastfmNoteLayer inherits Rectangle {
             root.closed();
         }
         Body {
-            text: (root.waiting <= 0 ? ""
-                // {n} is the count of scrobbles kept for Last.fm.
-                : @tr("Your waiting scrobble is kept." | "Your {n} waiting scrobbles are kept." % root.waiting) + " ")
-                + @tr("With Pro, add your own key; without it, ListenBrainz is free and takes the same plays.");
+            text: @tr("You can add your own API key in Last.fm's settings, or send them to ListenBrainz.");
             color: Theme.text2;
             wrap: word-wrap;
         }

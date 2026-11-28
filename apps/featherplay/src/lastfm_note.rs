@@ -1,6 +1,6 @@
 //! Last.fm refused featherplay's built-in key while connected with it
 //! (`UiEvent::LastfmKeyRefused`): once, a dialog says so and offers the two ways on
-//! (ui/lastfm_note.slint): a key of the user's own (Last.fm Pro) or ListenBrainz. It waits
+//! (ui/lastfm_note.slint): a key of the user's own or ListenBrainz. It waits
 //! while the window is in the tray (`window_shown`) or another dialog holds it (a retry);
 //! when it shows, the controller hears it (`LastfmRefusalShown`) and doesn't ask again.
 
@@ -75,9 +75,8 @@ fn try_show(ctx: &Rc<Ctx>) {
     ctx.send(Action::Account(AccountAction::LastfmRefusalShown));
 }
 
-/// `--snapshot lastfm-dialog`: the dialog, `waiting` scrobbles kept.
-pub fn show_for_snapshot(ctx: &Ctx, waiting: i32) {
+/// `--snapshot lastfm-dialog`: the dialog.
+pub fn show_for_snapshot(ctx: &Ctx) {
     let Some(ui) = ctx.window() else { return };
-    ui.global::<SettingsData>().set_lastfm_waiting(waiting);
     ui.global::<LastfmNote>().set_open(true);
 }

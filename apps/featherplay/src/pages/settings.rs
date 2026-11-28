@@ -19,6 +19,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use featherplay_controller::presence::Status as DiscordStatus;
+use featherplay_controller::scrobbler::build_keys;
 use featherplay_core::tr;
 use featherplay_integrations::local_api::Token;
 use featherplay_platform::{Feature, supports};
@@ -345,6 +346,7 @@ pub fn init(ctx: &Rc<Ctx>) {
     follow::set_accent(ctx, accent, custom);
 
     let data = ui.global::<SettingsData>();
+    data.set_lastfm_builtin_key(build_keys().is_some());
     // The swatches' names and the language list are made here, so a language change
     // makes them again.
     let weak = Rc::downgrade(ctx);

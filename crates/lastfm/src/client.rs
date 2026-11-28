@@ -52,11 +52,10 @@ impl fmt::Display for LastFmError {
 
 impl LastFmError {
     /// Last.fm refuses the API key itself, so no call with it can succeed: an invalid (10)
-    /// or suspended (26) key, an error that names the key or a paid plan (Pro, from
-    /// 1 December 2026), or HTTP 401, 402 or 403 without an error code. An invalid session
-    /// key (9) isn't the API key: signing in again fixes it. Today an unknown key gets
-    /// HTTP 403 with `{"error":10,"message":"Invalid API key - You must be granted a valid
-    /// key by last.fm"}`.
+    /// or suspended (26) key, an error that names the key or a paid plan, or HTTP 401, 402
+    /// or 403 without an error code. An invalid session key (9) isn't the API key: signing
+    /// in again fixes it. Today an unknown key gets HTTP 403 with
+    /// `{"error":10,"message":"Invalid API key - You must be granted a valid key by last.fm"}`.
     pub fn is_key_refused(&self) -> bool {
         match self {
             Self::Api { code: 10 | 26, .. } => true,

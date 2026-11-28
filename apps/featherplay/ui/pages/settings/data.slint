@@ -180,10 +180,10 @@ export enum SettingId {
     scrobble-other-media,
     alternative-titles,
     alternative-artists,
-    listenbrainz,
-    scrobble-listenbrainz,
     lastfm,
     scrobble-lastfm,
+    listenbrainz,
+    scrobble-listenbrainz,
     // Stats.
     keep-listening-stats,
     past-listens,
@@ -329,9 +329,10 @@ export global SettingsData {
     in property <bool> scrobble-other-media;
     in property <bool> alternative-titles;
     in property <bool> alternative-artists;
-    // The user has entered a Last.fm API key of their own.
+    // This build has a Last.fm API key of its own; the user has entered theirs.
+    in property <bool> lastfm-builtin-key;
     in property <bool> lastfm-custom-key;
-    // Last.fm refused the build's key (its keys need Last.fm Pro since December 2026).
+    // Last.fm refused the build's key.
     in property <bool> lastfm-builtin-refused;
     // Last.fm refused the connected key: nothing is sent, and this many scrobbles wait.
     in property <bool> lastfm-refused;

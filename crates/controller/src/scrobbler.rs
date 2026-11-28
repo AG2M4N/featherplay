@@ -8,10 +8,9 @@
 //! "API settings"), else the build's (`LASTFM_API_KEY`, `LASTFM_API_SECRET`). Keys, the
 //! session key and the ListenBrainz token are never logged.
 //!
-//! A key Last.fm refuses (`LastFmError::is_key_refused`: from 1 December 2026 a key needs
-//! its owner's Pro plan, and featherplay's built-in key has none) gets no more calls: its
-//! fingerprint goes to `{config}/lastfm-refused.json` (`Refused`), so a restart doesn't ask
-//! again, and Last.fm's scrobbles queue offline meanwhile. Saving a key of the user's own
+//! A key Last.fm refuses (`LastFmError::is_key_refused`) gets no more calls: its fingerprint
+//! goes to `{config}/lastfm-refused.json` (`Refused`), so a restart doesn't ask again, and
+//! Last.fm's scrobbles queue offline meanwhile. Saving a key of the user's own
 //! takes that key off the list.
 
 use std::fmt;
@@ -85,15 +84,14 @@ pub(crate) fn pick_keys(
     })
 }
 
-/// Why Last.fm can't be connected with a refused key of `source` (the Settings card's line
-/// for the same state says it too).
+/// Why Last.fm can't be connected with a refused key of `source`.
 pub(crate) fn key_refused_text(source: KeySource) -> &'static str {
     match source {
         KeySource::Build => tr!(
-            "Last.fm no longer takes featherplay's built-in key. To go on, add your own (Last.fm Pro), or use ListenBrainz above."
+            "Last.fm refused featherplay's key. Add your own API key under API settings, or use ListenBrainz below."
         ),
         KeySource::User => tr!(
-            "Last.fm didn't take your API key. A key works only while the account that made it has Pro."
+            "Last.fm refused this API key. Check it under API settings, or use ListenBrainz below."
         ),
     }
 }
@@ -561,7 +559,7 @@ impl Scrobblers {
     }
 
     /// The user saved `key` as their own: it's tried again, even if Last.fm refused it
-    /// before (its owner may have taken Pro since).
+    /// before (it may work again).
     pub fn forgive(&mut self, key: &str) {
         let fp = fingerprint(key);
         if self.refused.has(&fp) {
@@ -851,7 +849,7 @@ mod tests {
         assert!(r.builtin && !r.tell);
         assert!(Refused::load(&paths).has(&fingerprint("user-key")));
 
-        // Saved again as the user's own (its owner may have taken Pro): off the list; the
+        // Saved again as the user's own: off the list; the
         // built-in key stays on it. The file has fingerprints only.
         s.forgive(" user-key ");
         let stored = Refused::load(&paths);

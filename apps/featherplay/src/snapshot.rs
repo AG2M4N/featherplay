@@ -1081,7 +1081,7 @@ fn render(o: &SnapshotOptions) -> Result<(), String> {
     }
     // Over the refused row, as the note comes.
     if o.page == "lastfm-dialog" {
-        crate::lastfm_note::show_for_snapshot(ctx, 23);
+        crate::lastfm_note::show_for_snapshot(ctx);
         settle();
     }
     if o.page == "settings-local-api" {
