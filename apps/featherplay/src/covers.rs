@@ -567,15 +567,11 @@ impl Covers {
 
     /// As `load`, but `done` also hears of a failure, with `None` (an empty `url` included).
     pub fn try_load(&self, url: &str, px: u32, done: impl FnOnce(Option<Image>) + 'static) {
-        self.request(url, px, px, done);
+        self.request(url, px, px, Box::new(done));
     }
 
     fn load_sized(&self, url: &str, width: u32, height: u32, done: impl FnOnce(Image) + 'static) {
-        self.request(url, width, height, move |img| {
-            if let Some(img) = img {
-                done(img);
-            }
-        });
+        self.request(url, width, height, only_found(done));
     }
 
     /// The in-memory cache's key for `url` at `width`×`height` logical pixels.
@@ -593,23 +589,14 @@ impl Covers {
         match size {
             Single::Square(px) => self.load(url, px, done),
             Single::Banner(..) if !url.is_empty() => {
-                self.request_key(self.single_key(url, size), move |img| {
-                    if let Some(img) = img {
-                        done(img);
-                    }
-                });
+                self.request_key(self.single_key(url, size), only_found(done));
             }
             Single::Banner(..) => {}
         }
     }
 
-    fn request(
-        &self,
-        url: &str,
-        width: u32,
-        height: u32,
-        done: impl FnOnce(Option<Image>) + 'static,
-    ) {
+    /// Boxed, as `request_key` is: compiled once rather than for each kind of `done`.
+    fn request(&self, url: &str, width: u32, height: u32, done: Waiter) {
         if url.is_empty() || width == 0 || height == 0 {
             done(None);
             return;
@@ -617,7 +604,7 @@ impl Covers {
         self.request_key(self.key(url, width, height), done);
     }
 
-    fn request_key(&self, key: Key, done: impl FnOnce(Option<Image>) + 'static) {
+    fn request_key(&self, key: Key, done: Waiter) {
         let cached = self.0.memory.borrow_mut().get(&key);
         if let Some(img) = cached {
             done(Some(img));
@@ -626,10 +613,10 @@ impl Covers {
         {
             let mut waiting = self.0.waiting.borrow_mut();
             if let Some(list) = waiting.get_mut(&key) {
-                list.push(Box::new(done));
+                list.push(done);
                 return;
             }
-            waiting.insert(key.clone(), vec![Box::new(done)]);
+            waiting.insert(key.clone(), vec![done]);
         }
         let busy = Busy::start();
         if self.0.holding.get() {
@@ -874,6 +861,15 @@ impl Holder {
             }
         }
     }
+}
+
+/// `done` as a waiter, called only with a cover.
+fn only_found(done: impl FnOnce(Image) + 'static) -> Waiter {
+    Box::new(move |img| {
+        if let Some(img) = img {
+            done(img);
+        }
+    })
 }
 
 /// The URL without its query and size suffix, for the log.
