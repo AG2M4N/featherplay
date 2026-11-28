@@ -42,7 +42,7 @@ const MINIMISED_MB: f64 = 80.0;
 /// The recorded fixtures with a Home as big as a real one, written once: every shelf
 /// `SHELF_COPIES` times and its cards `CARD_COPIES` times, each copy with its own ids and
 /// thumbnail URLs (so its own decoded cover, as on a real Home).
-fn big_fixtures() -> PathBuf {
+pub(crate) fn big_fixtures() -> PathBuf {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/ytm/tests/fixtures");
     // Named for this version of `grow`: tests in parallel processes share it, each file written
     // once (to a file of its own, then renamed) and never changed after.
@@ -288,13 +288,28 @@ fn a_pages_covers_go_while_it_is_not_shown_and_come_back() {
 
     let home_bytes = home_art(ui).2 as usize;
     minimise(&scene, true);
-    assert_eq!(home_art(ui).1, 0, "Home's covers stayed while minimised");
     // The shown page's decoded covers stay in memory, for the restore (this Home fills the
-    // cache on its own, so nothing else is left in it to go).
+    // cache on its own, so nothing else is left in it to go), and its cards keep those, no
+    // more, so the first frame back draws them.
     let kept = scene.ctx.covers.cached_bytes();
     assert!(
         kept > 0 && kept <= home_bytes,
         "{kept} bytes of covers kept while minimised, Home's are {home_bytes}"
+    );
+    // Each picture once: cards may share one.
+    let mut seen = std::collections::HashSet::new();
+    let held: usize = ui
+        .global::<HomeData>()
+        .get_shelves()
+        .iter()
+        .flat_map(|s| s.items.iter().collect::<Vec<_>>())
+        .filter_map(|c| c.cover.to_rgba8())
+        .filter(|p| seen.insert(p.as_bytes().as_ptr() as usize))
+        .map(|p| p.as_bytes().len())
+        .sum();
+    assert!(
+        !seen.is_empty() && held <= kept,
+        "Home's cards hold {held} bytes of covers while minimised, the cache {kept}"
     );
     let drawn: u64 = frames(w, 10, |_| {}).iter().map(|f| f.damaged).sum();
     assert_eq!(drawn, 0, "frames were drawn while minimised");

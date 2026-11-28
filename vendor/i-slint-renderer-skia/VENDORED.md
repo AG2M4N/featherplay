@@ -618,6 +618,25 @@ Change 45 lets an idle GPU window's kept frame go (2026-11-28):
     (0.8.0 222-225). Test: `gpu_frames.rs` (the next frame is whole and shows what a whole
     frame does; the one after is partial) and `gpu_memory.rs`.
 
+Change 46 lets the offscreen tests model the 30 s release, and tells the app which covers were drawn
+(2026-11-28):
+
+46. `lib.rs` (`remakes_screen`, `remake_screen_when_let_go`, and `resize`), `wgpu_30_surface.rs`
+    (`new_screen`), `cached_image.rs` (`is_cover_on_gpu`), marked `featherplay patch (GPU, change
+    46)`:
+    - A renderer with no window whose surface is a GPU screen (change 39's `new_screen`, the
+      offscreen platform's stand-in for a window) lets it go at a second zero size while parked
+      and makes a new one when sized again, as change 29 does for a window, once the app's
+      offscreen platform asks (`remake_screen_when_let_go`). `new_screen` takes the stack
+      `prepare_gpu` made and its warmed context, as a window's surface does. Before, the
+      offscreen window kept its surface and device through the 30 s release, so no test saw
+      the way back from it.
+    - `is_cover_on_gpu`: whether a cover (change 40) has its texture, that is, a GPU canvas has
+      drawn it. The app keeps those (the covers on screen) through the 30 s release, read back
+      into pixels as the surface goes, so the first frame back draws them.
+    Test: `apps/featherplay/tests/app/restore_frames.rs` (`--features gpu`); `timeline`
+    (ignored) prints the restore's first frames.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now

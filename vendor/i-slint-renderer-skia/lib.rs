@@ -45,7 +45,8 @@ pub use font_cache::NOTDEF_GLYPHS;
 pub use cached_image::field_rows;
 // featherplay patch (change 40, VENDORED.md): covers a GPU window keeps once.
 pub use cached_image::{
-    cover_image, covers_lost, covers_on_gpu_bytes, image_pixels, is_lost_cover, keep_covers_once,
+    cover_image, covers_lost, covers_on_gpu_bytes, image_pixels, is_cover_on_gpu, is_lost_cover,
+    keep_covers_once,
 };
 
 #[cfg(skia_backend_software)]
@@ -510,6 +511,9 @@ pub struct SkiaRenderer {
     /// featherplay patch (GPU): the window's handles, kept so a GPU surface dropped
     /// while the window shows nothing can be made again when it shows.
     window_handles: RefCell<Option<WindowHandles>>,
+    /// featherplay patch (GPU, change 46): a windowless renderer whose GPU surface is a screen
+    /// (`WGPUSurface::new_screen`) lets it go and makes it again as a window's (`resize`).
+    remakes_screen: Cell<bool>,
     /// featherplay patch (GPU): the GPU couldn't make this window a surface, so it
     /// draws in software until the app starts again.
     fell_back: Cell<bool>,
@@ -666,6 +670,7 @@ impl SkiaRenderer {
             partial_stale: Default::default(),
             snapshotting: Default::default(),
             window_handles: Default::default(),
+            remakes_screen: Default::default(),
             fell_back: Default::default(),
             may_use_gpu: GPU_FOR_NEW_WINDOWS.load(core::sync::atomic::Ordering::Relaxed),
             surface: Default::default(),
@@ -994,6 +999,15 @@ impl SkiaRenderer {
         if let Some(surface) = self.surface.borrow().as_ref() {
             surface.free_gpu_resources();
         }
+    }
+
+    /// featherplay patch (GPU, change 46): this renderer, with no window, lets go of its GPU
+    /// screen at a second zero size while parked and makes a new one (on a new device, which
+    /// `prepare_gpu` may have started) when sized again, as a window's GPU surface does: the
+    /// 30 s release, for featherplay's offscreen tests.
+    #[doc(hidden)]
+    pub fn remake_screen_when_let_go(&self) {
+        self.remakes_screen.set(true);
     }
 
     /// featherplay patch (GPU, change 43): the bytes of the resources Skia's GPU cache holds
@@ -1490,7 +1504,7 @@ impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
             // surface kept below (its swapchain and, as the last surface on it, the device);
             // `resize` makes one again when the window shows. A software surface stays.
             let gpu = self.surface.borrow().as_ref().is_some_and(|s| s.name() != "software");
-            if gpu && self.window_handles.borrow().is_some() {
+            if gpu && (self.window_handles.borrow().is_some() || self.remakes_screen.get()) {
                 self.clear_surface();
             }
             return Ok(());
@@ -1544,6 +1558,13 @@ impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
             if let Some(handles) = handles {
                 let surface = self.make_surface(handles, size)?;
                 self.set_surface(surface);
+                return Ok(());
+            }
+            // featherplay patch (GPU, change 46): a screen made again (offscreen tests).
+            #[cfg(feature = "wgpu-30")]
+            if self.remakes_screen.get() {
+                let surface = wgpu_30_surface::WGPUSurface::new_screen(&self.shared_context, size)?;
+                self.set_surface(Box::new(surface));
                 return Ok(());
             }
         }

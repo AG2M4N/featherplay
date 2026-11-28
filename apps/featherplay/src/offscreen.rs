@@ -319,7 +319,11 @@ fn gpu_renderer(
     size: PhysicalSize,
 ) -> Result<SkiaRenderer, PlatformError> {
     let surface = i_slint_renderer_skia::wgpu_30_surface::WGPUSurface::new_screen(context, size)?;
-    Ok(SkiaRenderer::new_with_surface(context, Box::new(surface)))
+    let renderer = SkiaRenderer::new_with_surface(context, Box::new(surface));
+    // The 30 s release lets the screen and its device go, and the restore makes them again,
+    // as the app's window does.
+    renderer.remake_screen_when_let_go();
+    Ok(renderer)
 }
 
 #[cfg(not(feature = "gpu"))]

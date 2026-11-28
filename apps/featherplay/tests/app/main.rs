@@ -13,6 +13,51 @@
 
 mod support;
 
+/// Skia's shader compiles on the GPU so far (`restore_frames`' count of new pipelines).
+#[cfg(all(windows, feature = "gpu"))]
+pub static SHADER_COMPILES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Skia's shader compiles, counted, then passed on as the exe's `D3DCompile` passes them
+/// (`src/main.rs`): through the app's shader cache, here with no folder, so to FXC.
+///
+/// # Safety
+/// `D3DCompile`'s (d3dcompiler.h).
+#[cfg(all(windows, feature = "gpu"))]
+#[unsafe(no_mangle)]
+#[allow(non_snake_case, clippy::too_many_arguments)]
+unsafe extern "system" fn D3DCompile(
+    source: *const std::ffi::c_void,
+    source_len: usize,
+    source_name: *const std::ffi::c_char,
+    defines: *const std::ffi::c_void,
+    include: *mut std::ffi::c_void,
+    entry: *const std::ffi::c_char,
+    target: *const std::ffi::c_char,
+    flags1: u32,
+    flags2: u32,
+    code: *mut *mut std::ffi::c_void,
+    errors: *mut *mut std::ffi::c_void,
+) -> i32 {
+    SHADER_COMPILES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // SAFETY: the caller's arguments, which are `D3DCompile`'s.
+    unsafe {
+        featherplay_platform::shader_cache::d3d_compile(
+            source,
+            source_len,
+            source_name,
+            defines,
+            include,
+            entry,
+            target,
+            flags1,
+            flags2,
+            code,
+            errors,
+        )
+    }
+    .0
+}
+
 mod accent_marks;
 mod account_menu;
 mod account_picker;
@@ -127,6 +172,7 @@ mod quick_search;
 mod refused_rows;
 mod render_surface;
 mod resize_frames;
+mod restore_frames;
 mod row_menus;
 mod scene_size;
 mod scroll_bar_motion;

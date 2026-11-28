@@ -132,6 +132,13 @@ pub fn is_lost_cover(image: &Image) -> bool {
     as_cover(image).is_some_and(|c| c.pixels.borrow().is_none() && !c.has_texture())
 }
 
+/// featherplay patch (GPU, change 46): whether `image` is a cover a GPU canvas has drawn (it has
+/// its texture): one the window has shown, which a restore after the 30 s release should show
+/// in its first frame.
+pub fn is_cover_on_gpu(image: &Image) -> bool {
+    as_cover(image).is_some_and(|c| c.has_texture())
+}
+
 /// featherplay patch (change 40): whether a cover was lost (`is_lost_cover`) since this was
 /// last asked.
 pub fn covers_lost() -> bool {

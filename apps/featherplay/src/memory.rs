@@ -1,19 +1,21 @@
 //! Private memory: what the app lets go of while its window shows nothing, and the log line
 //! that lets a measurement see it.
 //!
-//! Minimised or hidden in the tray, the window shows nothing, so the pages' covers, the
+//! Minimised or hidden in the tray, the window shows nothing, so the other pages' covers, the
 //! in-memory cover cache but for the shown page's covers (`Covers::show(None)`), the
 //! renderer's layers, images and text, and the window's pixel buffer (32 MB at 4K;
-//! `vendor/i-slint-renderer-skia/VENDORED.md`, change 5) all go. Shown again, the page's
-//! covers come back from that cache and the first frame paints the window whole, as it does
-//! after a restore anyway (`repaint`).
+//! `vendor/i-slint-renderer-skia/VENDORED.md`, change 5) all go. Shown again, the first frame
+//! paints the window whole, as it does after a restore anyway (`repaint`), with the page's
+//! covers in it.
 //!
 //! What's kept for a quick restore is kept through the first `KEEP_FOR_RESTORE` hidden, in
 //! either renderer: the shown page's decoded covers (15 MB or more for a 4K Home) and a GPU
-//! surface (a `gpu` build's main window), so a restore soon after draws at once. Then they go
-//! too (`let_go_of_kept`): the covers (`Covers::let_go`; a later restore decodes the shown
-//! page's again, off the UI thread, a few a frame) and the GPU surface with its device, most of
-//! a GPU window's memory. Back on screen after that, the window would show black until the new
+//! surface (a `gpu` build's main window), so a restore soon after draws at once. Then most of
+//! it goes (`let_go_of_kept`): the covers but those on screen (`Covers::let_go`; on the GPU
+//! they're read back into pixels, a few MB, and drawn in the first frame back; the others are
+//! decoded again after it), and the GPU surface with its device, most of a GPU window's
+//! memory. Keeping the device instead held 190-205 MB hidden against 145-175 (offscreen at
+//! 2970x1836, 2026-11-28). Back on screen after that, the window would show black until the new
 //! surface's first frame (some 0.25 s at 4K): its device starts on the renderer's thread at the
 //! first sign of the restore (`restoring`), and the window is painted its ground meanwhile
 //! (`restored`).
@@ -84,7 +86,10 @@ pub fn hidden(ctx: &Ctx, hidden: bool) {
     } else {
         restoring();
         KEEP_TIMER.with(Timer::stop);
-        ctx.covers.show(Some(ctx.current_page().kind()));
+        // The covers the page kept draw in the first frame; those it let go of (cards never
+        // drawn) are decoded after it, not beside the GPU's start and that frame.
+        ctx.covers
+            .later(|| ctx.covers.show(Some(ctx.current_page().kind())));
         if let Some(ui) = ctx.window() {
             resume_drawing(ui.window());
         }

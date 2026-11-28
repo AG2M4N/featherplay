@@ -13,9 +13,11 @@
 //! (2026-10-31: 210 MB private while playing minimised). Showing a page again answers from
 //! the in-memory cache when its covers are still there, with nothing fetched or decoded again.
 //! While the window shows nothing, that cache keeps the covers of the page it showed and
-//! lets go of the rest: shown again, the page answers from memory, where emptying the cache
-//! had every cover on it decoded again (2026-11-08: 18 covers, 0.3-0.4 s of decode work, on
-//! each show from the tray).
+//! lets go of the rest, where emptying it had every cover decoded again on each show from the
+//! tray (2026-11-08: 18 covers, 0.3-0.4 s of decode work). The page it showed keeps its cards'
+//! covers too, so the first frame back draws them: they came back a few a frame and faded in
+//! over blank tiles (2026-11-28). Past the hold for a quick restore (`let_go`), only the ones
+//! on screen stay.
 //!
 //! Cards get their covers a few a frame (`PACE_PER_TICK` every `PACE_TICK`), not all in the
 //! frame they're ready: each one's first draw makes its layer, the art resampled to the card's
@@ -221,8 +223,11 @@ impl Covers {
     }
 
     /// The page now on screen, or `None` when the window shows nothing. Every other page's
-    /// covers are let go (with `None`, the in-memory cache keeps only those of the page that
-    /// was shown); this one's covers that were let go are asked for again.
+    /// covers are let go. With `None`, the in-memory cache keeps only those of the page that
+    /// was shown, and that page keeps the ones its cards show that the cache keeps or the GPU
+    /// has drawn (on screen; not a banner), so the window back on screen draws them in its
+    /// first frame (`let_go` says how long). This one's covers that were let go are asked for
+    /// again.
     pub fn show(&self, page: Option<PageKind>) {
         let before = self.0.shown.replace(page);
         if page.is_some() {
@@ -243,11 +248,17 @@ impl Covers {
             held.retain(|h| h.what.alive());
             held.iter().map(|h| (h.page, h.what.clone())).collect()
         };
+        let kept = if page.is_none() { before } else { None };
         for (owner, what) in held {
             if Some(owner) == page {
                 what.refill(self, owner, false);
+            } else if Some(owner) == kept && !what.is_banner() {
+                what.release(&self.0, |cover, key| {
+                    i_slint_renderer_skia::is_cover_on_gpu(cover)
+                        || self.0.memory.borrow().items.contains_key(key)
+                });
             } else {
-                what.release();
+                what.release(&self.0, |_, _| false);
             }
         }
     }
@@ -476,13 +487,30 @@ impl Covers {
 
     /// The window still shows nothing (`show(None)`) a while on: the in-memory cache lets go of
     /// the covers it kept for the restore, and keeps none that arrive until a page shows
-    /// again, which asks for its covers again.
+    /// again. The page that was shown keeps its cards' covers the GPU has drawn (on screen:
+    /// read back into pixels as the GPU's surface goes, they're drawn in the first frame back;
+    /// on a big Home at 2970x1836, 6 MB of the 24 it kept until then) and its single covers;
+    /// its other cards' go (in software, all of them), asked for again as it shows.
     pub fn let_go(&self) {
         if self.0.shown.get().is_some() {
             return;
         }
         self.0.bare.set(true);
         self.0.memory.borrow_mut().retain(&HashSet::new());
+        let held: Vec<Holder> = self
+            .0
+            .held
+            .borrow()
+            .iter()
+            .map(|h| h.what.clone())
+            .collect();
+        for what in held {
+            if !matches!(what, Holder::Single { .. }) {
+                what.release(&self.0, |cover, _| {
+                    i_slint_renderer_skia::is_cover_on_gpu(cover)
+                });
+            }
+        }
     }
 
     /// The GPU's context went before the textures of some covers could be read back (a lost
@@ -771,15 +799,33 @@ impl Holder {
         }
     }
 
-    /// Lets the covers go: the cards keep their places, empty.
-    fn release(&self) {
+    /// An artist page's banner, too big to keep while the window shows nothing.
+    fn is_banner(&self) -> bool {
+        matches!(
+            self,
+            Holder::Single {
+                size: Single::Banner(..),
+                ..
+            }
+        )
+    }
+
+    /// Lets the covers go, but the cards' that `keep` says, given a cover and its key (a
+    /// single cover always goes): the cards keep their places, empty.
+    fn release(&self, inner: &Inner, keep: impl Fn(&Image, &Key) -> bool) {
         match self {
-            Holder::Cards { model, urls, .. } => {
+            Holder::Cards {
+                model,
+                urls,
+                width,
+                height,
+            } => {
                 let Some(model) = model.upgrade() else { return };
                 for i in 0..model.row_count() {
                     if let Some(mut row) = model.row_data(i)
                         && row.cover.size().width > 0
-                        && urls.contains_key(&row.id)
+                        && let Some(url) = urls.get(&row.id)
+                        && !keep(&row.cover, &inner.key(url, *width, *height))
                     {
                         row.cover = Image::default();
                         model.set_row_data(i, row);

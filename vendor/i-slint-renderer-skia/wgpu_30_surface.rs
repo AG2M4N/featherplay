@@ -330,15 +330,18 @@ impl WGPUSurface {
         let shared = shared_context.0.wgpu_30_state.borrow().upgrade();
         let wgpu = match shared {
             Some(wgpu) => wgpu,
+            // featherplay patch (GPU, change 46): as a window's surface, the stack `prepare`
+            // made (and its warmed context), else one made now.
             None => {
-                let wgpu = Rc::new(make_prepared().map_err(PlatformError::from)?);
+                let made = take_prepared().unwrap_or_else(make_prepared);
+                let wgpu = Rc::new(made.map_err(PlatformError::from)?);
                 *shared_context.0.wgpu_30_state.borrow_mut() = Rc::downgrade(&wgpu);
                 wgpu
             }
         };
         let backend = Backend::new(&wgpu.adapter, &wgpu.device)?;
-        let gr_context = backend
-            .make_context(&wgpu.adapter, &wgpu.device, &wgpu.queue)
+        let gr_context = warm::take(&wgpu.device)
+            .or_else(|| backend.make_context(&wgpu.adapter, &wgpu.device, &wgpu.queue))
             .ok_or_else(|| PlatformError::from("Failed to create Skia context from WGPU"))?;
         let surface = Self {
             gr_context: Rc::new(RefCell::new(gr_context)),
