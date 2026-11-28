@@ -532,6 +532,28 @@ Change 40 keeps each cover once on the GPU (2026-11-28):
     processor and back (covers still show; the switch reads them back), and the restore after
     5 s and after 35 s hidden.
 
+Change 41 lets go of Skia's spare GPU textures (2026-11-28):
+
+41. `wgpu_30_surface.rs` (`clean_up`, called at the end of `draw_frame`; `UNUSED_FOR_MS`,
+    `CLEAN_UP_EVERY`, `GPU_SCRATCH_FREED`, `keep_spare_textures_for`), marked `featherplay
+    patch (GPU, change 41)`: at most once a second, a GPU frame lets go of the scratch textures
+    Skia has kept for reuse and not used for 15 s (`perform_deferred_cleanup`, scratch only:
+    a cover's texture, a layer Slint still caches and an uploaded image stay). Nothing else did:
+    Ganesh keeps a texture it no longer uses up to its budget (256 MB, the graphics card's
+    memory), and every layer, opacity group and shadow mask of a size the window no longer has
+    (after a resize, a maximise, a new scale, a page's items gone) is such a texture. In
+    `gpu_frames.rs` (1280x800, then 1600x1000, a resize a step a frame, and 2400x1500 at 150 %)
+    the cache grew to 188 MB, 168 MB of it spare; Home at 1280x800 held 35 MB, 25 of them
+    spare. Flutter's rasterizer does the same, after 15 s. Cost, debug build (Skia itself is the
+    prebuilt optimised library), RX 9070 XT: a cleanup 3 us (median of 26), 93 us when it let go
+    of 47 textures; a texture made again later 0.02-0.2 ms of CPU against 0.01-0.04 ms taken
+    from the pool, once. A window at rest draws no frames, so what its last frames left stays
+    until the next one (while a song plays, the bar's clock draws every second). Test:
+    `gpu_frames.rs` shortens the wait to nothing (`keep_spare_textures_for`), checks bytes were
+    let go of (`GPU_SCRATCH_FREED`), and that the frames after still match a whole frame. To
+    measure: dedicated GPU memory (PDH) 20 s after a resize, a maximise and a move to another
+    scale, playing; frame pacing on a page's first open after 15 s elsewhere.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -589,6 +611,7 @@ featherplay uses.
 | 37 no internal MSAA on D3D12 | Windows | `target_family = "windows"` (the D3D12 module), reached by the `gpu` feature | Skia's D3D12 context. |
 | 39 the GPU's kept frame | Windows | By the `gpu` feature, as 29 | The window's wgpu surface; `frame_damage` and `covered_area` are neutral and do nothing without it. |
 | 40 covers kept once on the GPU | Neutral | No | A cover is a `Cover` only while the app says its window draws on the GPU; without a GPU backend it has no texture and draws as `Image::from_rgba8`. |
+| 41 Skia's spare GPU textures let go of | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
 
 ## Why
 
@@ -629,7 +652,8 @@ licence, which allows modified copies).
    30 with the winit copy's change 7 (`desktop_lyrics.rs` checks it), and change 39 unless the
    new wgpu surface draws partially itself (`gpu_frames.rs` with `--features gpu` checks it),
    and change 40 unless the new image cache lets a renderer drop an image's pixels once it's on
-   the GPU (`covers_once.rs` with `--features gpu` checks it).
+   the GPU (`covers_once.rs` with `--features gpu` checks it), and change 41 unless the new
+   wgpu surface purges Skia's unused resources itself (`gpu_frames.rs` checks it).
 4. Bump the `=x.y.z` pins in the workspace `Cargo.toml`, check `cargo tree -i wgpu-core`
    prints nothing without the `gpu` feature, build (Windows and Linux, see Platforms) and measure the release exe.
 

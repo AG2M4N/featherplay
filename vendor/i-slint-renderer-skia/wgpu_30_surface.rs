@@ -61,6 +61,9 @@ pub struct WGPUSurface {
     /// featherplay patch (GPU, change 39): how many frames in a row changed most of the window
     /// by themselves (`frame_damage`); from [`WHOLE_RUN`] on, frames go straight to the image.
     whole_frames: Cell<u8>,
+    /// featherplay patch (GPU, change 41): when the frames last let go of the textures Skia
+    /// kept for reuse and hasn't used for a while (`clean_up`).
+    cleaned: Cell<Option<std::time::Instant>>,
     /// featherplay patch (GPU, change 39): the texture a surface with no window draws into as
     /// a window does into its swapchain image ([`WGPUSurface::new_screen`]).
     screen: RefCell<Option<wgpu::Texture>>,
@@ -86,6 +89,25 @@ const WHOLE_SHARE: f32 = 0.9;
 /// kept frame (a window's worth of reads and writes on the GPU); the first frame after them
 /// repaints the kept frame whole. Two, so a page change's one whole frame costs no second one.
 const WHOLE_RUN: u8 = 2;
+
+/// featherplay patch (GPU, change 41): a texture Skia keeps for reuse (a layer's or an opacity
+/// group's target, one of a size the window no longer has) goes once it's been unused this
+/// long, in ms. Skia would otherwise keep them up to its budget (256 MB), in the graphics
+/// card's memory. Flutter's rasterizer lets go of them after 15 s too.
+static UNUSED_FOR_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(15_000);
+/// featherplay patch (GPU, change 41): how often a frame looks for them, at most.
+const CLEAN_UP_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// featherplay patch (GPU, change 41): the bytes of the textures the GPU surfaces' frames have
+/// let go of so far (`clean_up`).
+pub static GPU_SCRATCH_FREED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// featherplay patch (GPU, change 41): how long Skia's spare textures stay unused before the
+/// frames let go of them (15 s); for featherplay's tests.
+#[doc(hidden)]
+pub fn keep_spare_textures_for(unused: std::time::Duration) {
+    UNUSED_FOR_MS.store(unused.as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// featherplay patch (GPU, change 39): the physical pixels the GPU surfaces' frames have drawn
 /// so far (a kept frame's damage, a straight frame's window), as
@@ -205,6 +227,7 @@ impl WGPUSurface {
             keeps,
             kept: RefCell::new(None),
             whole_frames: Cell::new(0),
+            cleaned: Cell::new(None),
             screen: RefCell::new(None),
         })
     }
@@ -228,6 +251,7 @@ impl WGPUSurface {
             keeps: false,
             kept: RefCell::new(None),
             whole_frames: Cell::new(0),
+            cleaned: Cell::new(None),
             screen: RefCell::new(None),
         }
     }
@@ -266,6 +290,7 @@ impl WGPUSurface {
             keeps: true,
             kept: RefCell::new(None),
             whole_frames: Cell::new(0),
+            cleaned: Cell::new(None),
             screen: RefCell::new(None),
         };
         surface.screen.replace(Some(surface.frame_texture("featherplay screen", size, None)));
@@ -458,7 +483,29 @@ impl WGPUSurface {
             ((crate::covered_area(&region) * scale * scale) as u64).min(whole)
         });
         GPU_DRAWN_PIXELS.fetch_add(drawn, std::sync::atomic::Ordering::Relaxed);
+        self.clean_up(gr_context);
         Ok(())
+    }
+
+    /// featherplay patch (GPU, change 41): lets go of the scratch textures (Skia's spares, for
+    /// reuse: none a cover or a cached layer still holds) unused for `UNUSED_FOR_MS`, at most
+    /// once every [`CLEAN_UP_EVERY`].
+    fn clean_up(&self, gr_context: &mut skia_safe::gpu::DirectContext) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let unused = std::time::Duration::from_millis(UNUSED_FOR_MS.load(Relaxed));
+        let now = std::time::Instant::now();
+        if self.cleaned.get().is_some_and(|at| now.duration_since(at) < CLEAN_UP_EVERY.min(unused))
+        {
+            return;
+        }
+        self.cleaned.set(Some(now));
+        let before = gr_context.resource_cache_usage().resource_bytes;
+        gr_context.perform_deferred_cleanup(
+            unused,
+            skia_safe::gpu::PurgeResourceOptions::ScratchResourcesOnly,
+        );
+        let freed = before.saturating_sub(gr_context.resource_cache_usage().resource_bytes);
+        GPU_SCRATCH_FREED.fetch_add(freed as u64, Relaxed);
     }
 
     /// featherplay patch (GPU, change 39): what the screen of a surface made by

@@ -8,6 +8,7 @@
 
 #![cfg(feature = "gpu")]
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use crate::support::{FRAME_60, fixture_covers, frames, quantile, resize, wheel_run};
@@ -164,6 +165,20 @@ fn gpu_frames_draw_what_changed_and_show_what_a_whole_frame_does() {
     resize(w, 2400, 1500);
     frames(w, 30, |_| {});
     shows_a_whole_frame(w, "at 150 %");
+
+    // Skia's spare textures (the layers of the sizes and scale left behind) go once unused for
+    // a while (15 s; none here): their bytes go, and a frame after still draws as before.
+    let freed =
+        || i_slint_renderer_skia::wgpu_30_surface::GPU_SCRATCH_FREED.load(Ordering::Relaxed);
+    let before = freed();
+    i_slint_renderer_skia::wgpu_30_surface::keep_spare_textures_for(Duration::ZERO);
+    w.dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(600.0, 300.0),
+    });
+    frames(w, 30, |_| {});
+    assert!(freed() > before, "no spare texture let go of");
+    shows_a_whole_frame(w, "spare textures let go of");
+    i_slint_renderer_skia::wgpu_30_surface::keep_spare_textures_for(Duration::from_secs(15));
 
     // Hidden past the time a restore's surface is kept for, then shown again.
     w.set_minimized(true);
