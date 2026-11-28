@@ -1,11 +1,13 @@
-//! System Media Transport Controls (the Win+A media card and media keys) through
+//! System Media Transport Controls (the Win+A media card, its seek bar, and media keys) through
 //! souvlaki, bound to the app window's HWND. The playback rate, which souvlaki leaves out,
 //! is set on the same controls directly.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use souvlaki::{MediaControlEvent, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig};
+use souvlaki::{
+    MediaControlEvent, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig, SeekDirection,
+};
 use windows::Media::SystemMediaTransportControls;
 use windows::Win32::System::WinRT::ISystemMediaTransportControlsInterop;
 
@@ -52,6 +54,16 @@ impl MediaControls {
                     MediaControlEvent::Next => Some(MediaEvent::Next),
                     MediaControlEvent::Previous => Some(MediaEvent::Previous),
                     MediaControlEvent::Raise => Some(MediaEvent::Show),
+                    // The media card's seek bar (Win+A, the taskbar's media flyout).
+                    MediaControlEvent::SetPosition(MediaPosition(at)) => {
+                        Some(MediaEvent::SeekTo(at))
+                    }
+                    MediaControlEvent::SeekBy(SeekDirection::Forward, by) => {
+                        Some(MediaEvent::SeekForward(by))
+                    }
+                    MediaControlEvent::SeekBy(SeekDirection::Backward, by) => {
+                        Some(MediaEvent::SeekBack(by))
+                    }
                     _ => None,
                 };
                 if let Some(event) = event {
