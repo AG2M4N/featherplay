@@ -1,7 +1,7 @@
 # Vendored: i-slint-renderer-skia 1.19.1
 
-This is the crate as published on crates.io, with twenty-eight changes. They keep the numbers they
-had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 34 came after); 1, 2, 3, 20, 21 and 23
+This is the crate as published on crates.io, with twenty-nine changes. They keep the numbers they
+had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 35 came after); 1, 2, 3, 20, 21 and 23
 went with 1.19 (see the end). The workspace `Cargo.toml` swaps it in with `[patch.crates-io]`.
 
 4. `software_surface.rs`: `PRESENTED_PIXELS`, a process-wide count of the physical pixels the
@@ -383,6 +383,21 @@ Change 34 queues one GPU frame, not two (2026-11-28):
     refresh. To check: the dedicated GPU memory shown (PDH), and frame pacing at 240 Hz while
     Now playing plays and Home's wheel glides (the frame log, held and late refreshes).
 
+Change 35 asks wgpu for no optional feature and for FXC (2026-11-28):
+
+35. `wgpu_30_surface.rs`, `make_prepared` (marked `featherplay patch (GPU)`): the device asks
+    for no optional wgpu feature (`required_features` empty), where change 31 had copied
+    Slint's "every feature the adapter has". That turned on MAPPABLE_PRIMARY_BUFFERS, with
+    wgpu-core's warning about it on a discrete card; Skia draws through D3D12 itself and wgpu
+    only clears and transitions the frame, which are core. And the instance's D3D12 shader
+    compiler is FXC instead of `Auto`, which loads the first `dxcompiler.dll` on the DLL search
+    path (on the machine this was made on, another app's folder on the PATH has one). Skia
+    calls FXC itself (`d3dcompiler_47.dll` is in the exe's imports), so nothing more is loaded.
+    Device time, debug build, 8 interleaved runs (the `featherplay-gpu` stack whole): the same
+    with no features (92-107 ms against 91-102); FXC with wgpu's release flags the same as
+    DXC, both while wgpu still compiled its indirect-validation pipelines (change 36).
+    Offer the feature change upstream (Slint's `default_device_descriptor` does the same).
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -435,6 +450,7 @@ featherplay uses.
 | 32 the field's rows in one draw on the GPU | Neutral | No | Taken only on a GPU canvas; software draws as change 24 does. |
 | 33 a GPU frame past the partial renderer | Neutral | No | Taken only on a surface that draws whole frames; software keeps it. |
 | 34 one GPU frame queued | Windows | By the `gpu` feature, as 29 | The window's wgpu surface; software has no swapchain. |
+| 35 no optional wgpu feature, FXC | Windows | By the `gpu` feature, as 29 | The GPU's device; the compiler option is D3D12's. |
 
 ## Why
 

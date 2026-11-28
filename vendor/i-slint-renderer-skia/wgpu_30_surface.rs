@@ -286,7 +286,8 @@ fn take_prepared() -> Option<Result<SharedWgpuState, String>> {
 }
 
 /// featherplay patch (GPU): as `init_instance_adapter_device_queue_surface` does for no
-/// requested graphics API, less the surface, and with a smaller view heap.
+/// requested graphics API, less the surface, with a smaller view heap, no optional features
+/// and FXC as wgpu's shader compiler.
 /// `FEATHERPLAY_GPU_FAIL` set fails it as a machine with no adapter would, to test the
 /// software fallback.
 fn make_prepared() -> Result<SharedWgpuState, String> {
@@ -298,10 +299,14 @@ fn make_prepared() -> Result<SharedWgpuState, String> {
         wgpu::Backends::from_env().unwrap_or_default(),
         slint_wgpu::default_backends_to_avoid(),
     );
+    // Skia compiles its shaders with FXC itself, and wgpu needs no DXC for its own few, so
+    // `Auto` would only load whatever `dxcompiler.dll` it finds on the PATH.
+    let mut backend_options = slint_wgpu::default_backend_options();
+    backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends,
         flags: wgpu::InstanceFlags::from_build_config().with_env(),
-        backend_options: slint_wgpu::default_backend_options(),
+        backend_options,
         memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
         display: None,
     });
@@ -316,7 +321,9 @@ fn make_prepared() -> Result<SharedWgpuState, String> {
     required_limits.max_non_sampler_bindings = required_limits.max_non_sampler_bindings.min(65_536);
     let (device, queue) = spin_on::spin_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: None,
-        required_features: adapter.features() - wgpu::Features::all_experimental_mask(),
+        // Skia needs no wgpu feature, and asking for all of them turned on
+        // MAPPABLE_PRIMARY_BUFFERS (and wgpu's warning about it on a discrete card).
+        required_features: wgpu::Features::empty(),
         required_limits,
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
         memory_hints: wgpu::MemoryHints::MemoryUsage,
