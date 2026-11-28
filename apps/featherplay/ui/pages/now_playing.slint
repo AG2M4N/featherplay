@@ -1124,8 +1124,7 @@ export component NowPlayingPage inherits Rectangle {
                 quiet: root.ink2;
             }
             if Player.has-track: LikeButton {
-                width: 40px;
-                height: 40px;
+                size: 40px;
                 visible: stage.buttons-fade > 0;
                 fade: stage.buttons-fade;
                 tint: Player.liked ? root.ink1 : root.ink2;
