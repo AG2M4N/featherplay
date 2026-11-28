@@ -14,6 +14,7 @@ use featherplay_core::model::{ArtistId, Track};
 use featherplay_core::{tr, trn};
 use featherplay_store::Paths;
 use featherplay_store::stats::{PlayRecord, civil};
+use featherplay_ytm::SearchFilter;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::app::Ctx;
@@ -31,7 +32,7 @@ use crate::ui_bridge::{artist_names, model};
 thread_local! {
     static ASK: Cell<Ask> = Cell::new(Ask::default());
     static LIST: RefCell<Option<TrackList>> = const { RefCell::new(None) };
-    /// Artists' photos found this session (`None`: the artist has none), by id.
+    /// Artists' photos found this session (`None`: the artist has none), by id, else name.
     static PHOTOS: RefCell<HashMap<String, Option<String>>> = RefCell::new(HashMap::new());
     /// The snapshots' plays, in place of the record on disk.
     static DEMO: RefCell<Option<Arc<Vec<PlayRecord>>>> = const { RefCell::new(None) };
@@ -459,10 +460,9 @@ fn show_tiles(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
             ..CardItem::default()
         })
         .collect();
-    let ids: Vec<String> = artists.iter().map(|a| a.id.to_string()).collect();
     let (artists, rows) = model(artists);
     data.set_artists(rows);
-    artist_photos(ctx, &artists, ids);
+    artist_photos(ctx, &artists);
     let albums: Vec<CardItem> = v
         .albums
         .iter()
@@ -500,20 +500,23 @@ fn show_tiles(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
     data.set_albums(rows);
 }
 
-/// The photos of the artists that have an id, into `cards` (`ids[i]` is card `i`'s): what
-/// the library already knows (`sidebar::known_thumbnail`) or this session found at once; the
-/// rest from their artist pages, off the UI thread, one after another. An artist without a
-/// photo keeps the placeholder.
-fn artist_photos(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>, ids: Vec<String>) {
+/// The top artists' photos, into `cards`: what this session found or the library already
+/// knows (`sidebar::known_thumbnail`); the rest off the UI thread, one after another: an
+/// artist with an id from its page, one known by name only (brought in) from the artist a
+/// search for that name finds under it. An artist without a photo keeps the placeholder.
+fn artist_photos(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>) {
     let mut missing = Vec::new();
-    for (i, id) in ids.into_iter().enumerate().filter(|(_, id)| !id.is_empty()) {
-        let known = PHOTOS
-            .with_borrow(|p| p.get(&id).cloned())
-            .or_else(|| sidebar::known_thumbnail(Kind::Artist, &id).map(Some));
+    for (i, card) in cards.iter().enumerate() {
+        let (id, key) = (card.id.as_str(), photo_key(&card));
+        let known = PHOTOS.with_borrow(|p| p.get(key).cloned()).or_else(|| {
+            (!id.is_empty())
+                .then(|| sidebar::known_thumbnail(Kind::Artist, id).map(Some))
+                .flatten()
+        });
         match known {
-            Some(Some(url)) => artist_photo(ctx, cards, i, &id, &url),
+            Some(Some(url)) => artist_photo(ctx, cards, i, key, &url),
             Some(None) => {}
-            None => missing.push((i, id)),
+            None => missing.push((i, id.to_string(), card.title.to_string())),
         }
     }
     if missing.is_empty() {
@@ -523,44 +526,62 @@ fn artist_photos(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>, ids: Vec<String>
     ctx.load(
         move |source| async move {
             let mut found = Vec::with_capacity(missing.len());
-            for (i, id) in missing {
-                // Fixtures answer any artist with theirs: only a page of this artist counts.
-                let photo = match source.artist(&ArtistId(id.clone())).await {
-                    Ok(a) if a.summary.id.0 == id => Ok(a.summary),
-                    Ok(_) => Err(()),
-                    Err(e) => {
-                        log!("stats: no photo for an artist: {e}");
-                        continue;
-                    }
+            for (i, id, name) in missing {
+                // Fixtures answer any artist or search with theirs: only this artist counts.
+                let photo = if id.is_empty() {
+                    source.search(&name, SearchFilter::Artists).await.map(|r| {
+                        let name = name.to_lowercase();
+                        r.artists
+                            .into_iter()
+                            .find(|a| a.name.to_lowercase() == name)
+                    })
+                } else {
+                    let asked = ArtistId(id.clone());
+                    source
+                        .artist(&asked)
+                        .await
+                        .map(|a| (a.summary.id == asked).then_some(a.summary))
                 };
-                found.push((i, id, photo));
+                match photo {
+                    Ok(photo) => found.push((i, if id.is_empty() { name } else { id }, photo)),
+                    Err(e) => log!("stats: no photo for an artist: {e}"),
+                }
             }
             found
         },
         move |ctx, _, found| {
             let Some(cards) = weak.upgrade() else { return };
-            for (i, id, photo) in found {
-                let url = photo.as_ref().ok().and_then(|a| a.thumbnail.clone());
-                if let Ok(a) = &photo {
+            for (i, key, photo) in found {
+                let url = photo.as_ref().and_then(|a| a.thumbnail.clone());
+                if let Some(a) = &photo {
                     sidebar::seen([sidebar::artist_entry(a)]);
                 }
-                PHOTOS.with_borrow_mut(|p| p.insert(id.clone(), url.clone()));
+                PHOTOS.with_borrow_mut(|p| p.insert(key.clone(), url.clone()));
                 if let Some(url) = url {
-                    artist_photo(ctx, &cards, i, &id, &url);
+                    artist_photo(ctx, &cards, i, &key, &url);
                 }
             }
         },
     );
 }
 
-/// Card `i`'s photo, if it's still `id`'s.
-fn artist_photo(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>, i: usize, id: &str, url: &str) {
+/// An artist tile's key in `PHOTOS`: its id, else its name.
+fn photo_key(card: &CardItem) -> &str {
+    if card.id.is_empty() {
+        &card.title
+    } else {
+        &card.id
+    }
+}
+
+/// Card `i`'s photo, if it's still `key`'s.
+fn artist_photo(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>, i: usize, key: &str, url: &str) {
     let weak = Rc::downgrade(cards);
-    let id = id.to_string();
+    let key = key.to_string();
     ctx.covers.load(url, content::CARD_COVER, move |img| {
         if let Some(cards) = weak.upgrade()
             && let Some(mut card) = cards.row_data(i)
-            && card.id.as_str() == id
+            && photo_key(&card) == key
         {
             card.cover = img;
             cards.set_row_data(i, card);

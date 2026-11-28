@@ -26,6 +26,9 @@ use crate::{
 
 const ALBUM_HEADER: &str = "/contents/twoColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents/0/musicResponsiveHeaderRenderer";
 const ARTIST_SECTIONS: &str = "/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents";
+/// The page's own id. The header's subscribe button names the artist's channel, which is
+/// often another id (its YouTube channel), one that songs and the library never link to.
+const ARTIST_PAGE_ID: &str = "/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/endpoint/browseEndpoint/browseId";
 const CAROUSEL_TITLE_RUN: &str =
     "/musicCarouselShelfRenderer/header/musicCarouselShelfBasicHeaderRenderer/title/runs/0";
 /// Where a shelf goes on, the first found: a carousel's title link, then its "More" button;
@@ -182,6 +185,10 @@ pub fn artist(raw: &str) -> Result<Artist, ApiError> {
         .and_then(shelf_more)
         .and_then(playlist_more);
     let shelves = artist_shelves(&v);
+    let page_id = v
+        .pointer(ARTIST_PAGE_ID)
+        .and_then(Value::as_str)
+        .map(str::to_string);
     drop(v);
     let q = GetArtistQuery::new(ArtistChannelID::from_raw(""));
     let (a, skipped): (GetArtist, _) = process_lenient(raw, &q)?;
@@ -192,7 +199,7 @@ pub fn artist(raw: &str) -> Result<Artist, ApiError> {
         .partition(|s| s.renderer == "musicResponsiveListItemRenderer");
     log_left_out("artist albums", &cards);
     let summary = ArtistSummary {
-        id: ArtistId(a.channel_id.get_raw().to_string()),
+        id: ArtistId(page_id.unwrap_or_else(|| a.channel_id.get_raw().to_string())),
         name: a.name,
         thumbnail: best(&a.thumbnails),
     };

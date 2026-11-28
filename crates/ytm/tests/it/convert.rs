@@ -45,6 +45,16 @@ fn search_song_has_atv_and_duration() {
     assert!(song.thumbnail.is_some());
 }
 
+/// An artist page is known by its own id, the one songs link to, not by the channel its
+/// header's subscribe button names (here another id).
+#[test]
+fn an_artist_page_has_the_id_its_songs_link_to() {
+    let artist = convert::artist(&fixture("artist")).expect("parse");
+    let page = ArtistId("UCRr1xG_2WIDs18a6cIiCxeA".into());
+    assert_eq!(artist.summary.id, page);
+    assert_eq!(artist.albums[0].artists[0].id, Some(page));
+}
+
 #[test]
 fn album_tracks_inherit_album_ref() {
     let id = AlbumId("MPREb_dMHztPsrDgN".into());

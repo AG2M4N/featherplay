@@ -2,7 +2,7 @@
 //! line it shows with nothing played, the artists' photos and the songs known by name only.
 
 use featherplay::snapshot::Scene;
-use featherplay::ui::{ListenBrainzState, SettingsData, SongMenu, StatsData};
+use featherplay::ui::{CardItem, ListenBrainzState, SettingsData, SongMenu, StatsData};
 use featherplay_controller::fixtures::Fixtures;
 use featherplay_controller::stats::Now;
 use featherplay_store::Paths;
@@ -66,36 +66,60 @@ fn nothing_played_is_a_line_of_text() {
     assert!(!label::shows(&scene, "Month"), "no chips");
 }
 
-/// A top artist's tile shows the photo from the artist's page (the fixture's, its art a
-/// stand-in): asked off the UI thread, as nothing had shown that artist yet.
-#[test]
-fn an_artist_tile_gets_the_photo_from_its_page() {
+/// The Stats page over one play of the recorded artist, credited as `credit`, with the
+/// artist's photo a stand-in: the top artist's tile.
+fn artist_tile(home: &str, credit: impl FnOnce(&featherplay_ytm::Artist) -> Artist) -> CardItem {
     let artist = Fixtures::load()
         .expect("fixtures")
         .artist()
         .expect("the artist");
     let url = artist.summary.thumbnail.clone().expect("a photo");
     support::home_with_covers(
-        "stats-photo",
+        home,
         &[(
             url.as_str(),
             RgbImage::from_pixel(64, 64, Rgb([200, 40, 40])),
         )],
     );
     let mut r = play("song", 60);
-    r.artists = vec![Artist {
-        name: artist.summary.name.clone(),
-        id: Some(artist.summary.id.0.clone()),
-    }];
+    r.artists = vec![credit(&artist)];
     stats::append(&stats::dir(&Paths::resolve()), &r).expect("a play");
     let scene = stats_page();
-    let card = scene
+    scene
         .ui
         .global::<StatsData>()
         .get_artists()
         .row_data(0)
-        .expect("the artist's tile");
-    assert_eq!(card.id.as_str(), artist.summary.id.0);
+        .expect("the artist's tile")
+}
+
+/// A top artist's tile shows the photo from the artist's page, asked off the UI thread as
+/// nothing had shown that artist yet. The play credits the artist as its songs link it:
+/// by the page's id, which the page's header doesn't name (it names the artist's channel).
+#[test]
+fn an_artist_tile_gets_the_photo_from_its_page() {
+    let mut linked = String::new();
+    let card = artist_tile("stats-photo", |a| {
+        let by = a.top_songs[0].artists[0].clone();
+        linked = by.id.expect("a linked artist").0;
+        Artist {
+            name: by.name,
+            id: Some(linked.clone()),
+        }
+    });
+    assert_eq!(card.id.as_str(), linked);
+    assert!(card.cover.size().width > 0, "no photo on the tile");
+}
+
+/// An artist known by name only (a listen brought in) gets the photo of the artist a
+/// search for that name finds.
+#[test]
+fn an_artist_known_by_name_gets_the_photo_a_search_finds() {
+    let card = artist_tile("stats-photo-named", |a| Artist {
+        name: a.summary.name.to_uppercase(),
+        id: None,
+    });
+    assert!(card.id.is_empty());
     assert!(card.cover.size().width > 0, "no photo on the tile");
 }
 
