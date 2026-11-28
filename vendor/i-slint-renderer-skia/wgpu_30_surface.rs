@@ -98,6 +98,11 @@ static UNUSED_FOR_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 /// featherplay patch (GPU, change 41): how often a frame looks for them, at most.
 const CLEAN_UP_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// featherplay patch (GPU, change 44): how many times Skia's GPU memory was compacted after a
+/// clean-up let go of a window's worth of spare textures (`clean_up`).
+#[doc(hidden)]
+pub static GPU_COMPACTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// featherplay patch (GPU, change 41): the bytes of the textures the GPU surfaces' frames have
 /// let go of so far (`clean_up`).
 pub static GPU_SCRATCH_FREED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -483,7 +488,7 @@ impl WGPUSurface {
             ((crate::covered_area(&region) * scale * scale) as u64).min(whole)
         });
         GPU_DRAWN_PIXELS.fetch_add(drawn, std::sync::atomic::Ordering::Relaxed);
-        self.clean_up(gr_context);
+        self.clean_up(gr_context, whole * 4);
         Ok(())
     }
 
@@ -495,7 +500,7 @@ impl WGPUSurface {
     /// featherplay patch (GPU, change 41): lets go of the scratch textures (Skia's spares, for
     /// reuse: none a cover or a cached layer still holds) unused for `UNUSED_FOR_MS`, at most
     /// once every [`CLEAN_UP_EVERY`].
-    fn clean_up(&self, gr_context: &mut skia_safe::gpu::DirectContext) {
+    fn clean_up(&self, gr_context: &mut skia_safe::gpu::DirectContext, window_bytes: u64) {
         use std::sync::atomic::Ordering::Relaxed;
         let unused = std::time::Duration::from_millis(UNUSED_FOR_MS.load(Relaxed));
         let now = std::time::Instant::now();
@@ -511,6 +516,18 @@ impl WGPUSurface {
         );
         let freed = before.saturating_sub(gr_context.resource_cache_usage().resource_bytes);
         GPU_SCRATCH_FREED.fetch_add(freed as u64, Relaxed);
+        // featherplay patch (GPU, change 44): the textures let go of leave Skia's heaps with
+        // holes the D3D12 driver keeps committed, pinned by what still lives there (covers,
+        // the glyph atlas): after a run of resizes, 130 MB more than Skia counts, until the
+        // device goes. Once a window's worth went, everything Skia holds unused goes too, and
+        // its heaps with it; the next frames make again what they need (glyphs, uploads).
+        // Skia lets go of what the frames still in flight used once it sees them done, at a
+        // submission: synced here, as nothing may be drawn for a while.
+        if freed as u64 >= window_bytes {
+            gr_context.free_gpu_resources();
+            let _ = gr_context.flush_submit_and_sync_cpu();
+            GPU_COMPACTIONS.fetch_add(1, Relaxed);
+        }
     }
 
     /// featherplay patch (GPU, change 39): what the screen of a surface made by
@@ -718,7 +735,12 @@ fn make_prepared() -> Result<SharedWgpuState, String> {
         required_features: wgpu::Features::empty(),
         required_limits,
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
-        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        // featherplay patch (GPU, change 44): wgpu's own textures are the window's (the kept
+        // frame, made again for each size), each in a block of its own, so one let go of is
+        // given back at once; in a shared block up to 64 MB stayed reserved after resizes.
+        memory_hints: wgpu::MemoryHints::Manual {
+            suballocated_device_memory_block_size: (4 << 20)..(8 << 20),
+        },
         trace: wgpu::Trace::default(),
     }))
     .map_err(|e| format!("Failed to create device: {e}"))?;

@@ -3,7 +3,9 @@
 //! - a frame of several dirty rectangles draws without a stencil buffer the size of the
 //!   window (the renderer's change 43);
 //! - a window that shows nothing lets go of its kept frame and of what Skia holds unused
-//!   (change 42).
+//!   (change 42);
+//! - after a run of resizes, once the spare textures they left go, Skia's heaps go with them
+//!   (change 44).
 //!
 //! The D3D12 driver gives freed memory back to Windows a few seconds late, so a drop is
 //! waited for. Skipped with no GPU adapter.
@@ -13,7 +15,7 @@
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use crate::support::{FRAME_60, fixture_covers, frames, private_mb, scene_at};
+use crate::support::{FRAME_60, fixture_covers, frames, private_mb, resize, scene_at};
 use featherplay::memory;
 use featherplay::offscreen;
 use featherplay::snapshot::Scene;
@@ -89,4 +91,41 @@ fn a_window_that_shows_nothing_lets_go_of_its_kept_frame_and_spare_textures() {
         shown - hidden >= WINDOW_MB,
         "hidden: {shown:.0} MB to {hidden:.0}, under the kept frame's {WINDOW_MB:.1} MB"
     );
+}
+
+#[test]
+fn after_a_run_of_resizes_skias_heaps_go_with_its_spare_textures() {
+    let Some(scene) = scene() else { return };
+    let w = scene.ui.window();
+    let start = private_mb();
+    let compactions = || {
+        i_slint_renderer_skia::wgpu_30_surface::GPU_COMPACTIONS.load(Ordering::Relaxed)
+    };
+    let live = &i_slint_renderer_skia::software_surface::LIVE_RESIZE;
+    for _ in 0..3 {
+        for (from, to) in [(W, W / 2), (W / 2, W)] {
+            live.store(true, Ordering::Relaxed);
+            frames(w, 16, |i| {
+                let x = from as i64 + (to as i64 - from as i64) * i64::from(i + 1) / 16;
+                resize(w, x as u32, H);
+            });
+            live.store(false, Ordering::Relaxed);
+            scene.settle();
+            frames(w, 4, |_| {});
+        }
+    }
+    let resized = private_mb();
+    let before = compactions();
+    // The spares go once unused for 15 s; none here.
+    i_slint_renderer_skia::wgpu_30_surface::keep_spare_textures_for(Duration::ZERO);
+    frames(w, 2, |_| {});
+    i_slint_renderer_skia::wgpu_30_surface::keep_spare_textures_for(Duration::from_secs(15));
+    // Skia's allocator keeps one empty heap of its own (64 MB) for reuse. Before change 44:
+    // 197 MB at first, 293 once the spares went.
+    let settled = falls_to(start + 4.5 * WINDOW_MB);
+    assert!(
+        settled <= start + 4.5 * WINDOW_MB,
+        "{start:.0} MB at first, {resized:.0} after the resizes, {settled:.0} once the spares went"
+    );
+    assert!(compactions() > before, "no compaction after the spares went");
 }

@@ -588,6 +588,22 @@ Change 43 draws a GPU frame of several dirty rectangles without a stencil (2026-
     A cut through a gradient or a scaled image may round a pixel two levels off where it was
     one (`gpu_frames.rs` allows two). Test: `gpu_memory.rs`.
 
+Change 44 gives back the GPU memory resizes leave behind (2026-11-28):
+
+44. `wgpu_30_surface.rs` (`clean_up`, `GPU_COMPACTIONS`; `make_prepared`'s memory hints),
+    marked `featherplay patch (GPU, change 44)`. After a run of resizes (the layers of every
+    size the window had) private bytes stayed far above what Skia counts: offscreen at
+    2970x1836 on Home, 290 MB at first, 425-455 once change 41 had let the spares go (Skia
+    holding 40 MB), until the device went; 0.8.0 did the same. The textures let go of leave
+    holes in Skia's D3D12 heaps, kept committed while a cover or the glyph atlas still lives
+    in them. When a clean-up lets go of a window's worth or more, the context frees
+    everything it holds unused (`free_gpu_resources`) and syncs once: 315-325 MB. The next
+    frames upload their glyphs again: hover frames after it took what they took before
+    (6.5-10 against 6.7-9 ms, debug). wgpu's own blocks are 4-8 MB (`MemoryHints::Manual`;
+    `MemoryUsage` grew them to 64 MB), so a window-sized texture it makes (the kept frame,
+    again for each size) has a block of its own and goes back when dropped: 19 MB stayed
+    reserved after the resizes before. Test: `gpu_memory.rs`.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -649,6 +665,7 @@ featherplay uses.
 | 41 Skia's spare GPU textures let go of | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
 | 42 a hidden GPU window's memory freed | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
 | 43 a GPU frame's rectangles without a stencil | Neutral | No | Taken only on a GPU canvas; software clips as before. |
+| 44 Skia's GPU heaps compacted | Windows | By the `gpu` feature, as 29 | The window's wgpu surface and the GPU's device. |
 
 ## Why
 
