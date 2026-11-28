@@ -90,6 +90,9 @@ fn nothing_moves_across(width: u32, height: u32, scale: f32) {
     let scene = support::scene_at(width, height, scale, "settings", false);
     scene.ui.global::<Frame>().set_queue_open(false);
     let data = scene.ui.global::<SettingsData>();
+    // Global hotkeys and Quick search from anywhere show where the system has them (not on
+    // Linux): shown here on every system, so each fold-out is checked.
+    data.set_has_hotkeys(true);
     data.set_sleep_timer(true);
     data.set_start_with_system(true);
     data.set_hotkeys(true);
