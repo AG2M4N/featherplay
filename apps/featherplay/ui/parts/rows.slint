@@ -255,8 +255,10 @@ export component TrackListRow inherits Rectangle {
         horizontal-alignment: right;
         vertical-alignment: center;
     }
-    // Centred where a one-digit number sits (right-aligned at 40 px, about 8 px wide).
-    if root.track.playing && !root.cell-hovered: PlayingMark {
+    // Centred where a one-digit number sits (right-aligned at 40 px, about 8 px wide). Hidden,
+    // not unmade, while play takes its place: hovering the number made and dropped it each time.
+    if root.track.playing: PlayingMark {
+        visible: !root.cell-hovered;
         x: 27px;
         width: 18px;
         height: 18px;
