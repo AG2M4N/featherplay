@@ -353,6 +353,9 @@ pub fn open(ctx: &Rc<Ctx>, id: &ArtistId) {
                     return;
                 }
             };
+            if let Some(channel) = &artist.channel {
+                crate::sidebar::artist_known_as(ctx, &channel.0, &artist.summary.id.0);
+            }
             crate::sidebar::opened(ctx, crate::sidebar::artist_entry(&artist.summary));
             let more = More::of(&artist);
             let links: Vec<bool> = (0..4).map(|i| more.page(i).is_some()).collect();

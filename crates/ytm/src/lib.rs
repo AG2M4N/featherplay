@@ -188,6 +188,10 @@ pub struct Artist {
     /// Videos' "More": the artist's videos playlist, as `songs_all`.
     #[serde(default)]
     pub videos_all: Option<PlaylistId>,
+    /// The channel the page's header names, when it isn't the page's id: 0.8.0 and earlier
+    /// knew the artist by it, so records kept then may name it so.
+    #[serde(default)]
+    pub channel: Option<ArtistId>,
 }
 
 /// A browse page and its params, as the page that links to it gives them: where an

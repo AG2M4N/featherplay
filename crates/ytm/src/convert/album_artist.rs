@@ -198,11 +198,13 @@ pub fn artist(raw: &str) -> Result<Artist, ApiError> {
         .into_iter()
         .partition(|s| s.renderer == "musicResponsiveListItemRenderer");
     log_left_out("artist albums", &cards);
+    let channel = ArtistId(a.channel_id.get_raw().to_string());
     let summary = ArtistSummary {
-        id: ArtistId(page_id.unwrap_or_else(|| a.channel_id.get_raw().to_string())),
+        id: page_id.map_or_else(|| channel.clone(), ArtistId),
         name: a.name,
         thumbnail: best(&a.thumbnails),
     };
+    let channel = (channel != summary.id).then_some(channel);
     let me = ArtistRef {
         id: Some(summary.id.clone()),
         name: summary.name.clone(),
@@ -258,6 +260,7 @@ pub fn artist(raw: &str) -> Result<Artist, ApiError> {
         albums_all: None,
         singles_all: None,
         videos_all: None,
+        channel,
     };
     let typed_albums = !artist.albums.is_empty();
     for (kind, items, more) in shelves {

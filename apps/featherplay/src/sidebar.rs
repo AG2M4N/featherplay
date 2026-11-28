@@ -652,6 +652,49 @@ pub fn opened(_ctx: &Ctx, e: Entry) {
     save(saved.0, LibraryList::Recent, saved.1);
 }
 
+/// An artist's page, `page`, whose header names its channel, `channel`: the records 0.8.0
+/// and earlier kept under the channel (opened and played lately, removed suggestions, pins)
+/// name the page from now on, with no second entry where both were.
+pub fn artist_known_as(ctx: &Ctx, channel: &str, page: &str) {
+    let (from, to) = (
+        library_list::key(Kind::Artist, channel),
+        library_list::key(Kind::Artist, page),
+    );
+    let saved = LIBRARY.with_borrow_mut(|l| {
+        let mut changed = false;
+        for list in [
+            &mut l.recent,
+            &mut l.played,
+            &mut l.played_shown,
+            &mut l.pinned,
+        ] {
+            changed |= library_list::rename(list, &from, &to);
+        }
+        for keys in [&mut l.pins, &mut l.hidden] {
+            changed |= library_list::rename_key(keys, &from, &to);
+        }
+        changed.then(|| {
+            (
+                l.key.clone(),
+                [l.recent.clone(), l.played.clone(), l.pinned.clone()],
+                l.pins.clone(),
+                l.hidden.clone(),
+            )
+        })
+    });
+    let Some((identity, [recent, played, pinned], pins, hidden)) = saved else {
+        return;
+    };
+    if let Some(identity) = &identity {
+        settings::set_pins(ctx, identity, pins);
+    }
+    save(identity.clone(), LibraryList::Recent, recent);
+    save(identity.clone(), LibraryList::Played, played);
+    save(identity.clone(), LibraryList::Pinned, pinned);
+    save(identity, LibraryList::Hidden, hidden);
+    show(ctx);
+}
+
 /// Home's or Explore's shelves showed these: what a play or a pin from one of them shows in
 /// Shortcuts (a mix's line is the feed's).
 pub fn seen_on_shelves(shelves: &[HomeShelf]) {

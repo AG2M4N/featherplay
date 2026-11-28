@@ -371,6 +371,7 @@ impl Demo {
             albums_all: None,
             singles_all: None,
             videos_all: None,
+            channel: None,
         }
     }
 

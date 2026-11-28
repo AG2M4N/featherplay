@@ -19,6 +19,7 @@ mod account_picker;
 mod age_note;
 mod album_actions;
 mod animations;
+mod artist_old_id;
 mod artist_rows;
 mod artist_show_all;
 mod backdrop;
