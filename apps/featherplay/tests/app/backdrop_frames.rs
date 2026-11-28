@@ -1,4 +1,4 @@
-//! On a system backdrop (Mica, Mica Alt, Acrylic) the window's ground is see-through, and what
+//! On a system backdrop (Mica, Mica Alt) the window's ground is see-through, and what
 //! the screen shows must still be exactly the scene: no old frame showing through a new one.
 //! Each step of a run (a page switch, a Settings section, a scroll, a hover, the theme, the
 //! backdrop, the sidebar folding, a dialog, a resize, a restore) leaves the window showing
@@ -216,7 +216,7 @@ fn run(scene: &Scene, under: Option<&Bitmap>) {
     after(scene, under, "light");
     scene.theme(true);
     after(scene, under, "dark");
-    for (b, what) in [(3, "Acrylic"), (0, "Solid"), (2, "Mica Alt"), (1, "Mica")] {
+    for (b, what) in [(2, "Mica Alt"), (0, "Solid"), (1, "Mica")] {
         featherplay::backdrop::show(ui, b);
         after(scene, under, what);
     }

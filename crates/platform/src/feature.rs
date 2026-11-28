@@ -34,7 +34,7 @@ pub enum Feature {
     /// Desktop lyrics: a strip kept above other apps, placed by the app, that lets clicks
     /// through when locked.
     DesktopLyrics,
-    /// A system backdrop under the window (Mica, Mica Alt, Acrylic): Windows 11 22H2 (build
+    /// A system backdrop under the window (Mica, Mica Alt): Windows 11 22H2 (build
     /// 22621) and later.
     Backdrop,
 }

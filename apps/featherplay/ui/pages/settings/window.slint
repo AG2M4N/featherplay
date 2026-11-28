@@ -410,10 +410,10 @@ export component WindowSection inherits Group {
                     height: parent.height;
                     label: @tr("Background");
                     search: SettingId.backdrop;
-                    detail: @tr("Mica and Mica Alt tint the window with your wallpaper. Acrylic blurs what's behind it.");
+                    detail: @tr("Mica tints the window with your wallpaper, Mica Alt more strongly.");
                     under-h: SettingsData.transparency-off ? off.gap + off.height : 0px;
                     Chips {
-                        labels: [@tr("background" => "Solid"), @tr("background" => "Mica"), @tr("background" => "Mica Alt"), @tr("background" => "Acrylic")];
+                        labels: [@tr("background" => "Solid"), @tr("background" => "Mica"), @tr("background" => "Mica Alt")];
                         active: SettingsData.backdrop;
                         selected(i) => { SettingsData.pick-backdrop(i); }
                     }

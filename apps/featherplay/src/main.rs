@@ -158,8 +158,7 @@ fn parse_args() -> Result<Mode, String> {
                 backdrop = match value("--backdrop")?.as_str() {
                     "mica" => 1,
                     "mica-alt" => 2,
-                    "acrylic" => 3,
-                    _ => return Err("--backdrop takes mica, mica-alt or acrylic".into()),
+                    _ => return Err("--backdrop takes mica or mica-alt".into()),
                 }
             }
             "--language" => {

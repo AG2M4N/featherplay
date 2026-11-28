@@ -560,6 +560,14 @@ fn each_choice_is_spelled_the_same_in_the_file() {
         }
         assert_eq!(Settings::load(&p), want, "{text}: saved and loaded");
     }
+    // Acrylic, which test builds offered, loads as Mica Alt and is saved so.
+    let s = load_text(&p, "backdrop = \"acrylic\"");
+    assert_eq!(s.backdrop, Backdrop::MicaAlt);
+    s.save(&p).unwrap();
+    assert_eq!(
+        settings_file(&p).get("backdrop"),
+        Some(&toml::Value::from("mica-alt"))
+    );
 }
 
 #[test]

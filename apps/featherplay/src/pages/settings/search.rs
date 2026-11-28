@@ -575,9 +575,8 @@ fn table() -> Vec<Row> {
                 tr!("background" => "Solid"),
                 tr!("background" => "Mica"),
                 tr!("background" => "Mica Alt"),
-                tr!("background" => "Acrylic"),
             ],
-            tr!("search keywords" => "Mica, Acrylic, backdrop, transparency, transparent, see-through, blur, glass, Windows 11, wallpaper"),
+            tr!("search keywords" => "Mica, backdrop, transparency, transparent, see-through, blur, glass, Windows 11, wallpaper"),
         ),
         row(
             SettingId::Language,
@@ -1009,9 +1008,9 @@ impl View {
             S::TitleBar => tr!(
                 "Integrated puts search, Back and the window buttons in one row. System is the plain bar Windows draws."
             ),
-            S::Backdrop => tr!(
-                "Mica and Mica Alt tint the window with your wallpaper. Acrylic blurs what's behind it."
-            ),
+            S::Backdrop => {
+                tr!("Mica tints the window with your wallpaper, Mica Alt more strongly.")
+            }
             S::Language if win => tr!(
                 "System follows Windows' display language when featherplay has it, and English otherwise."
             ),

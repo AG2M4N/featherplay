@@ -14,12 +14,7 @@ use slint::ComponentHandle;
 use crate::ui::{AppWindow, SettingsData, Theme};
 
 /// The chips in the page's order, which `Theme.backdrop` and `SettingsData.backdrop` number.
-pub const CHOICES: [Backdrop; 4] = [
-    Backdrop::Solid,
-    Backdrop::Mica,
-    Backdrop::MicaAlt,
-    Backdrop::Acrylic,
-];
+pub const CHOICES: [Backdrop; 3] = [Backdrop::Solid, Backdrop::Mica, Backdrop::MicaAlt];
 
 /// `b`'s place in `CHOICES`.
 pub fn index(b: Backdrop) -> i32 {
@@ -42,7 +37,6 @@ pub fn shown(
         Backdrop::Solid => None,
         Backdrop::Mica => Some(Material::Mica),
         Backdrop::MicaAlt => Some(Material::MicaAlt),
-        Backdrop::Acrylic => Some(Material::Acrylic),
     }
 }
 
@@ -77,7 +71,6 @@ pub fn apply(ui: &AppWindow, h: Option<Handle>, setting: Backdrop) {
     let now = material.map_or(0, |m| match m {
         Material::Mica => 1,
         Material::MicaAlt => 2,
-        Material::Acrylic => 3,
     });
     ui.global::<SettingsData>()
         .set_transparency_off(offered && setting != Backdrop::Solid && !transparency);
@@ -132,10 +125,6 @@ mod tests {
         assert_eq!(
             shown(Backdrop::MicaAlt, true, true, false),
             Some(Material::MicaAlt)
-        );
-        assert_eq!(
-            shown(Backdrop::Acrylic, true, true, false),
-            Some(Material::Acrylic)
         );
         assert_eq!(shown(Backdrop::Solid, true, true, false), None);
         // Not offered (Windows 10, before 22H2, Linux), transparency effects off, a contrast

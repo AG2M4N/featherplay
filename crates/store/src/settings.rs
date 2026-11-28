@@ -211,8 +211,8 @@ pub struct Settings {
     #[serde(deserialize_with = "lenient")]
     pub system_title_bar: bool,
     /// "Background" (Settings > Window, Windows 11 22H2 and later): Solid (the default), or a
-    /// system backdrop under the window, Mica, Mica Alt or Acrylic. A value this build doesn't
-    /// know loads as Solid.
+    /// system backdrop under the window, Mica or Mica Alt. Acrylic, which test builds offered,
+    /// loads as Mica Alt; a value this build doesn't know loads as Solid.
     #[serde(deserialize_with = "lenient")]
     pub backdrop: Backdrop,
     /// "Look up YouTube directly" (Settings > Playback, off by default): YouTube's hosts are
@@ -354,8 +354,9 @@ pub enum Backdrop {
     #[default]
     Solid,
     Mica,
+    /// Also what a stored `acrylic` reads as: Acrylic is for menus and flyouts, not a window.
+    #[serde(alias = "acrylic")]
     MicaAlt,
-    Acrylic,
 }
 
 /// What closing the window does: ask each time until the user picks (the default), quit,

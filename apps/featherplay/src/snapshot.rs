@@ -1,6 +1,6 @@
 //! `--snapshot <page> --fixtures [--theme dark|light] [--size WxH] [--queue]
 //! [--hover X,Y | --press X,Y] [--hold-loading | --hold-error] [--track N] [--shuffle]
-//! [--backdrop mica|mica-alt|acrylic] [--language CODE] --out <png>`:
+//! [--backdrop mica|mica-alt] [--language CODE] --out <png>`:
 //! renders the real window offscreen (no window is shown, nothing is captured from the
 //! screen) with fixture data, waits until every load and cover has arrived, and writes a PNG.
 //! No controller runs; the bar shows a fixture track paused at 2:41. `--hover` puts the
@@ -154,7 +154,7 @@ pub struct SnapshotOptions {
     pub track: usize,
     /// Shuffle is on (the bar's toggle lit).
     pub shuffle: bool,
-    /// `Theme.backdrop`: 0 Solid, 1 Mica, 2 Mica Alt, 3 Acrylic.
+    /// `Theme.backdrop`: 0 Solid, 1 Mica, 2 Mica Alt.
     pub backdrop: i32,
     /// The language to render in ("" or "en" for English), as Settings > Window picks it.
     pub language: String,

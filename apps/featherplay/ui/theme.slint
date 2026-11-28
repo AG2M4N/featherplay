@@ -87,7 +87,7 @@ export global Theme {
     out property <color> surface: see-through ? transparent : solid-surface;
 
     // A system backdrop under the window (Settings › Window › Background, Windows 11 22H2 and
-    // later): 0 none (Solid), 1 Mica, 2 Mica Alt, 3 Acrylic. Rust sets it (`src/backdrop.rs`)
+    // later): 0 none (Solid), 1 Mica, 2 Mica Alt. Rust sets it (`src/backdrop.rs`)
     // only while DWM really draws one: picked, offered, Transparency effects on, no contrast
     // theme. Every value the backdrops are tuned by is in this file: this block, the Settings
     // cards' and dropdowns' fills and the inks (`text3`, `side-text2`, `side-text3`), so a
@@ -298,12 +298,12 @@ export global Theme {
     in-out property <color> field-text2-light: #606060;
     property <color> field-text2: pick(field-text2-dark, field-text2-light);
     out property <color> text2: Frame.full-page ? field-text2 : base-text2;
-    // On a backdrop, level 3 a step stronger: the wallpaper's hue and Acrylic's view through
-    // move what's under it (4.5:1 or more on board v3's worst pixels, 2026-11-28).
-    out property <color> text3: Frame.full-page ? field-text2 : (see-through ? pick(backdrop == 3 ? #A4A4A4 : #9E9E9E, #686868) : pick(#909090, #6B6B6B));
-    // The sidebar's and the row's inks, on the raw material: light Mica Alt and Acrylic are
-    // brighter there (#DADADA's luminosity), so both levels take one stronger grey.
-    property <bool> deep-frame: backdrop == 2 || backdrop == 3;
+    // On a backdrop, level 3 a step stronger: the wallpaper's hue moves what's under it (4.5:1
+    // or more on board v3's worst pixels, 2026-11-28).
+    out property <color> text3: Frame.full-page ? field-text2 : (see-through ? pick(#9E9E9E, #686868) : pick(#909090, #6B6B6B));
+    // The sidebar's and the row's inks, on the raw material: light Mica Alt is darker there
+    // (#DADADA), so both levels take one stronger grey.
+    property <bool> deep-frame: backdrop == 2;
     out property <color> side-text2: deep-frame ? pick(text2, #5A5A5A) : text2;
     out property <color> side-text3: deep-frame ? pick(text3, #5A5A5A) : text3;
     // The filled button (Play, the current chip): a white pill with black text on dark,

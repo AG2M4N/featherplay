@@ -143,14 +143,12 @@ unsafe extern "system" {
 /// (`Feature::Backdrop`); earlier builds refuse the attribute.
 pub fn backdrop(h: Handle, backdrop: Option<Backdrop>) -> Result<(), String> {
     use windows::Win32::Graphics::Dwm::{
-        DWMSBT_AUTO, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW, DWMSBT_TRANSIENTWINDOW,
-        DWMWA_SYSTEMBACKDROP_TYPE,
+        DWMSBT_AUTO, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW, DWMWA_SYSTEMBACKDROP_TYPE,
     };
     let (kind, inset) = match backdrop {
         None => (DWMSBT_AUTO, 0),
         Some(Backdrop::Mica) => (DWMSBT_MAINWINDOW, -1),
         Some(Backdrop::MicaAlt) => (DWMSBT_TABBEDWINDOW, -1),
-        Some(Backdrop::Acrylic) => (DWMSBT_TRANSIENTWINDOW, -1),
     };
     let margins = Margins {
         left: inset,
