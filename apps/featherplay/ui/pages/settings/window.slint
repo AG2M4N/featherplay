@@ -264,12 +264,18 @@ export global HomeRows {
     out property <int> found: (SettingsSearch.hit(SettingId.home-shortcuts).hidden ? 0 : 1) + (SettingsSearch.hit(SettingId.shortcut-suggestions).hidden ? 0 : 1) + (SettingsSearch.hit(SettingId.forget-suggestions).hidden ? 0 : 1);
 }
 
-// Draw with's status line: a dot and what draws the window now, in the detail's style;
-// the dot is green while it draws as chosen; after a fallback it takes the error tone (the
-// theme has no amber) and "Why?" follows.
-component DrawingStatus inherits Rectangle {
-    property <bool> fell-back: SettingsData.drawing-fallback && !SettingsData.processor-draws;
-    height: max(line.preferred-height, root.fell-back ? 24px : 0px);
+// A status line under a row's detail (Draw with's, Background's): a dot, then the line in the
+// detail's style, and a link after it when there is one. The dot is green while all is well
+// and takes the error tone (the theme has no amber) when something fell back or is off.
+component LinkStatus inherits Rectangle {
+    in property <string> text;
+    in property <bool> error;
+    // The link's text, "" for none; `expands` when it opens and closes a detail.
+    in property <string> link;
+    in property <bool> expands;
+    in property <bool> expanded;
+    callback link-clicked();
+    height: max(line.preferred-height, root.link != "" ? 24px : 0px);
     Rectangle {
         x: 0;
         // On the middle of the lower-case letters, a little under the line's middle.
@@ -277,7 +283,7 @@ component DrawingStatus inherits Rectangle {
         width: 6px;
         height: 6px;
         border-radius: 3px;
-        background: root.fell-back ? Theme.error : Theme.ok;
+        background: root.error ? Theme.error : Theme.ok;
     }
     HorizontalLayout {
         x: 12px;
@@ -288,71 +294,19 @@ component DrawingStatus inherits Rectangle {
             horizontal-stretch: 1;
             max-width: self.preferred-width;
             vertical-alignment: center;
-            text: root.fell-back
-                // Status under Draw with: the graphics card couldn't start.
-                ? @tr("Drawing with the processor for now: the graphics card couldn't be used.")
-                : !SettingsData.gpu-drawing && SettingsData.drawing-adapter == ""
-                // Status under Draw with: the processor draws the window, name unknown.
-                ? @tr("Drawing with the processor")
-                : !SettingsData.gpu-drawing
-                // Status under Draw with: {} is the processor's name.
-                ? @tr("Drawing with the processor · {}", SettingsData.drawing-adapter)
-                : SettingsData.drawing-adapter == ""
-                // Status under Draw with: the graphics card, name unknown.
-                ? @tr("Drawing with the graphics card")
-                // Status under Draw with: {} is the graphics card's name.
-                : @tr("Drawing with the graphics card · {}", SettingsData.drawing-adapter);
+            text: root.text;
             font-size: Theme.t-meta;
             color: Rows.detail;
             overflow: elide;
         }
-        if root.fell-back: TextLink {
+        if root.link != "": TextLink {
             reveal: true;
-            text: @tr("Why?");
+            text: root.link;
             font-size: Theme.t-meta;
             font-weight: 400;
-            expands: true;
-            expanded: SettingsData.drawing-why;
-            clicked => { SettingsData.drawing-why = !SettingsData.drawing-why; }
-        }
-    }
-}
-
-// Background's status line while Windows' Transparency effects are off and a backdrop is
-// picked, in Draw with's style: the dot in the error tone, what shows instead, and the link to
-// Windows' Colors page, where the setting is.
-component TransparencyOff inherits Rectangle {
-    height: max(line.preferred-height, 24px);
-    Rectangle {
-        x: 0;
-        y: (root.height - self.height) / 2 + 1px;
-        width: 6px;
-        height: 6px;
-        border-radius: 3px;
-        background: Theme.error;
-    }
-    HorizontalLayout {
-        x: 12px;
-        width: root.width - 12px;
-        spacing: Theme.s2;
-        alignment: start;
-        line := Text {
-            horizontal-stretch: 1;
-            max-width: self.preferred-width;
-            vertical-alignment: center;
-            // Status under Background: Windows draws no backdrop while its Transparency
-            // effects are off.
-            text: @tr("Solid for now: transparency effects are off in Windows.");
-            font-size: Theme.t-meta;
-            color: Rows.detail;
-            overflow: elide;
-        }
-        TextLink {
-            reveal: true;
-            text: @tr("Open Windows settings");
-            font-size: Theme.t-meta;
-            font-weight: 400;
-            clicked => { SettingsData.open-colour-settings(); }
+            expands: root.expands;
+            expanded: root.expanded;
+            clicked => { root.link-clicked(); }
         }
     }
 }
@@ -464,12 +418,20 @@ export component WindowSection inherits Group {
                         selected(i) => { SettingsData.pick-backdrop(i); }
                     }
                 }
-                off := TransparencyOff {
+                // Picked, while Windows' Transparency effects are off: what shows instead, and
+                // the link to Windows' Colors page, where the setting is.
+                off := LinkStatus {
                     property <length> gap: 7px;
                     x: 0;
                     y: backdrop-row.under-y + self.gap;
                     width: backdrop-row.label-w;
                     visible: SettingsData.transparency-off && !backdrop-row.hidden;
+                    error: true;
+                    // Status under Background: Windows draws no backdrop while its Transparency
+                    // effects are off.
+                    text: @tr("Solid for now: transparency effects are off in Windows.");
+                    link: @tr("Open Windows settings");
+                    link-clicked => { SettingsData.open-colour-settings(); }
                 }
             }
             if SettingsData.offer-languages: SettingRow {
@@ -515,12 +477,32 @@ export component WindowSection inherits Group {
                 }
                 // What draws the window now, as its last surface was made (kept while the
                 // window is hidden), under the row's detail.
-                status := DrawingStatus {
+                status := LinkStatus {
                     property <length> gap: 7px;
+                    property <bool> fell-back: SettingsData.drawing-fallback && !SettingsData.processor-draws;
                     x: 0;
                     y: draw-with.under-y + self.gap;
                     width: draw-with.label-w;
                     visible: !draw-with.hidden;
+                    error: self.fell-back;
+                    text: self.fell-back
+                        // Status under Draw with: the graphics card couldn't start.
+                        ? @tr("Drawing with the processor for now: the graphics card couldn't be used.")
+                        : !SettingsData.gpu-drawing && SettingsData.drawing-adapter == ""
+                        // Status under Draw with: the processor draws the window, name unknown.
+                        ? @tr("Drawing with the processor")
+                        : !SettingsData.gpu-drawing
+                        // Status under Draw with: {} is the processor's name.
+                        ? @tr("Drawing with the processor · {}", SettingsData.drawing-adapter)
+                        : SettingsData.drawing-adapter == ""
+                        // Status under Draw with: the graphics card, name unknown.
+                        ? @tr("Drawing with the graphics card")
+                        // Status under Draw with: {} is the graphics card's name.
+                        : @tr("Drawing with the graphics card · {}", SettingsData.drawing-adapter);
+                    link: self.fell-back ? @tr("Why?") : "";
+                    expands: true;
+                    expanded: SettingsData.drawing-why;
+                    link-clicked => { SettingsData.drawing-why = !SettingsData.drawing-why; }
                 }
             }
             // The fallback's "Why?": the detail on a card as wide as the row's text.
