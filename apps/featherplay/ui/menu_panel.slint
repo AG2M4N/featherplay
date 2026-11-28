@@ -15,7 +15,7 @@ export component MenuPanel inherits Rectangle {
     // Opens upward: the card grows from its foot (the layer places its foot at the anchor,
     // from `height`).
     in property <bool> up;
-    // Closed by Escape: it folds at 0.8 of its opening's time (none with motion off).
+    // Closed by Escape: it folds at 0.8 of its opening's time, never slower than a click outside (`t-fast`); none with motion off.
     in property <bool> quick;
     // The content's height, open.
     in property <length> full-h;
@@ -25,7 +25,7 @@ export component MenuPanel inherits Rectangle {
     out property <bool> unfolded: root.reveal >= 1;
     property <duration> t-open: Theme.moving ? Theme.t-expand : Theme.t-menu;
     animate reveal {
-        duration: root.open ? root.t-open : (root.quick ? root.t-open * 0.8 : Theme.t-fast);
+        duration: root.open ? root.t-open : (root.quick ? min(root.t-open * 0.8, Theme.t-fast) : Theme.t-fast);
         easing: Curves.ease-drawer;
     }
     // Eased only once unfolded, so the content's height at opening isn't an animation.

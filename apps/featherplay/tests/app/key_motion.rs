@@ -1,6 +1,6 @@
 //! Keys move things as their click does, on the offscreen platform (no window is shown) on a
 //! frozen clock with Windows' animation effects on: Ctrl+B slides the drawer in and Escape
-//! out; Escape folds a menu at 0.8 of its opening; Alt+Left's page rises; a second Alt+Left
+//! out; Escape folds a menu at 0.8 of its opening, never slower than a click outside; Alt+Left's page rises; a second Alt+Left
 //! while that page still rises lands at once.
 
 use featherplay::offscreen;
@@ -80,7 +80,7 @@ fn the_drawer_slides_in_from_ctrl_b_and_out_from_escape() {
 }
 
 #[test]
-fn escape_folds_a_menu_at_four_fifths_of_its_opening() {
+fn escape_folds_a_menu_no_slower_than_a_click_outside() {
     let scene = moving(1280, "home");
     let row = TrackRow {
         id: "a".into(),
@@ -94,16 +94,16 @@ fn escape_folds_a_menu_at_four_fifths_of_its_opening() {
     run_for(scene.ui.window(), 300);
     assert!(label::shows(&scene, "Song menu"), "the menu didn't open");
     tap(&scene, None, Key::Escape);
-    // It opens over 220 ms: folding takes 176, longer than a click outside's 140.
-    run_for(scene.ui.window(), 160);
+    // It opens over 220 ms: 0.8 of that is 176, so it folds as a click outside does, over 140.
+    run_for(scene.ui.window(), 64);
     assert!(
         label::shows(&scene, "Song menu"),
-        "Escape folded the menu in under 160 ms"
+        "Escape snapped the menu shut"
     );
-    run_for(scene.ui.window(), 48);
+    run_for(scene.ui.window(), 112);
     assert!(
         !label::shows(&scene, "Song menu"),
-        "the menu is still there 208 ms after Escape"
+        "the menu is still there 176 ms after Escape"
     );
 }
 
