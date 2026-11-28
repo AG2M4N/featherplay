@@ -1,5 +1,6 @@
 //! `--snapshot <page> --fixtures [--theme dark|light] [--size WxH] [--queue]
-//! [--hover X,Y | --press X,Y] [--hold-loading | --hold-error] [--track N] [--shuffle] [--language CODE] --out <png>`:
+//! [--hover X,Y | --press X,Y] [--hold-loading | --hold-error] [--track N] [--shuffle]
+//! [--backdrop mica|mica-alt|acrylic] [--language CODE] --out <png>`:
 //! renders the real window offscreen (no window is shown, nothing is captured from the
 //! screen) with fixture data, waits until every load and cover has arrived, and writes a PNG.
 //! No controller runs; the bar shows a fixture track paused at 2:41. `--hover` puts the
@@ -9,6 +10,8 @@
 //! `--track N` plays the radio fixture's Nth track instead of its first, for another cover
 //! and so another accent; past the radio, its first track wears the cover of one of the
 //! artist fixture's albums and singles. `--shuffle` shows Shuffle on, a lit toggle.
+//! `--backdrop` draws the window as it goes over that system backdrop: the PNG's alpha is
+//! what DWM's material shows through.
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
@@ -151,6 +154,8 @@ pub struct SnapshotOptions {
     pub track: usize,
     /// Shuffle is on (the bar's toggle lit).
     pub shuffle: bool,
+    /// `Theme.backdrop`: 0 Solid, 1 Mica, 2 Mica Alt, 3 Acrylic.
+    pub backdrop: i32,
     /// The language to render in ("" or "en" for English), as Settings > Window picks it.
     pub language: String,
     pub out: PathBuf,
@@ -467,6 +472,7 @@ fn render(o: &SnapshotOptions) -> Result<(), String> {
     frame.set_volume_open(o.volume_open);
     // After `wire` applied the saved Appearance setting and the page showed it.
     scene.theme(o.dark);
+    ui.global::<Theme>().set_backdrop(o.backdrop);
     let settle = || scene.settle();
     settle();
     if o.page.starts_with("settings-search")

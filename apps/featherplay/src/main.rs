@@ -81,6 +81,7 @@ fn parse_args() -> Result<Mode, String> {
     let mut hold = Hold::None;
     let mut track = 0;
     let mut shuffle = false;
+    let mut backdrop = 0;
     let mut lang = String::new();
     let mut out: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
@@ -161,6 +162,14 @@ fn parse_args() -> Result<Mode, String> {
                 })?;
             }
             "--shuffle" => shuffle = true,
+            "--backdrop" => {
+                backdrop = match value("--backdrop")?.as_str() {
+                    "mica" => 1,
+                    "mica-alt" => 2,
+                    "acrylic" => 3,
+                    _ => return Err("--backdrop takes mica, mica-alt or acrylic".into()),
+                }
+            }
             "--language" => {
                 lang = value("--language")?;
                 if !(lang == "en" || language::bundled().contains(&lang.as_str())) {
@@ -203,6 +212,7 @@ fn parse_args() -> Result<Mode, String> {
         hold,
         track,
         shuffle,
+        backdrop,
         language: lang,
         out,
     }))
