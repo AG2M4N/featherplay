@@ -276,11 +276,21 @@ export component PlaylistPage inherits Rectangle {
                 PlaylistData.dragging = false;
             }
         }
-        Timer {
-            interval: 16ms;
-            running: drags.active && (drags.pull < 0 ? list.content-y < 0px : (drags.pull > 0 && list.content-y > drags.lowest));
-            triggered => {
-                list.content-y = clamp(list.content-y - drags.pull * 20 * Theme.row-h * (16ms / 1s), drags.lowest, 0px);
+        // The bands' scroll steps once a frame, by the time since the last one: on a 16 ms
+        // timer it moved on one refresh in four at 240 Hz (a third of a row at a time), and
+        // unevenly at 144. The frame clock is read only while it scrolls, so it stops with it.
+        Rectangle {
+            width: 0;
+            height: 0;
+            property <bool> on: drags.active && (drags.pull < 0 ? list.content-y < 0px : (drags.pull > 0 && list.content-y > drags.lowest));
+            property <duration> now: self.on ? animation-tick() : 0ms;
+            property <duration> last: 0ms;
+            changed now => {
+                // A scroll's first frame starts its clock; a stalled frame moves 50 ms at most.
+                if self.now > 0ms && self.last > 0ms {
+                    list.content-y = clamp(list.content-y - drags.pull * 20 * Theme.row-h * (min(self.now - self.last, 50ms) / 1s), drags.lowest, 0px);
+                }
+                self.last = self.now;
             }
         }
         Rectangle {
