@@ -100,12 +100,30 @@ pub fn appimage_name(version: &str, arch: &str) -> Option<String> {
     (known && plain_version(version)).then(|| format!("{APPIMAGE_PREFIX}{arch}{APPIMAGE_SUFFIX}"))
 }
 
+/// The macOS app's zip's name prefix and suffix (packaging/macos/build-app.sh).
+const MAC_ZIP_PREFIX: &str = "featherplay-macos-";
+const MAC_ZIP_SUFFIX: &str = ".zip";
+
+/// The macOS app's zip on `arch`: `featherplay-macos-arm64.zip`,
+/// `featherplay-macos-x86_64.zip` (packaging/macos/build-app.sh, named as `uname -m` names
+/// the Mac). None for other architectures, or for a version that isn't digits and dots.
+pub fn mac_zip_name(version: &str, arch: &str) -> Option<String> {
+    let mac = match arch {
+        "aarch64" => "arm64",
+        "x86_64" => "x86_64",
+        _ => return None,
+    };
+    plain_version(version).then(|| format!("{MAC_ZIP_PREFIX}{mac}{MAC_ZIP_SUFFIX}"))
+}
+
 /// The file that updates this copy, for `version` on `os` and `arch`
-/// (`std::env::consts::OS` and `ARCH`): Windows' setup, or Linux's AppImage.
+/// (`std::env::consts::OS` and `ARCH`): Windows' setup, Linux's AppImage, or the macOS app's
+/// zip.
 pub fn update_name(os: &str, version: &str, arch: &str) -> Option<String> {
     match os {
         "windows" => setup_name(version, arch),
         "linux" => appimage_name(version, arch),
+        "macos" => mac_zip_name(version, arch),
         _ => None,
     }
 }
@@ -117,11 +135,12 @@ fn plain_version(version: &str) -> bool {
         && !version.contains("..")
 }
 
-/// Whether `file` is named like a setup or an AppImage (`update_name`), and nothing else: no
-/// path, no other characters.
+/// Whether `file` is named like a setup, an AppImage or the macOS app's zip (`update_name`),
+/// and nothing else: no path, no other characters.
 fn update_file(file: &str) -> bool {
     let named = (file.starts_with(SETUP_PREFIX) && file.ends_with(".exe"))
-        || (file.starts_with(APPIMAGE_PREFIX) && file.ends_with(APPIMAGE_SUFFIX));
+        || (file.starts_with(APPIMAGE_PREFIX) && file.ends_with(APPIMAGE_SUFFIX))
+        || (file.starts_with(MAC_ZIP_PREFIX) && file.ends_with(MAC_ZIP_SUFFIX));
     named
         && !file.contains("..")
         && file
@@ -187,11 +206,11 @@ pub fn installed() -> bool {
     featherplay_platform::installer::appimage().is_some()
 }
 
-/// Whether this process updates in place: never on macOS yet, so a newer release is shown
-/// with its page, as for a portable copy.
+/// Whether this process updates in place: it runs from a `featherplay.app` it may replace
+/// (`installer::app_bundle`). A binary run from a build folder doesn't.
 #[cfg(target_os = "macos")]
 pub fn installed() -> bool {
-    false
+    featherplay_platform::installer::app_bundle().is_some()
 }
 
 /// Whether `exe` is the copy Scoop installed (`packaging/scoop/featherplay.json`): Scoop
@@ -672,7 +691,6 @@ pub fn install_log_tail(cache: &Path, n: usize) -> Vec<String> {
 }
 
 /// The downloaded file's path, once it's checked again.
-#[cfg(any(windows, target_os = "linux"))]
 fn checked(cache: &Path, ready: &Ready) -> Result<PathBuf, String> {
     let path = ready
         .path(cache)
@@ -716,10 +734,19 @@ pub fn launch(cache: &Path, ready: &Ready) -> Result<(), String> {
         .map_err(|e| format!("starting {}: {}", image.display(), e.kind()))
 }
 
-/// Never reached on macOS, which doesn't update in place (`installed` is false).
+/// Unpacks the downloaded zip (checked again first) beside the app bundle this copy runs
+/// from and checks the bundle in it (`installer::stage_bundle`), then has it swapped in for
+/// this one and opened once featherplay has quit, which it does right after.
 #[cfg(target_os = "macos")]
-pub fn launch(_cache: &Path, _ready: &Ready) -> Result<(), String> {
-    Err("featherplay doesn't update itself on macOS yet".into())
+pub fn launch(cache: &Path, ready: &Ready) -> Result<(), String> {
+    use featherplay_platform::installer;
+
+    let bundle = installer::app_bundle().ok_or("this copy doesn't run from an app bundle")?;
+    let zip = checked(cache, ready)?;
+    let staged =
+        installer::stage_bundle(&zip, &bundle).map_err(|e| format!("unpacking the update: {e}"))?;
+    installer::start_setup(|| installer::swap_command(&bundle, &staged))
+        .map_err(|e| format!("starting the swap: {}", e.kind()))
 }
 
 /// Puts the downloaded AppImage (checked again first) in place of `image`, all at once
@@ -1034,6 +1061,27 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn the_mac_app_updates_from_its_architectures_zip() {
+        assert_eq!(
+            update_name("macos", "9.0.0", "aarch64").as_deref(),
+            Some("featherplay-macos-arm64.zip")
+        );
+        assert_eq!(
+            update_name("macos", "9.0.0", "x86_64").as_deref(),
+            Some("featherplay-macos-x86_64.zip")
+        );
+        assert_eq!(update_name("macos", "9.0.0", "riscv64"), None);
+        assert_eq!(update_name("macos", "9.0.0-beta", "aarch64"), None);
+        let r = Ready {
+            version: "9.0.0".into(),
+            file: "featherplay-macos-arm64.zip".into(),
+            sha256: String::new(),
+            signed: true,
+        };
+        assert!(r.path(Path::new("/cache")).is_some());
+    }
+
+    #[test]
     fn a_stamp_naming_another_file_has_no_path() {
         let cache = Path::new("D:/cache");
         for file in [
@@ -1045,6 +1093,9 @@ pub(super) mod tests {
             "featherplay-x86_64 .AppImage",
             "../featherplay-x86_64.AppImage",
             "other.AppImage",
+            "../featherplay-macos-arm64.zip",
+            "featherplay-macos-arm64.zip/../../x.zip",
+            "other.zip",
         ] {
             let r = Ready {
                 version: "0.2.0".into(),

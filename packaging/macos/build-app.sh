@@ -3,7 +3,9 @@
 # (`uname -m`: arm64, or x86_64), and a zip of it:
 #   target/macos/featherplay.app            the bundle: Contents/MacOS/featherplay, its
 #                                           Info.plist and its icon
-#   target/macos/featherplay-<arch>.zip     the bundle, zipped as Finder does (ditto)
+#   target/macos/featherplay-macos-<arch>.zip  the bundle, zipped as Finder does (ditto): the
+#                                           file a macOS release would carry, which the app
+#                                           updates itself from (crates/controller/src/updates/install.rs)
 #
 # Experimental, like the macOS build itself. The bundle is signed with SIGN_IDENTITY when it's
 # set, else with this Mac's Apple Development identity when Xcode has made one, else ad hoc
@@ -132,7 +134,7 @@ codesign --force --sign "$identity" --timestamp=none "$app/Contents/MacOS/feathe
 codesign --force --sign "$identity" --timestamp=none "$app"
 codesign --verify --strict "$app" || die "the bundle's signature doesn't verify"
 
-zip="$out/featherplay-$arch.zip"
+zip="$out/featherplay-macos-$arch.zip"
 rm -f "$zip"
 ditto -c -k --keepParent "$app" "$zip"
 

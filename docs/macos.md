@@ -60,9 +60,12 @@ and stops without touching the app if a merge conflicts.
 
 ## Known limits
 
-- **No update in place yet.** featherplay tells you when there's a newer version and links
-  to its page, but doesn't install it: there are no macOS releases to install. Built from
-  source, `packaging/macos/update.sh` updates it.
+- **Updates need macOS releases.** Run from `featherplay.app` in a folder you can write to
+  (`/Applications`, `~/Applications`), featherplay updates itself as on Windows: it
+  downloads the release's `featherplay-macos-<arch>.zip`, checks it against the signed
+  checksums, and swaps the new app in once it quits. That needs releases that carry the zip;
+  until then it only tells you about a new version, and `packaging/macos/update.sh` updates a
+  copy built from source.
 - **No desktop lyrics.**
 - **The shortcut hints say Ctrl** (Ctrl+K, Ctrl+B and so on). On a Mac you press ⌘ instead:
   ⌘K focuses the search, ⌘B folds the sidebar.

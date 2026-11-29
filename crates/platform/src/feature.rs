@@ -113,7 +113,8 @@ pub fn supports(feature: Feature) -> bool {
 /// (Notification Center) and the media controls (Now Playing, the media keys) always; global
 /// hotkeys (once the user allows them under Privacy & Security > Accessibility, which the
 /// system asks for on first use); placing the mini player by the menu bar icon; the menu bar
-/// icon while there is one. Not yet:
+/// icon while there is one; the update in place for a copy that runs from a `featherplay.app`
+/// it may replace (`installer::app_bundle`). Not yet:
 /// desktop lyrics, an update in place, the app's own title bar and the system backdrop. There
 /// are no taskbar buttons, and no WebView2.
 #[cfg(target_os = "macos")]
@@ -125,10 +126,10 @@ pub fn supports(feature: Feature) -> bool {
         | Feature::GlobalHotkeys
         | Feature::MiniPlayerPlacement => true,
         Feature::Tray => crate::tray::available(),
+        Feature::InPlaceUpdate => crate::installer::app_bundle().is_some(),
         Feature::TaskbarButtons
         | Feature::DesktopLyrics
         | Feature::WebViewSignIn
-        | Feature::InPlaceUpdate
         | Feature::TitleBarColour
         | Feature::OwnTitleBar
         | Feature::Backdrop => false,
