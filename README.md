@@ -37,7 +37,8 @@ Discord status. It needs no YouTube Music Premium, and no account just to listen
 
 **Status:** young and actively developed by one person, with a release every few days since
 0.1.0 on 3 November 2026 ([changelog](CHANGELOG.md)). Windows is the main platform, the Linux
-build is experimental, and there's no macOS version. Free and open source under the
+build is experimental, and so is a macOS build you make from source
+([docs/macos.md](docs/macos.md)). Free and open source under the
 [MIT licence](LICENSE).
 
 > [!NOTE]

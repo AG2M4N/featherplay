@@ -1,8 +1,11 @@
+#[cfg(any(windows, target_os = "linux"))]
 use super::install::tests::{BY_MAIN, SETUP, SIGNED_SUMS, serve};
 use super::*;
 
 /// `releases/latest` for 9.0.0, its files on the project's releases, as GitHub gives;
-/// `signed`: with `SHA256SUMS.txt.minisig`.
+/// `signed`: with `SHA256SUMS.txt.minisig`. Windows and Linux: macOS has no release file to
+/// update to yet.
+#[cfg(any(windows, target_os = "linux"))]
 fn reply(signed: bool) -> Vec<u8> {
     let file = |name: &str| {
         format!(
@@ -25,6 +28,7 @@ fn reply(signed: bool) -> Vec<u8> {
 }
 
 /// GitHub's reply (`signed` or not) and 9.0.0's files, signed with the test main key.
+#[cfg(any(windows, target_os = "linux"))]
 fn github(signed: bool) -> String {
     let setup = format!(
         "/{}",
@@ -40,6 +44,7 @@ fn github(signed: bool) -> String {
     })
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 #[tokio::test]
 async fn a_manual_check_on_the_installed_copy_downloads_the_setup() {
     let Some(cache) = crate::test_home("updates-manual-run") else {
@@ -118,6 +123,7 @@ async fn an_appimage_is_replaced_by_the_signed_release() {
     std::fs::remove_dir_all(&cache).unwrap();
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 #[tokio::test]
 async fn an_unsigned_release_is_refused_for_good_and_said() {
     let Some(cache) = crate::test_home("updates-unsigned-run") else {

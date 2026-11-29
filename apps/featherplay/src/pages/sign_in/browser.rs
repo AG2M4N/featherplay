@@ -43,16 +43,19 @@
 //! It ends early, ending the browser and deleting the profile, when the browser exits within
 //! 3 s (it didn't start), when the read gets no answer (a policy may block DevTools) or the
 //! pipe breaks, when the cookies can't be read (on Linux, a Chromium that kept them under the
-//! keyring's key: `Outcome::Blocked`), or on Cancel. Profiles a crash left behind are deleted
+//! keyring's key: `Outcome::Blocked`), or on Cancel. macOS reads a Chromium profile as
+//! Windows does (headless, over the pipe: its cookies' key is the browser's alone, in the
+//! login keychain) and Firefox's from disk, as Linux does; and since closing a window doesn't
+//! quit a browser there, the platform asks it to quit once the session is in its profile. Profiles a crash left behind are deleted
 //! at the next start (`sweep`).
 //!
 //! "Switch Google account" stays on the WebView2 window: it relies on that window's
 //! profile remembering earlier logins for Google's account chooser, and this profile is
-//! thrown away after every sign-in. On Linux it opens the Sign in page instead.
+//! thrown away after every sign-in. On Linux and macOS it opens the Sign in page instead.
 //!
 //! Cookie values are never logged, printed or written here.
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod cdp;
 mod profile;
 
@@ -62,7 +65,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use {
     cdp::{Client, Method, Reply},
     std::io::Write,
@@ -194,10 +197,10 @@ pub fn sweep(cache: &Path) -> usize {
 struct Limits {
     /// For the first reply, which comes once the browser has started; none means it doesn't
     /// allow the pipe.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     first_reply: Duration,
     /// Until the first reply, how often the cookies are asked for again (`ask`).
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     resend: Duration,
     /// For the sign-in window.
     timeout: Duration,
@@ -211,9 +214,9 @@ struct Limits {
 impl Limits {
     fn real() -> Self {
         Self {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             first_reply: Duration::from_secs(15),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             resend: Duration::from_secs(5),
             timeout: timeout(),
             early_exit: Duration::from_secs(3),
@@ -281,7 +284,7 @@ fn run_on(
     }
     #[cfg(windows)]
     let profile = profile::create(cache, profile::PREFIX);
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let (exe, profile) = {
         let Some(found) = browser.locate(pc) else {
             log!("browser sign-in: {} not found", browser.name);
@@ -310,7 +313,7 @@ fn run_on(
 
 /// Where the profile goes, and its name's prefix: in the app's cache, or for a Snap or a
 /// Flatpak, in the folder its sandbox lets it reach, named for featherplay.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn profile_place(
     sandbox: &browsers::Sandbox,
     pc: &impl browsers::Lookup,
@@ -324,7 +327,7 @@ fn profile_place(
 
 /// Writes the browser's `preferences` into the new profile: Firefox's `user.js`, a Chromium
 /// one's `Default/Preferences`.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn seed(browser: &Browser, profile: &Path, prefs: &str) -> std::io::Result<()> {
     if browser.kind == browsers::Kind::Firefox {
         return std::fs::write(profile.join("user.js"), prefs);
@@ -370,6 +373,14 @@ fn launch_and_watch(browser: &Browser, exe: &Path, profile: &Path, cancel: &Atom
     let read = read_profile(browser, exe, profile, cancel, &limits);
     #[cfg(target_os = "linux")]
     let read = read_from_disk(browser, profile);
+    // macOS: a Chromium browser's cookies are encrypted under a key in the login keychain
+    // that only the browser may read, so it hands them over itself, headless, as on Windows;
+    // Firefox's are read from disk.
+    #[cfg(target_os = "macos")]
+    let read = match browser.kind {
+        browsers::Kind::Chromium => read_profile(browser, exe, profile, cancel, &limits),
+        browsers::Kind::Firefox => read_from_disk(browser, profile),
+    };
     match read {
         Ok(cookies) => session_or(&cookies, wall_now(), ended),
         Err(outcome) => outcome,
@@ -377,14 +388,24 @@ fn launch_and_watch(browser: &Browser, exe: &Path, profile: &Path, cancel: &Atom
 }
 
 /// The cookies the closed browser kept in its profile, from its cookie database.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn read_from_disk(browser: &Browser, profile: &Path) -> Result<Vec<Cookie>, Outcome> {
     use browsers::cookies::{self, Unreadable};
     cookies::read(profile, browser.kind).map_err(|e| match e {
+        #[cfg(target_os = "linux")]
         Unreadable::Keyring => {
             log!(
                 "browser sign-in: {} kept its cookies under the keyring's key \
                  (--password-store=basic didn't take); the keyring isn't asked",
+                browser.name
+            );
+            Outcome::Blocked
+        }
+        // Never: a Chromium profile is read through the browser (`read_profile`).
+        #[cfg(target_os = "macos")]
+        Unreadable::Keyring => {
+            log!(
+                "browser sign-in: {}'s cookies can't be read from disk",
                 browser.name
             );
             Outcome::Blocked
@@ -408,7 +429,7 @@ enum Ended {
 /// The sign-in window: the temporary profile, its own switches, the page. No pipe, and
 /// nothing that marks the browser as automated or hides that mark.
 fn window_args(b: &Browser, profile: &Path, url: &str) -> Vec<OsString> {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let mut out = match b.kind {
         browsers::Kind::Chromium => vec![user_data_dir(profile)],
         browsers::Kind::Firefox => vec!["--profile".into(), profile.into()],
@@ -422,7 +443,7 @@ fn window_args(b: &Browser, profile: &Path, url: &str) -> Vec<OsString> {
 
 /// The read of that profile: the profile, the pipe, headless, its own switches, a blank
 /// page.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn read_args(b: &Browser, profile: &Path) -> Vec<OsString> {
     let mut out = vec![
         user_data_dir(profile),
@@ -452,7 +473,7 @@ fn sign_in_window(
 ) -> Result<Ended, Outcome> {
     #[cfg(windows)]
     let process = browsers::launch_plain(exe, &window_args(browser, profile, url));
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let process = {
         let lock = browsers::ProfileLock::new(profile, browser.kind);
         browsers::launch_plain(exe, &window_args(browser, profile, url), Some(lock))
@@ -517,7 +538,7 @@ fn wait_closed(
 
 /// Starts `browser` headless on the closed sign-in window's profile and reads its cookies
 /// (`read_and_close`).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn read_profile(
     browser: &Browser,
     exe: &Path,
@@ -554,7 +575,7 @@ fn read_profile(
 /// The headless browser's two commands: `Storage.getCookies` (sent again every
 /// `limits.resend` until the first answer), then `Browser.close`; ended if it doesn't exit
 /// within `limits.close`, or when the read failed.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn read_and_close<W: Write>(
     process: &impl Process,
     client: &mut Client<W>,
@@ -621,10 +642,10 @@ enum Stop {
     /// The browser's process exited.
     Exited,
     /// The pipe closed or broke.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     PipeClosed,
     /// No reply in time.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     NoReply,
 }
 
@@ -635,7 +656,7 @@ const SLICE: Duration = Duration::from_millis(100);
 /// it again each time that long passes without a reply, in case a browser that isn't up yet
 /// lost it (it's only read, so asking twice changes nothing): a reply to any of this wait's
 /// commands counts, and one to an earlier wait's is skipped.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn ask<W: Write>(
     client: &mut Client<W>,
     replies: &Receiver<Reply>,

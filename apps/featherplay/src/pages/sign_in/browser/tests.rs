@@ -189,9 +189,9 @@ impl Process for FakeProcess {
 
 fn quick() -> Limits {
     Limits {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         first_reply: Duration::from_millis(1000),
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         resend: Duration::from_millis(100),
         timeout: Duration::from_secs(5),
         early_exit: Duration::from_millis(100),

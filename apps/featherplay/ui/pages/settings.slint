@@ -453,6 +453,7 @@ export component SettingsDialogLayer inherits Rectangle {
         title: @tr("ListenBrainz token");
         // Where the token is kept: the same store as the session (`SignInData`).
         detail: SignInData.session-store == SessionStore.credential-manager ? @tr("Paste the user token from listenbrainz.org/settings. featherplay checks it with ListenBrainz, then keeps it in Windows Credential Manager.")
+            : SignInData.session-store == SessionStore.keychain ? @tr("Paste the user token from listenbrainz.org/settings. featherplay checks it with ListenBrainz, then keeps it in your login keychain.")
             : @tr("Paste the user token from listenbrainz.org/settings. featherplay checks it with ListenBrainz, then keeps it in your keyring.");
         error: SettingsData.dialog-error;
         ok => { SettingsData.listenbrainz-save(SettingsData.dialog-token); }

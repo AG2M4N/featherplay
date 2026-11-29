@@ -40,6 +40,53 @@ use crate::{
 /// no from then on, so it waits for this one to end and starts in its place.
 static CLOSING: AtomicBool = AtomicBool::new(false);
 
+/// macOS: the controller's commands, for a quit the system asks for (`QuitOnTerminate`), and
+/// whether the controller has stopped (the session saved).
+#[cfg(target_os = "macos")]
+static TERMINATE_TX: std::sync::OnceLock<mpsc::WeakUnboundedSender<UiCommand>> =
+    std::sync::OnceLock::new();
+#[cfg(target_os = "macos")]
+static STOPPED: (std::sync::Mutex<bool>, std::sync::Condvar) =
+    (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+/// macOS: ⌘Q, the Dock's Quit, the app menu's Quit and logging out all end the process from
+/// `applicationWillTerminate:`, as soon as it returns, without the event loop coming back to
+/// `main`. winit calls `exiting` there first, so this quits as the tray's Quit does and waits
+/// (a few seconds at most) for the controller to save the session. A quit featherplay
+/// started itself is already closing, and passes.
+#[cfg(target_os = "macos")]
+struct QuitOnTerminate;
+
+#[cfg(target_os = "macos")]
+impl slint::winit_030::CustomApplicationHandler for QuitOnTerminate {
+    fn exiting(
+        &mut self,
+        _event_loop: &slint::winit_030::winit::event_loop::ActiveEventLoop,
+    ) -> slint::winit_030::EventResult {
+        if !is_closing() {
+            log!("macOS asked featherplay to quit");
+            match Ctx::get() {
+                Some(ctx) => ctx.quit(),
+                None => {
+                    closing();
+                    if let Some(tx) = TERMINATE_TX.get().and_then(|w| w.upgrade()) {
+                        let _ = tx.send(UiCommand::Quit);
+                    }
+                }
+            }
+            let (lock, stopped) = &STOPPED;
+            let done = lock.lock().unwrap_or_else(|e| e.into_inner());
+            let (done, waited) = stopped
+                .wait_timeout_while(done, std::time::Duration::from_secs(3), |d| !*d)
+                .unwrap_or_else(|e| e.into_inner());
+            if waited.timed_out() && !*done {
+                log!("the session wasn't saved in time");
+            }
+        }
+        slint::winit_030::EventResult::Propagate
+    }
+}
+
 fn closing() {
     CLOSING.store(true, Ordering::Release);
 }
@@ -1010,14 +1057,15 @@ pub fn run(opts: Options, app: AppOptions) -> ExitCode {
     let settings = Settings::load(&paths);
     let start = crate::autostart::Start::new(app.autostart, settings.start_in_tray);
     // Before anything posts to the event loop.
-    if let Err(e) = slint::BackendSelector::new()
+    let selector = slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name(renderer_name(settings.renderer, start))
         .with_winit_window_attributes_hook(|attrs| {
             crate::autostart::window_attributes(popup::window_attributes(attrs))
-        })
-        .select()
-    {
+        });
+    #[cfg(target_os = "macos")]
+    let selector = selector.with_winit_custom_application_handler(QuitOnTerminate);
+    if let Err(e) = selector.select() {
         log!("featherplay: UI backend: {e}");
         return ExitCode::FAILURE;
     }
@@ -1075,6 +1123,8 @@ pub fn run(opts: Options, app: AppOptions) -> ExitCode {
     };
 
     let (tx, commands) = mpsc::unbounded_channel::<UiCommand>();
+    #[cfg(target_os = "macos")]
+    let _ = TERMINATE_TX.set(tx.downgrade());
     let (action_tx, actions) = mpsc::unbounded_channel::<Action>();
     let link = UiLink {
         commands,
@@ -1093,6 +1143,12 @@ pub fn run(opts: Options, app: AppOptions) -> ExitCode {
         .name("featherplay-controller".into())
         .spawn(move || {
             let code = handle.block_on(run_controller(opts, link));
+            #[cfg(target_os = "macos")]
+            {
+                let (lock, stopped) = &STOPPED;
+                *lock.lock().unwrap_or_else(|e| e.into_inner()) = true;
+                stopped.notify_all();
+            }
             // Startup failed, or Quit / Ctrl+C: the session is saved, close the UI.
             closing();
             shell::quit();

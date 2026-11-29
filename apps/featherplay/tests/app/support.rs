@@ -35,11 +35,12 @@ const COVER_SIDE: u32 = 544;
 /// was given: the settings a hand-tested home had saved (tooltips off) failed three tests.
 /// This is the one place: nextest runs each test in its own process, and the C runtime
 /// calls `fresh_home` as the process starts, before `main` (the MSVC runtime's `.CRT$XCU`
-/// initialisers on Windows, `.init_array` on Linux). A test that wants something in its home
-/// sets its own after that (`home_with_covers`, `mini_player`).
+/// initialisers on Windows, `.init_array` on Linux, `__mod_init_func` on macOS). A test that
+/// wants something in its home sets its own after that (`home_with_covers`, `mini_player`).
 #[used]
 #[cfg_attr(windows, unsafe(link_section = ".CRT$XCU"))]
-#[cfg_attr(not(windows), unsafe(link_section = ".init_array"))]
+#[cfg_attr(target_os = "linux", unsafe(link_section = ".init_array"))]
+#[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__mod_init_func"))]
 static FRESH_HOME: extern "C" fn() = fresh_home;
 
 /// The home is under the tests' temp folder, named after the process, and removed as the

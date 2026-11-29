@@ -99,6 +99,22 @@ ksni = { workspace = true }
 # placed with.
 x11rb = { workspace = true, features = ["randr", "resource_manager"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# `media_controls`: Now Playing and the media keys (MPNowPlayingInfoCenter).
+souvlaki = { workspace = true }
+# `tray`: the menu bar icon and its menu.
+tray-icon = { workspace = true }
+# `credentials`: the login keychain store.
+apple-native-keyring-store = { workspace = true, features = ["keychain"] }
+# `thread`, `system`, `memory`, `instance`, `process` and `session_end`: QoS, sysctl, Mach
+# task info, flock, signals.
+libc = { workspace = true }
+# `clipboard`: the general pasteboard, as Slint's winit backend reaches it.
+arboard = { workspace = true }
+# `browsers::cookies`: Firefox's cookie database, and whether a Chromium profile has the
+# session yet (names only: its values are read through the browser).
+rusqlite = { workspace = true }
+
 [dev-dependencies]
 # `system`: the property tests of the locale names; `browsers::cookies`: of the decryption.
 proptest = { workspace = true }

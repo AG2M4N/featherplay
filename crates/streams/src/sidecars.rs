@@ -100,6 +100,34 @@ const LINUX_ARM64: Pins = Pins {
     deno_cdn_sha256: "2664fcd6a58a37676449e5750ef2140cd46c18f2bbc08be0e03cbcb26ca4de22",
 };
 
+// macOS: yt-dlp's one build for both architectures (`yt-dlp_macos`, a universal binary;
+// macOS 10.15 or later) and Deno's build for each, the hashes again those in each release's
+// checksum file. yt-dlp's macOS build has no second source: like the Linux ones, it's over
+// the 25 MiB a file the site may serve.
+#[cfg(any(test, all(target_os = "macos", not(target_arch = "aarch64"))))]
+const MACOS_X64: Pins = Pins {
+    ytdlp_url: "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos",
+    ytdlp_sha256: "57654854886d0398a798895aadf5173e2749fbb5e249b9f3728022ab376e11fb",
+    ytdlp_mirror: None,
+    deno_zip: "deno-x86_64-apple-darwin.zip",
+    deno_url: "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-apple-darwin.zip",
+    deno_sha256: "4b2f5edd2639b7470f034238b321d7002d8dfb4726d8558f52c17afac370eb2c",
+    deno_cdn_url: "https://dl.deno.land/release/v2.9.8/deno-x86_64-apple-darwin.zip",
+    deno_cdn_sha256: "05968936d544988b3e0116c9a07204e246956f78476ae5000652f2a9e2e4d075",
+};
+
+#[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
+const MACOS_ARM64: Pins = Pins {
+    ytdlp_url: "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos",
+    ytdlp_sha256: "57654854886d0398a798895aadf5173e2749fbb5e249b9f3728022ab376e11fb",
+    ytdlp_mirror: None,
+    deno_zip: "deno-aarch64-apple-darwin.zip",
+    deno_url: "https://github.com/denoland/deno/releases/download/v2.9.8/deno-aarch64-apple-darwin.zip",
+    deno_sha256: "9f0bf660393da2eaff044cdc7444cb08c73f235849b61d224d825a194ce7c98e",
+    deno_cdn_url: "https://dl.deno.land/release/v2.9.8/deno-aarch64-apple-darwin.zip",
+    deno_cdn_sha256: "5882caa6c9b7ab7adb06f23ec1894ac5bec0b1a5df1195157f75829a0d3cb651",
+};
+
 /// The native helpers of the system and architecture this exe is built for, so an ARM64
 /// featherplay doesn't run them under x64 emulation.
 #[cfg(all(windows, target_arch = "aarch64"))]
@@ -110,7 +138,11 @@ const PINS: Pins = X64;
 const PINS: Pins = LINUX_ARM64;
 #[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
 const PINS: Pins = LINUX_X64;
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const PINS: Pins = MACOS_ARM64;
+#[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+const PINS: Pins = MACOS_X64;
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 compile_error!("no yt-dlp and Deno builds are pinned for this system");
 const DENO_ZIP: &str = PINS.deno_zip;
 

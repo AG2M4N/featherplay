@@ -150,7 +150,7 @@ fn make_tray() {
             log!("tray icon created ({})", ms(t));
             // muda keeps one menu-event handler per process; the tray's choices and the
             // search field's native menu both go through it.
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             i_slint_backend_winit::set_other_menu_events(tray.menu_events());
             INTEGRATIONS.with_borrow_mut(|i| {
                 if let Some(it) = i.as_mut() {
