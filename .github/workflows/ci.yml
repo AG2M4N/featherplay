@@ -240,6 +240,63 @@ jobs:
           cargo nextest run --workspace --profile ci
           cargo test --workspace --doc
 
+  # The experimental macOS build (docs/macos.md), on Apple silicon: clippy and the whole suite,
+  # the window tests in apps/featherplay/tests/app/ included, on every push and pull request,
+  # as nobody who reviews it has a Mac. As on Linux: the `ci` profile (the frame-cost and
+  # CPU-time ceilings were set on Windows) and FEATHERPLAY_PIXELS=unchecked (no Segoe UI
+  # Variable). The runner's login keychain is unlocked, so the credential tests reach it;
+  # skia-bindings downloads its prebuilt library, so nothing beyond Xcode's tools is needed.
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The toolchain rust-toolchain.toml names, native to the runner.
+      - name: Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+          cargo --version
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          if [ "$host" != aarch64-apple-darwin ]; then
+            echo "::error::rustc's host is '$host', not aarch64-apple-darwin"
+            exit 1
+          fi
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        with:
+          tool: nextest
+
+      - name: Test
+        shell: bash
+        run: |
+          export FEATHERPLAY_HOME="$RUNNER_TEMP/featherplay-home"
+          export FEATHERPLAY_TEST_SHOTS="$RUNNER_TEMP/test-shots"
+          export FEATHERPLAY_PIXELS=unchecked
+          mkdir -p "$FEATHERPLAY_HOME" "$FEATHERPLAY_TEST_SHOTS"
+          cargo nextest run --workspace --profile ci
+          cargo test --workspace --doc
+
+      - name: Test images
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-shots-macos
+          path: ${{ runner.temp }}/test-shots
+          if-no-files-found: warn
+          retention-days: 14
+
   # The Linux test rigs (phase 6 of 0.3.0), each in its own workflow file, run with every CI
   # run. Their reports and recordings are the runs' artifacts.
   rig-sound:
