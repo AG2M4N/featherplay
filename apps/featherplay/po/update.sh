@@ -30,7 +30,9 @@ fi
 pot=po/featherplay.pot
 
 # 1. Rust: the header, then one entry per (context, id), with every place it's used.
-mapfile -t rust < <({ find src -name '*.rs'; find ../../crates/*/src -name '*.rs'; } | sort)
+# A loop rather than `mapfile`, which macOS's bash 3.2 doesn't have.
+rust=()
+while IFS= read -r f; do rust+=("$f"); done < <({ find src -name '*.rs'; find ../../crates/*/src -name '*.rs'; } | sort)
 perl -e '
     my $str = qr/"((?:[^"\\]|\\.)*)"/s;
     my (%refs, @order, %plural);
@@ -71,7 +73,8 @@ perl -e '
 ' "${rust[@]}" > "$pot"
 
 # 2. Slint, joined into the same template.
-mapfile -t slint < <(find ui -name '*.slint' | sort)
+slint=()
+while IFS= read -r f; do slint+=("$f"); done < <(find ui -name '*.slint' | sort)
 "$extractor" --no-default-translation-context -j -o "$pot" "${slint[@]}"
 
 # 3. The languages.

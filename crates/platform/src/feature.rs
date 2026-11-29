@@ -109,6 +109,32 @@ pub fn supports(feature: Feature) -> bool {
     }
 }
 
+/// Whether this build's OS has `feature`. On macOS: the login keychain, notifications
+/// (Notification Center) and the media controls (Now Playing, the media keys) always; global
+/// hotkeys (once the user allows them under Privacy & Security > Accessibility, which the
+/// system asks for on first use); placing the mini player by the menu bar icon; the menu bar
+/// icon while there is one. Not yet:
+/// desktop lyrics, an update in place, the app's own title bar and the system backdrop. There
+/// are no taskbar buttons, and no WebView2.
+#[cfg(target_os = "macos")]
+pub fn supports(feature: Feature) -> bool {
+    match feature {
+        Feature::SecretStorage => crate::credentials::available(),
+        Feature::Notifications
+        | Feature::MediaControls
+        | Feature::GlobalHotkeys
+        | Feature::MiniPlayerPlacement => true,
+        Feature::Tray => crate::tray::available(),
+        Feature::TaskbarButtons
+        | Feature::DesktopLyrics
+        | Feature::WebViewSignIn
+        | Feature::InPlaceUpdate
+        | Feature::TitleBarColour
+        | Feature::OwnTitleBar
+        | Feature::Backdrop => false,
+    }
+}
+
 /// A call for a feature this OS doesn't have (see [`supports`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unsupported(pub Feature);
@@ -146,6 +172,17 @@ mod tests {
             }
             // On Windows, by its build: CI's runners may be older than 22H2.
             if cfg!(windows) && feature == Feature::Backdrop {
+                continue;
+            }
+            if cfg!(target_os = "macos") {
+                let has = [
+                    Feature::SecretStorage,
+                    Feature::Notifications,
+                    Feature::MediaControls,
+                    Feature::GlobalHotkeys,
+                    Feature::MiniPlayerPlacement,
+                ];
+                assert_eq!(supports(feature), has.contains(&feature), "{feature:?}");
                 continue;
             }
             assert_eq!(supports(feature), cfg!(windows), "{feature:?}");

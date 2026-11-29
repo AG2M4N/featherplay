@@ -244,7 +244,7 @@ pub fn create(ctx: &Rc<Ctx>) -> Result<QuickSearch, String> {
     let main = ctx.window().ok_or("no main window")?;
     let ui = popup::creating(|| {
         QuickSearch::new().inspect(|ui| {
-            ui.global::<QuickData>().set_framed(!popup::placed());
+            ui.global::<QuickData>().set_framed(popup::framed());
         })
     })
     .map_err(|e| format!("window: {e}"))?;

@@ -187,6 +187,13 @@ pub fn installed() -> bool {
     featherplay_platform::installer::appimage().is_some()
 }
 
+/// Whether this process updates in place: never on macOS yet, so a newer release is shown
+/// with its page, as for a portable copy.
+#[cfg(target_os = "macos")]
+pub fn installed() -> bool {
+    false
+}
+
 /// Whether `exe` is the copy Scoop installed (`packaging/scoop/featherplay.json`): Scoop
 /// keeps its apps in `…\scoop\apps\<name>\`, and updates them itself.
 pub fn is_scoop(exe: &Path) -> bool {
@@ -665,6 +672,7 @@ pub fn install_log_tail(cache: &Path, n: usize) -> Vec<String> {
 }
 
 /// The downloaded file's path, once it's checked again.
+#[cfg(any(windows, target_os = "linux"))]
 fn checked(cache: &Path, ready: &Ready) -> Result<PathBuf, String> {
     let path = ready
         .path(cache)
@@ -706,6 +714,12 @@ pub fn launch(cache: &Path, ready: &Ready) -> Result<(), String> {
     replace_appimage(cache, ready, &image)?;
     installer::start_setup(|| installer::appimage_command(&image))
         .map_err(|e| format!("starting {}: {}", image.display(), e.kind()))
+}
+
+/// Never reached on macOS, which doesn't update in place (`installed` is false).
+#[cfg(target_os = "macos")]
+pub fn launch(_cache: &Path, _ready: &Ready) -> Result<(), String> {
+    Err("featherplay doesn't update itself on macOS yet".into())
 }
 
 /// Puts the downloaded AppImage (checked again first) in place of `image`, all at once

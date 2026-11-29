@@ -76,14 +76,20 @@ pub fn init(ctx: &Rc<Ctx>) {
 
 /// The card's last line: where the session is kept. Windows always has Credential Manager;
 /// on Linux, whether a Secret Service answers is asked off the UI thread (a D-Bus round
-/// trip, longer while one starts up), and the line says the keyring until it's known.
+/// trip, longer while one starts up), and the line says the keyring until it's known; on
+/// macOS the same for the login keychain.
 fn show_session_store(ui: &crate::ui::AppWindow) {
     let data = ui.global::<SignInData>();
+    data.set_macos(cfg!(target_os = "macos"));
     if cfg!(windows) {
         data.set_session_store(SessionStore::CredentialManager);
         return;
     }
-    data.set_session_store(SessionStore::Keyring);
+    data.set_session_store(if cfg!(target_os = "macos") {
+        SessionStore::Keychain
+    } else {
+        SessionStore::Keyring
+    });
     let weak = ui.as_weak();
     let asked = std::thread::Builder::new()
         .name("featherplay-keyring-check".into())

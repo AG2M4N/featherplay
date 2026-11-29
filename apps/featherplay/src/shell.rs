@@ -173,7 +173,7 @@ fn make_tray() {
             log!("tray icon created ({})", ms(t));
             // muda keeps one menu-event handler per process; the tray's choices and the
             // search field's native menu both go through it.
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             i_slint_backend_winit::set_other_menu_events(tray.menu_events());
             INTEGRATIONS.with_borrow_mut(|i| {
                 if let Some(it) = i.as_mut() {
@@ -378,8 +378,13 @@ pub fn stand_in_handle(n: u32) -> Handle {
     let raw = RawWindowHandle::Win32(raw_window_handle::Win32WindowHandle::new(
         std::num::NonZeroIsize::new(n as isize).expect("not zero"),
     ));
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     let raw = RawWindowHandle::Xlib(raw_window_handle::XlibWindowHandle::new(n.into()));
+    // Never dereferenced: the tests only compare handles.
+    #[cfg(target_os = "macos")]
+    let raw = RawWindowHandle::AppKit(raw_window_handle::AppKitWindowHandle::new(
+        std::ptr::NonNull::new(n as usize as *mut std::ffi::c_void).expect("not zero"),
+    ));
     Handle::from_raw(raw).expect("a window the platform takes")
 }
 

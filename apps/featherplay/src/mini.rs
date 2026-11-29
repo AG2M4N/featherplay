@@ -167,7 +167,7 @@ pub fn create(ctx: &Rc<Ctx>) -> Result<MiniPlayer, String> {
     let ui = popup::creating(|| {
         MiniPlayer::new().inspect(|ui| {
             let data = ui.global::<MiniData>();
-            data.set_framed(!popup::placed());
+            data.set_framed(popup::framed());
             data.set_active(true);
             ui.window()
                 .set_size(slint::LogicalSize::new(SIZE.0, SIZE.1));
@@ -196,12 +196,15 @@ pub fn create(ctx: &Rc<Ctx>) -> Result<MiniPlayer, String> {
 
 /// Opens the mini player for a click at `(x, y)` (physical screen pixels): above the
 /// taskbar's notification area, or beside a taskbar on the left or right. On Wayland, as an
-/// ordinary window wherever the desktop puts it (`popup::placed`).
+/// ordinary window wherever the desktop puts it (`popup::placed`), and so it is when no
+/// monitor is known at the click (macOS tells the screens only on its main thread), as the
+/// quick search does.
 pub fn open(ctx: &Rc<Ctx>, x: i32, y: i32) -> Result<(), String> {
     let started = Instant::now();
     let ui = create(ctx)?;
     let border = popup::border(&ui.global::<Theme>());
-    let at = if popup::placed() {
+    let known = featherplay_platform::window::work_area_at(x, y).is_some();
+    let at = if popup::placed() && known {
         let (left, top) = popup::show_at(&ui, (x, y), SIZE)?;
         format!("at {left},{top}")
     } else {

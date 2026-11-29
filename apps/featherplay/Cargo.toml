@@ -69,7 +69,7 @@ sha2 = { workspace = true }
 slint = { workspace = true, features = ["std", "compat-1-2", "backend-winit", "renderer-skia-software", "raw-window-handle-06", "unstable-winit-030"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time"] }
 
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 # The tray's menu events go to the one muda handler that Slint's native menus (the search
 # field's Cut, Copy, Paste, Select all) share (vendor/i-slint-backend-winit/VENDORED.md).
 i-slint-backend-winit = { workspace = true }

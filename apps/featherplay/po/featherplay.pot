@@ -132,17 +132,17 @@ msgid ""
 "ListenBrainz below."
 msgstr ""
 
-#: ../../crates/controller/src/updates.rs:830 src/updates.rs:199
-#: ../../crates/controller/src/updates.rs:830 src/updates.rs:199
+#: ../../crates/controller/src/updates.rs:831 src/updates.rs:199
+#: ../../crates/controller/src/updates.rs:831 src/updates.rs:199
 msgid "Restart to update"
 msgstr ""
 
-#: ../../crates/controller/src/updates.rs:832 src/updates.rs:190
-#: ../../crates/controller/src/updates.rs:832 src/updates.rs:190
+#: ../../crates/controller/src/updates.rs:833 src/updates.rs:190
+#: ../../crates/controller/src/updates.rs:833 src/updates.rs:190
 msgid "Get it"
 msgstr ""
 
-#: ../../crates/controller/src/updates.rs:846
+#: ../../crates/controller/src/updates.rs:847
 msgid "Details"
 msgstr ""
 
@@ -226,8 +226,8 @@ msgstr ""
 #: ../../crates/integrations/src/tooltip.rs:21
 #: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:626
 #: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:626 ui/bottom_bar.slint:1194 ui/mini_player.slint:171
-#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:626 ui/bottom_bar.slint:1194 ui/mini_player.slint:171 ui/pages/now_playing.slint:1195
-#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:626 ui/bottom_bar.slint:1194 ui/mini_player.slint:171 ui/pages/now_playing.slint:1195 ui/queue_panel.slint:326
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:626 ui/bottom_bar.slint:1194 ui/mini_player.slint:171 ui/pages/now_playing.slint:1201
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:626 ui/bottom_bar.slint:1194 ui/mini_player.slint:171 ui/pages/now_playing.slint:1201 ui/queue_panel.slint:326
 msgid "Nothing playing"
 msgstr ""
 
@@ -247,6 +247,7 @@ msgstr ""
 msgid "Unlock desktop lyrics"
 msgstr ""
 
+#: ../../crates/platform/src/common/tray.rs:71
 #: ../../crates/platform/src/common/tray.rs:71
 #: ../../crates/platform/src/common/tray.rs:71
 msgid "Lock desktop lyrics"
@@ -322,12 +323,15 @@ msgstr ""
 
 #: ../../crates/platform/src/common/tray.rs:243
 #: ../../crates/platform/src/common/tray.rs:243
+#: ../../crates/platform/src/common/tray.rs:243
 #: ../../crates/platform/src/common/tray.rs:243 ui/pages/settings/playback.slint:88
 #: ../../crates/platform/src/common/tray.rs:243 ui/pages/settings/playback.slint:88 ui/sleep_timer.slint:60
 #: ../../crates/platform/src/common/tray.rs:243 ui/pages/settings/playback.slint:88 ui/sleep_timer.slint:60 ui/sleep_timer.slint:177 ui/sleep_timer.slint:204
 msgid "Sleep timer"
 msgstr ""
 
+#: ../../crates/platform/src/linux/tray.rs:190
+#: ../../crates/platform/src/linux/tray.rs:190
 #: ../../crates/platform/src/linux/tray.rs:190
 #: ../../crates/platform/src/linux/tray.rs:190
 #: ../../crates/platform/src/linux/tray.rs:190
@@ -343,6 +347,8 @@ msgstr ""
 #: ../../crates/platform/src/linux/tray.rs:191
 #: ../../crates/platform/src/linux/tray.rs:191
 #: ../../crates/platform/src/linux/tray.rs:191
+#: ../../crates/platform/src/linux/tray.rs:191
+#: ../../crates/platform/src/linux/tray.rs:191
 #: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:370
 #: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:370 ui/mini_player.slint:300
 #: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:370 ui/mini_player.slint:300 ui/pages/settings/shortcuts.slint:133
@@ -352,11 +358,15 @@ msgstr ""
 
 #: ../../crates/platform/src/linux/tray.rs:201
 #: ../../crates/platform/src/linux/tray.rs:201
+#: ../../crates/platform/src/linux/tray.rs:201
+#: ../../crates/platform/src/linux/tray.rs:201
 #: ../../crates/platform/src/linux/tray.rs:201 ui/mini_player.slint:311
 #: ../../crates/platform/src/linux/tray.rs:201 ui/mini_player.slint:311
 msgid "Not for me"
 msgstr ""
 
+#: ../../crates/platform/src/linux/tray.rs:211
+#: ../../crates/platform/src/linux/tray.rs:211
 #: ../../crates/platform/src/linux/tray.rs:211
 #: ../../crates/platform/src/linux/tray.rs:211
 #: ../../crates/platform/src/linux/tray.rs:211
@@ -368,9 +378,13 @@ msgstr ""
 #: ../../crates/platform/src/linux/tray.rs:223
 #: ../../crates/platform/src/linux/tray.rs:223
 #: ../../crates/platform/src/linux/tray.rs:223
+#: ../../crates/platform/src/linux/tray.rs:223
+#: ../../crates/platform/src/linux/tray.rs:223
 msgid "Show featherplay"
 msgstr ""
 
+#: ../../crates/platform/src/linux/tray.rs:224
+#: ../../crates/platform/src/linux/tray.rs:224
 #: ../../crates/platform/src/linux/tray.rs:224
 #: ../../crates/platform/src/linux/tray.rs:224
 #: ../../crates/platform/src/linux/tray.rs:224
@@ -515,26 +529,26 @@ msgid "the music service said no"
 msgstr ""
 
 #. Opens featherplay's sign-in page.
-#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234
-#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626
-#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626 ui/sidebar.slint:748 ui/sidebar.slint:755
-#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626 ui/sidebar.slint:748 ui/sidebar.slint:755
+#: src/app.rs:329 ui/age_note.slint:24 ui/pages/content.slint:234
+#: src/app.rs:329 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:629
+#: src/app.rs:329 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:629 ui/sidebar.slint:748 ui/sidebar.slint:755
+#: src/app.rs:329 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:629 ui/sidebar.slint:748 ui/sidebar.slint:755
 msgid "Sign in"
 msgstr ""
 
-#: src/app.rs:730
+#: src/app.rs:777
 msgid "Signed in, but Windows couldn't save it for next time."
 msgstr ""
 
-#: src/app.rs:732
+#: src/app.rs:779
 msgid "Signed in, but the keyring didn't save it for next time."
 msgstr ""
 
-#: src/app.rs:734
+#: src/app.rs:781
 msgid "Signed in for now: no keyring is running to save it."
 msgstr ""
 
-#: src/app.rs:778 ui/pages/about.slint:368
+#: src/app.rs:825 ui/pages/about.slint:368
 msgid "Copy diagnostics"
 msgstr ""
 
@@ -570,7 +584,7 @@ msgstr ""
 msgid "No lyrics for this song"
 msgstr ""
 
-#: src/desktop_lyrics.rs:661 ui/pages/now_playing.slint:366
+#: src/desktop_lyrics.rs:661 ui/pages/now_playing.slint:372
 msgid "Finding lyrics…"
 msgstr ""
 
@@ -601,7 +615,7 @@ msgid "Artist"
 msgstr ""
 
 #: src/library_list.rs:306 src/pages/discography.rs:243
-#: src/library_list.rs:306 src/pages/discography.rs:243 ui/pages/now_playing.slint:1291
+#: src/library_list.rs:306 src/pages/discography.rs:243 ui/pages/now_playing.slint:1297
 msgid "Single"
 msgstr ""
 
@@ -723,8 +737,8 @@ msgid "Check for updates"
 msgstr ""
 
 #: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:151
-#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:151 ui/pages/home.slint:920 ui/pages/lyrics.slint:965
-#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:151 ui/pages/home.slint:920 ui/pages/lyrics.slint:965
+#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:151 ui/pages/home.slint:920 ui/pages/lyrics.slint:968
+#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:151 ui/pages/home.slint:920 ui/pages/lyrics.slint:968
 msgid "Try again"
 msgstr ""
 
@@ -736,7 +750,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr ""
 
-#: src/pages/about.rs:132 ui/pages/sign_in.slint:626
+#: src/pages/about.rs:132 ui/pages/sign_in.slint:629
 msgid "Checking…"
 msgstr ""
 
@@ -1242,8 +1256,8 @@ msgctxt "search keywords"
 msgid "karaoke, word by word, syllable, Unison, Better Lyrics, Lyrictified"
 msgstr ""
 
-#: src/pages/settings/search.rs:327 ui/pages/now_playing.slint:1371
-#: src/pages/settings/search.rs:327 ui/pages/now_playing.slint:1371
+#: src/pages/settings/search.rs:327 ui/pages/now_playing.slint:1377
+#: src/pages/settings/search.rs:327 ui/pages/now_playing.slint:1377
 msgid "Translate to English"
 msgstr ""
 
@@ -1252,8 +1266,8 @@ msgctxt "search keywords"
 msgid "translation, meaning, language, lyrics"
 msgstr ""
 
-#: src/pages/settings/search.rs:334 ui/pages/now_playing.slint:1381
-#: src/pages/settings/search.rs:334 ui/pages/now_playing.slint:1381
+#: src/pages/settings/search.rs:334 ui/pages/now_playing.slint:1387
+#: src/pages/settings/search.rs:334 ui/pages/now_playing.slint:1387
 msgid "Romanize"
 msgstr ""
 
@@ -1834,7 +1848,7 @@ msgctxt "search keywords"
 msgid "sign in, sign out, log out"
 msgstr ""
 
-#: src/pages/settings/search.rs:732 ui/pages/settings/account.slint:56
+#: src/pages/settings/search.rs:732 ui/pages/settings/account.slint:57
 msgid "Add what I play to my history"
 msgstr ""
 
@@ -1848,7 +1862,7 @@ msgctxt "search keywords"
 msgid "version, new release"
 msgstr ""
 
-#: src/pages/settings/search.rs:746 ui/pages/settings/account.slint:71
+#: src/pages/settings/search.rs:746 ui/pages/settings/account.slint:72
 msgid "Install updates automatically"
 msgstr ""
 
@@ -1857,7 +1871,7 @@ msgctxt "search keywords"
 msgid "upgrade, version"
 msgstr ""
 
-#: src/pages/settings/search.rs:753 ui/pages/settings/account.slint:79
+#: src/pages/settings/search.rs:753 ui/pages/settings/account.slint:80
 msgid "About featherplay"
 msgstr ""
 
@@ -1877,9 +1891,9 @@ msgid "Sound"
 msgstr ""
 
 #: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459
-#: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459 ui/pages/now_playing.slint:182
-#: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459 ui/pages/now_playing.slint:182 ui/pages/settings.slint:560
-#: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459 ui/pages/now_playing.slint:182 ui/pages/settings.slint:560
+#: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459 ui/pages/now_playing.slint:191
+#: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459 ui/pages/now_playing.slint:191 ui/pages/settings.slint:560
+#: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459 ui/pages/now_playing.slint:191 ui/pages/settings.slint:560
 msgid "Lyrics"
 msgstr ""
 
@@ -2371,28 +2385,28 @@ msgstr ""
 msgid "Not signed in."
 msgstr ""
 
-#: src/pages/settings/search.rs:1136 ui/pages/settings/account.slint:58
+#: src/pages/settings/search.rs:1136 ui/pages/settings/account.slint:59
 msgid ""
 "While you're signed in, songs you play for more than a few seconds go in "
 "your music account's history, as on the web and the phone, so Listen again "
 "and your recommendations learn from them."
 msgstr ""
 
-#: src/pages/settings/search.rs:1139 ui/pages/settings/account.slint:66
+#: src/pages/settings/search.rs:1139 ui/pages/settings/account.slint:67
 msgid ""
 "Once a day, and when songs keep failing to play, ask GitHub whether a newer "
 "featherplay is out. Off, featherplay only checks when you click Check for "
 "updates in About."
 msgstr ""
 
-#: src/pages/settings/search.rs:1142 ui/pages/settings/account.slint:73
+#: src/pages/settings/search.rs:1142 ui/pages/settings/account.slint:74
 msgid ""
 "Download a newer version in the background, check it, and install it when "
 "you click Restart to update. Only for the installed featherplay, not the "
 "portable exe."
 msgstr ""
 
-#: src/pages/settings/search.rs:1145 ui/pages/settings/account.slint:81
+#: src/pages/settings/search.rs:1145 ui/pages/settings/account.slint:82
 msgid "Version, licences and credits."
 msgstr ""
 
@@ -2477,121 +2491,121 @@ msgstr ""
 msgid "{} uses the same key as another action."
 msgstr ""
 
-#: src/pages/sign_in.rs:108
+#: src/pages/sign_in.rs:114
 msgid "Try again, or use Sign in with Google."
 msgstr ""
 
-#: src/pages/sign_in.rs:109
+#: src/pages/sign_in.rs:115
 msgid "Sign in with Google works without it."
 msgstr ""
 
-#: src/pages/sign_in.rs:113
+#: src/pages/sign_in.rs:119
 msgid "Try again, or paste from any browser."
 msgstr ""
 
-#: src/pages/sign_in.rs:114
+#: src/pages/sign_in.rs:120
 msgid "Pasting from any browser works without it."
 msgstr ""
 
-#: src/pages/sign_in.rs:187
+#: src/pages/sign_in.rs:193
 msgid "That sign-in didn't work"
 msgstr ""
 
-#: src/pages/sign_in.rs:249
+#: src/pages/sign_in.rs:255
 msgid "The sign-in window didn't open"
 msgstr ""
 
-#: src/pages/sign_in.rs:250
+#: src/pages/sign_in.rs:256
 msgid "Try again, or use another way below."
 msgstr ""
 
-#: src/pages/sign_in.rs:267
+#: src/pages/sign_in.rs:273
 msgid "Finish signing in in the other window. It closes by itself."
 msgstr ""
 
-#: src/pages/sign_in.rs:269
+#: src/pages/sign_in.rs:275
 msgid "Pick or add a Google account in the sign-in window"
 msgstr ""
 
-#: src/pages/sign_in.rs:297 src/pages/sign_in.rs:526 src/pages/sign_in.rs:600
+#: src/pages/sign_in.rs:303 src/pages/sign_in.rs:532 src/pages/sign_in.rs:606
 msgid "Checking the session…"
 msgstr ""
 
-#: src/pages/sign_in.rs:302
+#: src/pages/sign_in.rs:308
 msgid "The sign-in window closed"
 msgstr ""
 
-#: src/pages/sign_in.rs:303 src/pages/sign_in.rs:522
+#: src/pages/sign_in.rs:309 src/pages/sign_in.rs:528
 msgid "It closed before you finished signing in. Try again when you're ready."
 msgstr ""
 
-#: src/pages/sign_in.rs:314
+#: src/pages/sign_in.rs:320
 msgid "The sign-in window stopped"
 msgstr ""
 
-#: src/pages/sign_in.rs:315
+#: src/pages/sign_in.rs:321
 msgid "Something went wrong inside it. Try again, or use another way below."
 msgstr ""
 
-#: src/pages/sign_in.rs:480
+#: src/pages/sign_in.rs:486
 msgid ""
 "Sign in in {}, then close that window. featherplay picks up the session once "
 "it's closed."
 msgstr ""
 
-#: src/pages/sign_in.rs:509
+#: src/pages/sign_in.rs:515
 msgid "Closing {}…"
 msgstr ""
 
-#: src/pages/sign_in.rs:544
+#: src/pages/sign_in.rs:550
 msgid "{} closed"
 msgstr ""
 
-#: src/pages/sign_in.rs:547
+#: src/pages/sign_in.rs:553
 msgid "{} closed after 15 minutes"
 msgstr ""
 
-#: src/pages/sign_in.rs:548
+#: src/pages/sign_in.rs:554
 msgid ""
 "featherplay closes it when it stays open that long, and found no sign-in in "
 "it. Try again when you're ready."
 msgstr ""
 
-#: src/pages/sign_in.rs:557
+#: src/pages/sign_in.rs:563
 msgid "{} isn't on this PC"
 msgstr ""
 
-#: src/pages/sign_in.rs:564
+#: src/pages/sign_in.rs:570
 msgid "{} didn't start"
 msgstr ""
 
-#: src/pages/sign_in.rs:568
+#: src/pages/sign_in.rs:574
 msgid "{} didn't let featherplay in"
 msgstr ""
 
-#: src/pages/sign_in.rs:570
+#: src/pages/sign_in.rs:576
 msgid "A setting on this PC may block it. Sign in with Google works without it."
 msgstr ""
 
-#: src/pages/sign_in.rs:572
+#: src/pages/sign_in.rs:578
 msgid ""
 "A setting on this PC may block it. Pasting from any browser works without it."
 msgstr ""
 
-#: src/pages/sign_in.rs:579
+#: src/pages/sign_in.rs:585
 msgid "featherplay couldn't read the sign-in from {}"
 msgstr ""
 
-#: src/pages/sign_in.rs:634
+#: src/pages/sign_in.rs:640
 msgid "Paste what you copied first."
 msgstr ""
 
-#: src/pages/sign_in.rs:637
+#: src/pages/sign_in.rs:643
 msgid ""
 "featherplay can't read that. Right-click the request and pick Copy as cURL."
 msgstr ""
 
-#: src/pages/sign_in.rs:645
+#: src/pages/sign_in.rs:651
 msgid ""
 "That isn't from a signed-in tab. Copy it again from music.youtube.com while "
 "you're signed in."
@@ -3311,8 +3325,8 @@ msgstr ""
 msgid "Switch Google account"
 msgstr ""
 
-#: ui/account_menu.slint:336 ui/pages/settings/account.slint:33
-#: ui/account_menu.slint:336 ui/pages/settings/account.slint:33
+#: ui/account_menu.slint:336 ui/pages/settings/account.slint:34
+#: ui/account_menu.slint:336 ui/pages/settings/account.slint:34
 msgid "Sign out"
 msgstr ""
 
@@ -3414,11 +3428,11 @@ msgstr ""
 msgid "Hide lyrics"
 msgstr ""
 
-#: ui/bottom_bar.slint:473 ui/pages/now_playing.slint:366
+#: ui/bottom_bar.slint:473 ui/pages/now_playing.slint:372
 msgid "No lyrics"
 msgstr ""
 
-#: ui/bottom_bar.slint:473 ui/pages/now_playing.slint:366
+#: ui/bottom_bar.slint:473 ui/pages/now_playing.slint:372
 msgid "Retry lyrics"
 msgstr ""
 
@@ -3500,7 +3514,7 @@ msgid "Ctrl+→"
 msgstr ""
 
 #: ui/bottom_bar.slint:1516 ui/pages/home/hero.slint:1126
-#: ui/bottom_bar.slint:1516 ui/pages/home/hero.slint:1126 ui/pages/now_playing.slint:182
+#: ui/bottom_bar.slint:1516 ui/pages/home/hero.slint:1126 ui/pages/now_playing.slint:191
 msgid "Up next"
 msgstr ""
 
@@ -3649,11 +3663,11 @@ msgstr ""
 msgid "Lines half a second later"
 msgstr ""
 
-#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1393
+#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1399
 msgid "Exit immersive mode"
 msgstr ""
 
-#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1393
+#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1399
 msgid "Immersive mode"
 msgstr ""
 
@@ -3673,8 +3687,8 @@ msgstr ""
 msgid "The line being sung, over other apps"
 msgstr ""
 
-#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:923
-#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:923
+#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:926
+#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:926
 msgid "Choose other lyrics…"
 msgstr ""
 
@@ -3909,8 +3923,8 @@ msgid "Radio"
 msgstr ""
 
 #: ui/pages/artist.slint:187 ui/pages/content.slint:394
-#: ui/pages/artist.slint:187 ui/pages/content.slint:394 ui/pages/now_playing.slint:1236
-#: ui/pages/artist.slint:187 ui/pages/content.slint:394 ui/pages/now_playing.slint:1236 ui/parts/rows.slint:89 ui/parts/rows.slint:242
+#: ui/pages/artist.slint:187 ui/pages/content.slint:394 ui/pages/now_playing.slint:1242
+#: ui/pages/artist.slint:187 ui/pages/content.slint:394 ui/pages/now_playing.slint:1242 ui/parts/rows.slint:89 ui/parts/rows.slint:242
 msgid "More"
 msgstr ""
 
@@ -4234,83 +4248,83 @@ msgstr ""
 msgid "Searched YouTube Music. LRCLIB is off in Settings."
 msgstr ""
 
-#: ui/pages/lyrics.slint:522
+#: ui/pages/lyrics.slint:523
 msgid "Plays from this line"
 msgstr ""
 
-#: ui/pages/lyrics.slint:928 ui/pages/lyrics.slint:945
+#: ui/pages/lyrics.slint:931 ui/pages/lyrics.slint:948
 msgid "Use the automatic match"
 msgstr ""
 
-#: ui/pages/lyrics.slint:956
+#: ui/pages/lyrics.slint:959
 msgid "Search LRCLIB yourself"
 msgstr ""
 
-#: ui/pages/lyrics.slint:1241
+#: ui/pages/lyrics.slint:1244
 msgid "timed by line"
 msgstr ""
 
-#: ui/pages/lyrics.slint:1396
+#: ui/pages/lyrics.slint:1400
 msgid "Synced lyrics are unavailable right now"
 msgstr ""
 
-#: ui/pages/lyrics.slint:1396
+#: ui/pages/lyrics.slint:1400
 msgid "Not synced to the song"
 msgstr ""
 
-#: ui/pages/now_playing.slint:182
+#: ui/pages/now_playing.slint:191
 msgid "Related"
 msgstr ""
 
-#: ui/pages/now_playing.slint:219
+#: ui/pages/now_playing.slint:225
 msgid "Similar to {}"
 msgstr ""
 
-#: ui/pages/now_playing.slint:239
+#: ui/pages/now_playing.slint:245
 msgid "Nothing related found"
 msgstr ""
 
-#: ui/pages/now_playing.slint:558
+#: ui/pages/now_playing.slint:564
 msgid ""
 "No timing by the word for this song from Lyrictified or Unison, so its lines "
 "light up whole."
 msgstr ""
 
-#: ui/pages/now_playing.slint:564 ui/pages/now_playing.slint:581
-#: ui/pages/now_playing.slint:564 ui/pages/now_playing.slint:581
+#: ui/pages/now_playing.slint:570 ui/pages/now_playing.slint:587
+#: ui/pages/now_playing.slint:570 ui/pages/now_playing.slint:587
 msgid "Timed by line"
 msgstr ""
 
-#: ui/pages/now_playing.slint:632
+#: ui/pages/now_playing.slint:638
 msgid "Playing from {}"
 msgstr ""
 
-#: ui/pages/now_playing.slint:643 ui/queue_panel.slint:250
+#: ui/pages/now_playing.slint:649 ui/queue_panel.slint:250
 msgid "Playing from"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1052 ui/shortcuts.slint:57 ui/shortcuts.slint:71
-#: ui/pages/now_playing.slint:1052 ui/shortcuts.slint:57 ui/shortcuts.slint:71 ui/top_bar.slint:849
+#: ui/pages/now_playing.slint:1058 ui/shortcuts.slint:57 ui/shortcuts.slint:71
+#: ui/pages/now_playing.slint:1058 ui/shortcuts.slint:57 ui/shortcuts.slint:71 ui/top_bar.slint:849
 msgid "Back"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1372
+#: ui/pages/now_playing.slint:1378
 msgid "· This song is already in English"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1372
+#: ui/pages/now_playing.slint:1378
 msgid "· An English line under each line"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1382
+#: ui/pages/now_playing.slint:1388
 msgid "· The lines in Latin letters"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1394
+#: ui/pages/now_playing.slint:1400
 msgid "· Esc"
 msgstr ""
 
-#: ui/pages/now_playing.slint:1394
+#: ui/pages/now_playing.slint:1400
 msgid "· Full screen, just the song and lyrics"
 msgstr ""
 
@@ -4454,18 +4468,24 @@ msgstr ""
 #: ui/pages/settings.slint:676
 msgid ""
 "Paste the user token from listenbrainz.org/settings. featherplay checks it "
+"with ListenBrainz, then keeps it in your login keychain."
+msgstr ""
+
+#: ui/pages/settings.slint:677
+msgid ""
+"Paste the user token from listenbrainz.org/settings. featherplay checks it "
 "with ListenBrainz, then keeps it in your keyring."
 msgstr ""
 
-#: ui/pages/settings.slint:682
+#: ui/pages/settings.slint:683
 msgid "User token"
 msgstr ""
 
-#: ui/pages/settings.slint:683
+#: ui/pages/settings.slint:684
 msgid "Paste a new token to replace yours"
 msgstr ""
 
-#: ui/pages/settings.slint:683
+#: ui/pages/settings.slint:684
 msgid "Paste your user token"
 msgstr ""
 
@@ -4482,17 +4502,21 @@ msgid "Signed in. The session is kept in your keyring."
 msgstr ""
 
 #: ui/pages/settings/account.slint:25
+msgid "Signed in. The session is kept in your login keychain."
+msgstr ""
+
+#: ui/pages/settings/account.slint:26
 msgid "Signed in for this run only: no keyring is running to keep the session."
 msgstr ""
 
 #. "Change" opens the list of browsers, to sign in with another one.
-#: ui/pages/settings/account.slint:41 ui/pages/settings/dialog.slint:152
-#: ui/pages/settings/account.slint:41 ui/pages/settings/dialog.slint:152 ui/pages/settings/scrobbling.slint:265
-#: ui/pages/settings/account.slint:41 ui/pages/settings/dialog.slint:152 ui/pages/settings/scrobbling.slint:265
+#: ui/pages/settings/account.slint:42 ui/pages/settings/dialog.slint:152
+#: ui/pages/settings/account.slint:42 ui/pages/settings/dialog.slint:152 ui/pages/settings/scrobbling.slint:265
+#: ui/pages/settings/account.slint:42 ui/pages/settings/dialog.slint:152 ui/pages/settings/scrobbling.slint:265
 msgid "Cancel"
 msgstr ""
 
-#: ui/pages/settings/account.slint:84
+#: ui/pages/settings/account.slint:85
 msgid "About"
 msgstr ""
 
@@ -4715,8 +4739,8 @@ msgstr ""
 
 #. "Change" opens the list of browsers, to sign in with another one.
 #: ui/pages/settings/lyrics.slint:110 ui/pages/settings/quick_key.slint:306
-#: ui/pages/settings/lyrics.slint:110 ui/pages/settings/quick_key.slint:306 ui/pages/sign_in.slint:223
-#: ui/pages/settings/lyrics.slint:110 ui/pages/settings/quick_key.slint:306 ui/pages/sign_in.slint:223
+#: ui/pages/settings/lyrics.slint:110 ui/pages/settings/quick_key.slint:306 ui/pages/sign_in.slint:225
+#: ui/pages/settings/lyrics.slint:110 ui/pages/settings/quick_key.slint:306 ui/pages/sign_in.slint:225
 msgid "Why?"
 msgstr ""
 
@@ -5085,137 +5109,154 @@ msgid "Ctrl+Alt+Left"
 msgstr ""
 
 #. {} is a browser's name, such as Edge, Chrome Beta or Brave.
-#: ui/pages/sign_in.slint:110
+#: ui/pages/sign_in.slint:112
 msgid ""
 "featherplay can open Edge, Chrome, Brave or Vivaldi for the sign-in, and "
 "none of them is on this PC. Sign in with Google works without them."
 msgstr ""
 
-#: ui/pages/sign_in.slint:111
+#: ui/pages/sign_in.slint:113
 msgid ""
 "featherplay can open Firefox, Chrome, Chromium, Edge, Brave, Vivaldi or "
 "Opera for the sign-in, and none of them is on this PC. Pasting from any "
 "browser works now."
 msgstr ""
 
-#: ui/pages/sign_in.slint:112
+#: ui/pages/sign_in.slint:114
 msgid ""
 "{} on this PC is set to keep apps from reading its sign-in, so featherplay "
 "can't use it. Sign in with Google works without it."
 msgstr ""
 
-#: ui/pages/sign_in.slint:113
+#: ui/pages/sign_in.slint:115
 msgid ""
 "{} on this PC is set to keep apps from reading its sign-in, so featherplay "
 "can't use it. Pasting from any browser works without it."
 msgstr ""
 
-#: ui/pages/sign_in.slint:120
+#: ui/pages/sign_in.slint:122
 msgid "Install one of them and this page offers it."
 msgstr ""
 
-#: ui/pages/sign_in.slint:121
+#: ui/pages/sign_in.slint:123
 msgid ""
 "Set by an administrator or a tweaking tool: the RemoteDebuggingAllowed "
 "policy is off."
 msgstr ""
 
-#: ui/pages/sign_in.slint:155 ui/pages/sign_in.slint:204
-#: ui/pages/sign_in.slint:155 ui/pages/sign_in.slint:204
+#: ui/pages/sign_in.slint:157 ui/pages/sign_in.slint:206
+#: ui/pages/sign_in.slint:157 ui/pages/sign_in.slint:206
 msgid "Not available on this PC"
 msgstr ""
 
-#: ui/pages/sign_in.slint:257
+#: ui/pages/sign_in.slint:259
 msgid "Paste it here. A cookie header or cookies.txt works too."
 msgstr ""
 
-#: ui/pages/sign_in.slint:282
+#: ui/pages/sign_in.slint:284
 msgid "What you copied"
 msgstr ""
 
-#: ui/pages/sign_in.slint:424
+#: ui/pages/sign_in.slint:426
 msgid "Sign in to featherplay"
 msgstr ""
 
-#: ui/pages/sign_in.slint:434
+#: ui/pages/sign_in.slint:436
 msgid ""
 "Bring your library, playlists and likes. Search, radio and everything else "
 "already work without an account."
 msgstr ""
 
-#: ui/pages/sign_in.slint:447
+#: ui/pages/sign_in.slint:449
 msgid "Your session expired. Sign in again; the music keeps playing."
 msgstr ""
 
-#: ui/pages/sign_in.slint:481
+#: ui/pages/sign_in.slint:483
 msgid "Sign in with Google"
 msgstr ""
 
-#: ui/pages/sign_in.slint:482
+#: ui/pages/sign_in.slint:484
 msgid "On Google's own page, in a featherplay window"
 msgstr ""
 
 #. {} is the browser it opens, such as Google Chrome Beta or Opera.
-#: ui/pages/sign_in.slint:496
+#: ui/pages/sign_in.slint:498
 msgid "Use your browser"
 msgstr ""
 
 #. {} is the browser it opens, such as Google Chrome Beta or Opera.
-#: ui/pages/sign_in.slint:496
+#: ui/pages/sign_in.slint:498
 msgid "Use {}"
 msgstr ""
 
-#: ui/pages/sign_in.slint:498
+#: ui/pages/sign_in.slint:500
 msgid "None found that featherplay can open"
 msgstr ""
 
-#: ui/pages/sign_in.slint:500
+#: ui/pages/sign_in.slint:502
 msgid "Your default browser can't be used to sign in"
 msgstr ""
 
-#: ui/pages/sign_in.slint:501
+#: ui/pages/sign_in.slint:503
 msgid "In your own browser, with a temporary profile"
 msgstr ""
 
 #. "Change" opens the list of browsers, to sign in with another one.
-#: ui/pages/sign_in.slint:505
+#: ui/pages/sign_in.slint:507
 msgid "Change"
 msgstr ""
 
-#: ui/pages/sign_in.slint:580
+#: ui/pages/sign_in.slint:582
 msgid "Paste from any browser"
 msgstr ""
 
-#: ui/pages/sign_in.slint:581
+#: ui/pages/sign_in.slint:583
+msgid "With its developer tools (⌥⌘I)"
+msgstr ""
+
+#: ui/pages/sign_in.slint:583
 msgid "With its developer tools (F12)"
 msgstr ""
 
-#: ui/pages/sign_in.slint:589
+#: ui/pages/sign_in.slint:591
+msgid ""
+"1. Open music.youtube.com in your browser, signed in.\n2. Press ⌥⌘I, open "
+"the Network tab, type browse in its filter and reload the page.\n3. Right-"
+"click the browse request and pick Copy, then Copy as cURL."
+msgstr ""
+
+#: ui/pages/sign_in.slint:592
 msgid ""
 "1. Open music.youtube.com in your browser, signed in.\n2. Press F12, open "
 "the Network tab, type browse in its filter and reload the page.\n3. Right-"
 "click the browse request and pick Copy, then Copy as cURL."
 msgstr ""
 
-#: ui/pages/sign_in.slint:660
+#: ui/pages/sign_in.slint:663
 msgid ""
 "featherplay never sees your password. It keeps only the session, in Windows "
 "Credential Manager, and you can sign out any time."
 msgstr ""
 
-#: ui/pages/sign_in.slint:661
+#: ui/pages/sign_in.slint:664
 msgid ""
 "featherplay never sees your password. It keeps only the session, in your "
 "keyring, and you can sign out any time."
 msgstr ""
 
-#: ui/pages/sign_in.slint:662
+#: ui/pages/sign_in.slint:665
+msgid ""
+"featherplay never sees your password. It keeps only the session, in your "
+"login keychain, and you can sign out any time."
+msgstr ""
+
+#: ui/pages/sign_in.slint:666
 msgid ""
 "featherplay never sees your password. No keyring is running to keep the "
 "session, so it lasts until featherplay closes."
 msgstr ""
 
-#: ui/pages/sign_in.slint:677
+#: ui/pages/sign_in.slint:681
 msgid "Continue without signing in"
 msgstr ""
 

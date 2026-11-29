@@ -22,6 +22,7 @@ export component AccountSection inherits Group {
                 : root.confirm-sign-out ? @tr("Sign out? The saved session is deleted; the music keeps playing.")
                 : SignInData.session-store == SessionStore.credential-manager ? @tr("Signed in. The session is kept in Windows Credential Manager.")
                 : SignInData.session-store == SessionStore.keyring ? @tr("Signed in. The session is kept in your keyring.")
+                : SignInData.session-store == SessionStore.keychain ? @tr("Signed in. The session is kept in your login keychain.")
                 : @tr("Signed in for this run only: no keyring is running to keep the session.");
             if !SettingsData.signed-in: Pill {
                 height: 32px;

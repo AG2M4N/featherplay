@@ -33,7 +33,7 @@ A Cargo workspace. The app is `apps/featherplay`; the rest are libraries it uses
 | `crates/lastfm` | The Last.fm client: request signing, the desktop auth flow, scrobbling and the offline queue. |
 | `crates/listenbrainz` | The ListenBrainz client: `submit-listens` (now playing, single listens, the offline queue) and `validate-token`. |
 | `crates/integrations` | The services and the commands: global hotkeys (with the quick search's), SponsorBlock, Discord presence, the local API and Amuse endpoint, and `UiCommand` and `NowPlaying`, which turn the OS parts' events into commands and the playing song into what they show. |
-| `crates/platform` | Everything that talks to the operating system, behind plain functions and types: the tray, media controls (SMTC, MPRIS), taskbar buttons, notifications, the credential store, the browsers for the sign-in, windows, the single-instance guard, the entry that starts featherplay at sign-in, fonts, the clipboard, threads and memory. One module per OS (`windows`, `linux`), picked at compile time; `supports()` says which features an OS lacks. |
+| `crates/platform` | Everything that talks to the operating system, behind plain functions and types: the tray, media controls (SMTC, MPRIS), taskbar buttons, notifications, the credential store, the browsers for the sign-in, windows, the single-instance guard, the entry that starts featherplay at sign-in, fonts, the clipboard, threads and memory. One module per OS (`windows`, `linux`, `macos`), picked at compile time; `supports()` says which features an OS lacks. |
 | `crates/controller` | Everything the app does without a window: the controller that ties the crates together, scrobbling, Discord presence, the data source the pages share (and its `--fixtures`), the log and Copy diagnostics, the update check. Its tests need no window: `cargo nextest run -p featherplay-controller`. |
 | `apps/featherplay` | The app: the Slint UI (`ui/`), the pages and the window, startup, and the offscreen snapshot mode. `apps/featherplay/ui/README.md` explains how the UI is laid out. |
 
@@ -102,6 +102,16 @@ libraries that the AppImage excludelist leaves to the AppImage, copied from the 
 machine, and its copy of the binary finds them through its RUNPATH. Releases are built on
 Ubuntu 22.04, so the binary needs glibc 2.35 or newer. A build on a newer distribution needs that one's glibc;
 `MAX_GLIBC=2.35` makes the script refuse such a binary.
+
+### macOS
+
+The macOS build is experimental, for Apple silicon and Intel Macs, macOS 11 or later. You
+need the Xcode command line tools (`xcode-select --install`); then the same `cargo`
+commands build it, with nothing else to install. Without `FEATHERPLAY_HOME`, settings go in
+`~/Library/Application Support/featherplay`, the cache in `~/Library/Caches/featherplay`
+and the log in `~/Library/Logs/featherplay`. There's no app bundle or release yet: run the
+binary from `target/`. `docs/macos.md` lists what macOS does its own way. Run the tests as on
+Linux, with `--profile ci` and `FEATHERPLAY_PIXELS=unchecked`, as CI's `macos` job does.
 
 `scripts/linux-check.sh` runs `cargo check` and clippy for `x86_64-unknown-linux-gnu`, on
 Linux or in WSL: a quick check before a push.
