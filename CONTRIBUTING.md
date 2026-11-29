@@ -107,8 +107,8 @@ Ubuntu 22.04, so the binary needs glibc 2.35 or newer. A build on a newer distri
 The macOS build is experimental, for Apple silicon and Intel Macs, macOS 11 or later. You
 need the Xcode command line tools (`xcode-select --install`); then the same `cargo`
 commands build it, with nothing else to install. Without `FEATHERPLAY_HOME`, settings go in
-`~/Library/Application Support/featherplay` and the cache and log in
-`~/Library/Caches/featherplay`. `packaging/macos/build-app.sh` wraps the release binary in
+`~/Library/Application Support/featherplay`, the cache in `~/Library/Caches/featherplay`
+and the log in `~/Library/Logs/featherplay`. `packaging/macos/build-app.sh` wraps the release binary in
 `target/macos/featherplay.app`, with its icon (`packaging/macos/icon.svg`), and zips it; the
 bundle is signed ad hoc, not notarised. `docs/macos.md` lists what macOS does its own way.
 Run the tests as on Linux, with `--profile ci` and `FEATHERPLAY_PIXELS=unchecked`.

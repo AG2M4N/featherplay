@@ -42,8 +42,8 @@ FEATHERPLAY_HOME=/tmp/featherplay-dev ./target/debug/featherplay
 ```
 
 `FEATHERPLAY_HOME` keeps a development copy's settings and cache apart from an installed
-copy's. Without it, settings go in `~/Library/Application Support/featherplay`, and the cache
-and log go in `~/Library/Caches/featherplay`.
+copy's. Without it, settings go in `~/Library/Application Support/featherplay`, the cache in
+`~/Library/Caches/featherplay` and the log in `~/Library/Logs/featherplay`.
 
 `packaging/macos/build-app.sh` builds the release binary and wraps it in
 `target/macos/featherplay.app`, with its icon and `Info.plist`, plus a zip of it. The bundle
