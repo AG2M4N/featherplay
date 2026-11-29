@@ -53,10 +53,16 @@ is signed with `SIGN_IDENTITY`, else your Apple Development identity, else ad ho
 the Mac that built it. On another Mac, Gatekeeper blocks it
 until you right-click it and choose **Open**.
 
+To update later, `packaging/macos/update.sh` pulls this branch and the main project's
+`main`, rebuilds, and puts the new app in place of `/Applications/featherplay.app` (it quits
+and reopens featherplay, so the session is kept). It refuses to run over uncommitted changes,
+and stops without touching the app if a merge conflicts.
+
 ## Known limits
 
-- **No update in place.** featherplay tells you when there's a newer version and links to
-  its page, but doesn't install it.
+- **No update in place yet.** featherplay tells you when there's a newer version and links
+  to its page, but doesn't install it: there are no macOS releases to install. Built from
+  source, `packaging/macos/update.sh` updates it.
 - **No desktop lyrics.**
 - **The shortcut hints say Ctrl** (Ctrl+K, Ctrl+B and so on). On a Mac you press ⌘ instead:
   ⌘K focuses the search, ⌘B folds the sidebar.
