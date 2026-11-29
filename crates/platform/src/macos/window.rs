@@ -1,9 +1,19 @@
-//! Window operations on a window's `Handle` (its AppKit `NSView` here). Most are stubs
-//! still: the watches are made but never fire, the queries find nothing, and the title bar
-//! keeps the system's look (`supports(Feature::TitleBarColour)` is false). The mini player
-//! opens as an ordinary window (`supports(Feature::MiniPlayerPlacement)` is false), and
-//! macOS brings a window forward by itself when the app is activated.
+//! Window operations on a window's `Handle` (its AppKit `NSView` here). The screens and the
+//! menu bar come from AppKit (`NSScreen`), so the mini player drops from the menu bar icon as
+//! it rises from the tray on Windows: the menu bar is a taskbar at the top (`taskbar`), and
+//! `work_area_at` is the screen less the menu bar and the Dock (`visibleFrame`).
+//! `bring_forward` activates the app and makes the window key, since a click on a menu bar
+//! icon doesn't activate the app that owns it. The rest are stubs still: the watches are
+//! made but never fire, and the title bar keeps the system's look
+//! (`supports(Feature::TitleBarColour)` is false).
+//!
+//! Screen coordinates here are the ones winit and tray-icon use: physical pixels (points
+//! times the screen's backing scale), from the top-left corner of the primary screen. AppKit
+//! counts points up from the primary screen's bottom-left corner.
 
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSScreen, NSView};
+use objc2_foundation::NSRect;
 use raw_window_handle::RawWindowHandle;
 
 pub use crate::common::window::*;
@@ -132,9 +142,24 @@ pub fn when_sizing(_h: Handle, _changed: impl Fn(bool) + 'static) -> Result<(), 
     Ok(())
 }
 
-/// Nothing to do: the app's activation (a second launch, the Dock icon) brings its window
-/// forward.
-pub fn bring_forward(_h: Handle) {}
+/// Activates the app and makes the window key and front: the mini player opened from the
+/// menu bar icon (whose click doesn't activate the app), a second launch's Show. On the main
+/// thread; elsewhere it does nothing.
+pub fn bring_forward(h: Handle) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    #[allow(
+        deprecated,
+        reason = "activate() needs macOS 14; this works on 11 and later"
+    )]
+    NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
+    // SAFETY: `h` holds the NSView winit made for a live window of ours, on its thread.
+    let view: &NSView = unsafe { &*(h.0 as *const NSView) };
+    if let Some(window) = view.window() {
+        window.makeKeyAndOrderFront(None);
+    }
+}
 
 /// Does nothing yet.
 pub fn minimise(_h: Handle) {}
@@ -181,19 +206,69 @@ pub fn when_taskbar_button(_h: Handle, _created: impl Fn() + 'static) -> Result<
     Ok(())
 }
 
-/// Where the taskbar is: never known here, so the mini player goes by the click alone.
+/// The menu bar, as a taskbar at the top of the primary screen: the strip above its work
+/// area. `None` while it hides itself (it takes no room then), or off the main thread.
 pub fn taskbar() -> Option<Taskbar> {
-    None
+    let primary = screens().into_iter().next()?;
+    let ((l, top, r, _), (_, work_top, _, _)) = (primary.rect, primary.work);
+    (work_top > top).then_some(Taskbar {
+        edge: Edge::Top,
+        rect: (l, top, r, work_top),
+    })
 }
 
-/// The work area of the monitor at a point: not read here.
-pub fn work_area_at(_x: i32, _y: i32) -> Option<(ScreenRect, f32)> {
-    None
+/// The work area (the screen less the menu bar and the Dock) of the screen at `(x, y)`, and
+/// its scale; `None` off every screen, or off the main thread.
+pub fn work_area_at(x: i32, y: i32) -> Option<(ScreenRect, f32)> {
+    screens()
+        .into_iter()
+        .find(|s| inside((x, y), s.rect))
+        .map(|s| (s.work, s.scale))
 }
 
-/// The monitors: not read here, so a saved place isn't checked against them.
+/// Every screen, with its work area and scale; the primary one (the menu bar's) first.
 pub fn monitors() -> Vec<Monitor> {
-    Vec::new()
+    screens()
+}
+
+/// The screens, in AppKit's order (the primary one first); none off the main thread.
+fn screens() -> Vec<Monitor> {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Vec::new();
+    };
+    let all = NSScreen::screens(mtm);
+    let Some(primary_height) = all.iter().next().map(|s| s.frame().size.height) else {
+        return Vec::new();
+    };
+    all.iter()
+        .enumerate()
+        .map(|(i, screen)| {
+            let scale = screen.backingScaleFactor();
+            Monitor {
+                rect: physical(screen.frame(), primary_height, scale),
+                work: physical(screen.visibleFrame(), primary_height, scale),
+                scale: scale as f32,
+                primary: i == 0,
+            }
+        })
+        .collect()
+}
+
+/// An AppKit rectangle (points, up from the primary screen's bottom-left corner) as physical
+/// pixels from its top-left corner.
+fn physical(r: NSRect, primary_height: f64, scale: f64) -> ScreenRect {
+    let top = primary_height - (r.origin.y + r.size.height);
+    let px = |v: f64| (v * scale).round() as i32;
+    (
+        px(r.origin.x),
+        px(top),
+        px(r.origin.x + r.size.width),
+        px(top + r.size.height),
+    )
+}
+
+fn inside((x, y): (i32, i32), (l, t, r, b): ScreenRect) -> bool {
+    x >= l && x < r && y >= t && y < b
 }
 
 /// Not needed here: a window made maximised (winit's attribute) is mapped so by the window

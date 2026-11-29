@@ -352,8 +352,13 @@ pub fn stand_in_handle(n: u32) -> Handle {
     let raw = RawWindowHandle::Win32(raw_window_handle::Win32WindowHandle::new(
         std::num::NonZeroIsize::new(n as isize).expect("not zero"),
     ));
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     let raw = RawWindowHandle::Xlib(raw_window_handle::XlibWindowHandle::new(n.into()));
+    // Never dereferenced: the tests only compare handles.
+    #[cfg(target_os = "macos")]
+    let raw = RawWindowHandle::AppKit(raw_window_handle::AppKitWindowHandle::new(
+        std::ptr::NonNull::new(n as usize as *mut std::ffi::c_void).expect("not zero"),
+    ));
     Handle::from_raw(raw).expect("a window the platform takes")
 }
 

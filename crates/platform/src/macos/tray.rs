@@ -1,15 +1,17 @@
 //! The menu bar icon (an `NSStatusItem`, through tray-icon). The icon is the colour Tri-vane
 //! with the crimson ring round the play, which reads on a light menu bar and a dark one
-//! alike. A click opens its menu (`menu`), as menu bar icons do on macOS; the menu's choices
-//! come back as `TrayEvent::Chose` through `Tray::menu_events`, which the app hands to the
-//! process's one muda handler (Slint's own menus share it). Resting on the icon shows the
-//! hover text (`set_tooltip`).
+//! alike. A click is a `TrayEvent::Click` under the icon's middle, where the app drops its
+//! mini player, as Apple Music's and Control Center's players hang from theirs; a right click
+//! (or a Control-click) opens the menu (`menu`), whose choices come back as
+//! `TrayEvent::Chose` through `Tray::menu_events`, which the app hands to the process's one
+//! muda handler (Slint's own menus share it). Resting on the icon shows the hover text
+//! (`set_tooltip`).
 
 use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 pub use crate::common::tray::*;
 
@@ -65,6 +67,14 @@ fn image() -> Result<Icon, String> {
     Icon::from_rgba(rgba, px, px).map_err(|e| format!("tray icon image: {e}"))
 }
 
+/// Where a click on the icon at `position` (its top-left corner) of `size` counts as made:
+/// the middle of its bottom edge, a pixel up so it's still on the menu bar.
+fn click_point(position: (f64, f64), size: (u32, u32)) -> (i32, i32) {
+    let x = position.0 + f64::from(size.0) / 2.0;
+    let y = position.1 + f64::from(size.1) - 1.0;
+    (x.round() as i32, y.round() as i32)
+}
+
 impl Tray {
     /// Adds the icon to the menu bar. Call on the main thread, with the event loop running.
     /// `on_event` is called on the main thread (so it should only post the event on). `tip`
@@ -80,14 +90,32 @@ impl Tray {
             .with_icon(image()?)
             .with_tooltip(&tip)
             .with_menu(Box::new(menu.menu()))
-            .with_menu_on_left_click(true)
+            .with_menu_on_left_click(false)
+            .with_menu_on_right_click(true)
             .build()
             .map_err(|e| format!("tray icon: {e}"))?;
-        // A click opens the menu, which closes the mini player.
         let on_tray = on_event.clone();
         TrayIconEvent::set_event_handler(Some(move |ev: TrayIconEvent| {
-            if let TrayIconEvent::Click { .. } = ev {
-                on_tray(TrayEvent::Menu);
+            if let TrayIconEvent::Click {
+                rect,
+                button,
+                button_state,
+                ..
+            } = ev
+            {
+                match (button, button_state) {
+                    // Under the icon's middle (physical pixels), for the mini player.
+                    (MouseButton::Left, MouseButtonState::Up) => {
+                        let (x, y) = click_point(
+                            (rect.position.x, rect.position.y),
+                            (rect.size.width, rect.size.height),
+                        );
+                        on_tray(TrayEvent::Click { x, y });
+                    }
+                    // The menu opens: the mini player closes.
+                    (MouseButton::Right, MouseButtonState::Down) => on_tray(TrayEvent::Menu),
+                    _ => {}
+                }
             }
         }));
         SHOWN.store(true, Ordering::Relaxed);
@@ -138,6 +166,11 @@ impl Drop for Tray {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_counts_under_the_icons_middle() {
+        assert_eq!(click_point((2000.0, 0.0), (44, 48)), (2022, 47));
+    }
 
     #[test]
     fn the_icon_is_drawn_and_menu_ids_are_the_trays_choices() {

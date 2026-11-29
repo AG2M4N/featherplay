@@ -166,7 +166,7 @@ pub fn create(ctx: &Rc<Ctx>) -> Result<MiniPlayer, String> {
     let main = ctx.window().ok_or("no main window")?;
     let ui = popup::creating(|| {
         MiniPlayer::new().inspect(|ui| {
-            ui.global::<MiniData>().set_framed(!popup::placed());
+            ui.global::<MiniData>().set_framed(popup::framed());
             ui.window()
                 .set_size(slint::LogicalSize::new(SIZE.0, SIZE.1));
         })

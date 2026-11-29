@@ -70,7 +70,28 @@ pub fn window_attributes(attrs: WindowAttributes) -> WindowAttributes {
         .with_skip_taskbar(true)
         .with_undecorated_shadow(true)
         .with_corner_preference(CornerPreference::Round);
+    // macOS: a borderless window has square corners and no shadow, unlike every panel the
+    // system shows. So the popup keeps its frame, with its title bar see-through, its title
+    // and buttons hidden and the content under it: AppKit's rounded corners and shadow, and
+    // nothing of a title bar (`framed`).
+    #[cfg(target_os = "macos")]
+    let attrs = {
+        use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
+        attrs
+            .with_decorations(true)
+            .with_titlebar_transparent(true)
+            .with_title_hidden(true)
+            .with_titlebar_buttons_hidden(true)
+            .with_fullsize_content_view(true)
+    };
     attrs
+}
+
+/// Whether a popup's window keeps its frame (Slint's `no-frame` off): where it isn't placed
+/// by the tray (Wayland), and on macOS, where the frame is what gives it rounded corners and
+/// a shadow (its title bar is hidden: `window_attributes`).
+pub fn framed() -> bool {
+    !placed() || cfg!(target_os = "macos")
 }
 
 /// Whether popups are placed by the tray icon, borderless: everywhere but Wayland, which

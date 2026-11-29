@@ -104,6 +104,10 @@ x11rb = { workspace = true, features = ["randr", "resource_manager"] }
 souvlaki = { workspace = true }
 # `tray`: the menu bar icon and its menu.
 tray-icon = { workspace = true }
+# `window`: the screens and the menu bar (NSScreen), and bringing a window forward.
+objc2 = { workspace = true, features = ["std"] }
+objc2-app-kit = { workspace = true, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-foundation = { workspace = true, features = ["std", "NSArray", "NSGeometry"] }
 # `credentials`: the login keychain store.
 apple-native-keyring-store = { workspace = true, features = ["keychain"] }
 # `thread`, `system`, `memory`, `instance`, `process` and `session_end`: QoS, sysctl, Mach

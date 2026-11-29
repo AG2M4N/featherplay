@@ -112,18 +112,20 @@ pub fn supports(feature: Feature) -> bool {
 /// Whether this build's OS has `feature`. On macOS: the login keychain, notifications
 /// (Notification Center) and the media controls (Now Playing, the media keys) always; global
 /// hotkeys (once the user allows them under Privacy & Security > Accessibility, which the
-/// system asks for on first use); the menu bar icon while there is one. Not yet: placing the
-/// mini player and
+/// system asks for on first use); placing the mini player by the menu bar icon; the menu bar
+/// icon while there is one. Not yet:
 /// desktop lyrics, an update in place, the app's own title bar and the system backdrop. There
 /// are no taskbar buttons, and no WebView2.
 #[cfg(target_os = "macos")]
 pub fn supports(feature: Feature) -> bool {
     match feature {
         Feature::SecretStorage => crate::credentials::available(),
-        Feature::Notifications | Feature::MediaControls | Feature::GlobalHotkeys => true,
+        Feature::Notifications
+        | Feature::MediaControls
+        | Feature::GlobalHotkeys
+        | Feature::MiniPlayerPlacement => true,
         Feature::Tray => crate::tray::available(),
         Feature::TaskbarButtons
-        | Feature::MiniPlayerPlacement
         | Feature::DesktopLyrics
         | Feature::WebViewSignIn
         | Feature::InPlaceUpdate
@@ -178,6 +180,7 @@ mod tests {
                     Feature::Notifications,
                     Feature::MediaControls,
                     Feature::GlobalHotkeys,
+                    Feature::MiniPlayerPlacement,
                 ];
                 assert_eq!(supports(feature), has.contains(&feature), "{feature:?}");
                 continue;

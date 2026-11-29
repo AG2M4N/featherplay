@@ -6,7 +6,9 @@ app as on Windows and Linux, built from the same code. These parts are macOS's o
 - **Media keys and Now Playing.** The play/pause, next and previous keys, AirPods, and the
   Now Playing widget in Control Center and on the lock screen all control featherplay. The
   widget shows the song, its cover, and a scrubber you can drag.
-- **The menu bar icon.** Its menu has the same entries as the Windows tray menu: the song,
+- **The menu bar icon.** A click drops the mini player under it (the cover, the song, the
+  progress and the controls), as Apple Music's player hangs from its icon; a right click (or
+  Control-click) opens the menu, with the same entries as the Windows tray menu: the song,
   Play or Pause, Previous, Next, Like, Not for me, the sleep timer, Show featherplay and Quit.
 - **The session** is kept in your login keychain. macOS lets the same program read it back.
   A build signed ad hoc is a new program to it each time, so after a rebuild macOS asks for
@@ -55,8 +57,7 @@ until you right-click it and choose **Open**.
 
 - **No update in place.** featherplay tells you when there's a newer version and links to
   its page, but doesn't install it.
-- **No mini player placement and no desktop lyrics.** The mini player opens as an ordinary
-  window.
+- **No desktop lyrics.**
 - **The shortcut hints say Ctrl** (Ctrl+K, Ctrl+B and so on). On a Mac you press ⌘ instead:
   ⌘K focuses the search, ⌘B folds the sidebar.
 - **Helpers outlive a crash.** If featherplay crashes or is force-quit while yt-dlp or Deno
