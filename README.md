@@ -104,8 +104,6 @@ The Linux build's figures, measured in WSL, are in
 
 ### Find your music
 
-<img align="right" width="300" src=".github/readme/feature-search.png" alt="Search results for creative commons: the Songs, Albums, Artists and Playlists filters over six songs with their covers">
-
 - Without an account: search, artists, albums, public playlists, Home, Explore, radio and
   lyrics. Signed in: your library, likes and History, with what you played on other devices.
 - Home opens on the song you left off on, with Resume and what plays next, beside your
@@ -119,11 +117,9 @@ The Linux build's figures, measured in WSL, are in
 - Quick search, once you turn it on, opens a small search box over whatever app you're in
   (`Ctrl+Alt+K` unless you pick another).
 
-<br clear="right">
+<p align="center"><img width="300" src=".github/readme/feature-search.png" alt="Search results for creative commons: the Songs, Albums, Artists and Playlists filters over six songs with their covers"></p>
 
 ### Listen
-
-<img align="right" width="300" src=".github/readme/feature-queue.png" alt="Up next, playing from Invisible Light radio: the song playing and the five after it, beside the Related and Lyrics tabs">
 
 - A click usually plays at once: the song under the pointer, the next one in the queue and the
   one you left off on are fetched ahead.
@@ -145,11 +141,9 @@ The Linux build's figures, measured in WSL, are in
 - A sleep timer, "Not for me" to skip a song and dislike it, and songs YouTube won't play
   shown dimmed and skipped.
 
-<br clear="right">
+<p align="center"><img width="300" src=".github/readme/feature-queue.png" alt="Up next, playing from Invisible Light radio: the song playing and the five after it, beside the Related and Lyrics tabs"></p>
 
 ### Shape the sound
-
-<img align="right" width="240" src=".github/readme/feature-equalizer.png" alt="The Equalizer dialog: five bands from 60 Hz to 12 kHz, set to +6, +2, 0, +3 and +5 dB">
 
 All off until you turn them on, except Match song volumes.
 
@@ -159,11 +153,9 @@ All off until you turn them on, except Match song volumes.
   songs of one album, whose songs played in order join with no gap.
 - Playback speed from 0.5× to 2×, at the same pitch.
 
-<br clear="right">
+<p align="center"><img width="240" src=".github/readme/feature-equalizer.png" alt="The Equalizer dialog: five bands from 60 Hz to 12 kHz, set to +6, +2, 0, +3 and +5 dB"></p>
 
 ### Fits into Windows
-
-<img align="right" width="340" src=".github/readme/tray.png" alt="The notification-area icon with its tooltip, the song and its position, and its right-click menu: Pause, Previous, Next, Like, Not for me, Show featherplay and Quit">
 
 - Media keys and the Windows media overlay work, with the cover, title and artist, and the
   taskbar thumbnail has Previous, Play and Next.
@@ -176,11 +168,9 @@ All off until you turn them on, except Match song volumes.
   lists every key.
 - On Linux, media keys go through MPRIS, and the tray works where the desktop has one.
 
-<br clear="right">
+<p align="center"><img width="340" src=".github/readme/tray.png" alt="The notification-area icon with its tooltip, the song and its position, and its right-click menu: Pause, Previous, Next, Like, Not for me, Show featherplay and Quit"></p>
 
 ### Keep track and share
-
-<img align="right" width="250" src=".github/readme/feature-discord.png" alt="The Discord preview in Settings: a profile card listening to featherplay, with California Lullabye's cover, title, artist, a progress bar and a Play song button">
 
 - Scrobbling to Last.fm, ListenBrainz or both, with clean titles and artists. Plays that
   couldn't be sent go later.
@@ -190,19 +180,18 @@ All off until you turn them on, except Match song volumes.
   [Amuse](docs/local-api.md#amuse) support for the Amuse widget, both off until you turn them on.
 - The account menu switches between your Google accounts and their brand channels.
 
-<br clear="right">
+<p align="center"><img width="250" src=".github/readme/feature-discord.png" alt="The Discord preview in Settings: a profile card listening to featherplay, with California Lullabye's cover, title, artist, a progress bar and a Play song button"></p>
 
 ### Make it yours
 
 - Dark, light, or System to follow Windows; the whole window crossfades as it changes.
 - The accent comes from the cover that's playing, or pick a fixed colour.
 
-<table>
-  <tr>
-    <td align="center"><a href=".github/readme/theme-dark.png"><img src=".github/readme/theme-dark.png" alt="A playlist in the dark theme" width="410"></a><br><sub>A playlist, dark</sub></td>
-    <td align="center"><a href=".github/readme/theme-light.png"><img src=".github/readme/theme-light.png" alt="The same playlist in the light theme" width="410"></a><br><sub>The same playlist, light</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <a href=".github/readme/theme-dark.png"><img src=".github/readme/theme-dark.png" alt="A playlist in the dark theme" width="49%"></a>
+  <a href=".github/readme/theme-light.png"><img src=".github/readme/theme-light.png" alt="The same playlist in the light theme" width="49%"></a>
+  <br><sub>A playlist, dark and light</sub>
+</p>
 
 <img src=".github/readme/feature-accents.png" alt="The mini player three times, playing California Lullabye in pink, Invisible Light in blue and Watching Seabirds Soar in teal: each cover gives the accent" width="100%">
 
