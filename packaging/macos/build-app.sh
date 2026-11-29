@@ -14,7 +14,7 @@
 # Usage: packaging/macos/build-app.sh [--skip-build]
 #   --skip-build  package the binary already at target/release/featherplay
 #
-# Needs: Xcode's command line tools (codesign, iconutil, sips, qlmanage, ditto); cargo
+# Needs: Xcode's command line tools (swift, codesign, iconutil, sips, ditto); cargo
 # unless --skip-build.
 #
 # Build keys, without --skip-build: LASTFM_API_KEY, LASTFM_API_SECRET and DISCORD_CLIENT_ID
@@ -61,13 +61,12 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/featherplay"
 
 # The icon (packaging/macos/icon.svg: the Tri-vane on Apple's icon grid) at every size an
-# .icns holds, rasterised by Quick Look.
+# .icns holds, drawn by AppKit with its corners transparent (render-icon.swift).
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-qlmanage -t -s 1024 -o "$work" packaging/macos/icon.svg >/dev/null 2>&1 ||
-    die "qlmanage couldn't draw the icon"
-big="$work/icon.svg.png"
-[ -f "$big" ] || die "qlmanage drew no logo"
+big="$work/icon.png"
+swift packaging/macos/render-icon.swift packaging/macos/icon.svg "$big" 1024 ||
+    die "couldn't draw the icon"
 set_dir="$work/featherplay.iconset"
 mkdir -p "$set_dir"
 for px in 16 32 128 256 512; do
