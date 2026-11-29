@@ -8,8 +8,10 @@ app as on Windows and Linux, built from the same code. These parts are macOS's o
   widget shows the song, its cover, and a scrubber you can drag.
 - **The menu bar icon.** Its menu has the same entries as the Windows tray menu: the song,
   Play or Pause, Previous, Next, Like, Not for me, the sleep timer, Show featherplay and Quit.
-- **The session** is kept in your login keychain. A development build is unsigned, so macOS
-  may ask again after each rebuild whether featherplay may read its items.
+- **The session** is kept in your login keychain. macOS lets the same program read it back.
+  A build signed ad hoc is a new program to it each time, so after a rebuild macOS asks for
+  your login password; `build-app.sh` signs with your Apple Development identity when Xcode
+  has made one (or `SIGN_IDENTITY`), which keeps it the same program from build to build.
 - **Signing in.** featherplay opens Chrome, Edge, Brave, Vivaldi, Firefox, Opera or Yandex
   Browser on a temporary profile, and you sign in there. Closing a window doesn't quit a
   browser on a Mac, so featherplay watches the profile instead. Once YouTube's session
@@ -45,7 +47,8 @@ and log go in `~/Library/Caches/featherplay`.
 
 `packaging/macos/build-app.sh` builds the release binary and wraps it in
 `target/macos/featherplay.app`, with its icon and `Info.plist`, plus a zip of it. The bundle
-is signed ad hoc, so it runs on the Mac that built it. On another Mac, Gatekeeper blocks it
+is signed with `SIGN_IDENTITY`, else your Apple Development identity, else ad hoc; it runs on
+the Mac that built it. On another Mac, Gatekeeper blocks it
 until you right-click it and choose **Open**.
 
 ## Known limits

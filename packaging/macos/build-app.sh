@@ -5,8 +5,12 @@
 #                                           Info.plist and its icon
 #   target/macos/featherplay-<arch>.zip     the bundle, zipped as Finder does (ditto)
 #
-# Experimental, like the macOS build itself. The bundle is signed ad hoc (codesign -s -), so
-# it runs on the Mac that built it. Another Mac's Gatekeeper refuses an unsigned or
+# Experimental, like the macOS build itself. The bundle is signed with SIGN_IDENTITY when it's
+# set, else with this Mac's Apple Development identity when Xcode has made one, else ad hoc
+# (codesign -s -). An identity keeps the app the same program to the keychain from one build
+# to the next, so the saved sign-in stays readable; an ad hoc signature is new with each
+# build, and macOS asks for the login password again. Either way it runs on the Mac that
+# built it. Another Mac's Gatekeeper refuses an unsigned or
 # ad-hoc-signed app from the internet: right-click > Open, or `xattr -dr
 # com.apple.quarantine featherplay.app`, lets it run. A release for everyone would be
 # signed with a Developer ID and notarised, which this script doesn't do.
@@ -113,8 +117,19 @@ cat >"$app/Contents/Info.plist" <<EOF
 EOF
 plutil -lint "$app/Contents/Info.plist" >/dev/null || die "Info.plist doesn't parse"
 
-codesign --force --sign - --timestamp=none "$app/Contents/MacOS/featherplay"
-codesign --force --sign - --timestamp=none "$app"
+identity=${SIGN_IDENTITY:-}
+if [ -z "$identity" ]; then
+    identity=$(security find-identity -v -p codesigning 2>/dev/null |
+        sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Apple Development: .*"$/\1/p' | head -n 1)
+fi
+if [ -n "$identity" ]; then
+    echo "build-app: signing with identity ${identity:0:8}…"
+else
+    identity=-
+    echo "build-app: no signing identity: signing ad hoc (the keychain asks again after each build)"
+fi
+codesign --force --sign "$identity" --timestamp=none "$app/Contents/MacOS/featherplay"
+codesign --force --sign "$identity" --timestamp=none "$app"
 codesign --verify --strict "$app" || die "the bundle's signature doesn't verify"
 
 zip="$out/featherplay-$arch.zip"
