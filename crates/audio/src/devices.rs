@@ -48,7 +48,7 @@ pub(crate) struct Output {
 enum Stream {
     Device(cpal::Stream),
     /// Tests: a thread that consumes the mix in real time, with no device.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     Null(null::Null),
 }
 
@@ -74,7 +74,7 @@ impl Output {
             match &self.stream {
                 Stream::Device(s) => if on { s.play() } else { s.pause() }
                     .map_err(|e| format!("audio device: {e}"))?,
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-support"))]
                 Stream::Null(n) => n.set_playing(on),
             }
             self.playing = on;
@@ -273,7 +273,7 @@ pub(crate) fn is_device_lost(e: &cpal::Error) -> bool {
 
 /// A null output for tests: 44.1 kHz stereo through the master bus, consumed in real time
 /// in ~10 ms steps while playing.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn open_null(controls: &Arc<Controls>) -> Output {
     let (mixer, source) = mixer(NonZero::new(2).unwrap(), NonZero::new(44_100).unwrap());
     // The buffer `open_device` asks for at 44.1 kHz (2048 frames, 46 ms).
@@ -296,7 +296,7 @@ pub(crate) fn open_null(controls: &Arc<Controls>) -> Output {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 mod null {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};

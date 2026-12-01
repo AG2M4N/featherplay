@@ -9,12 +9,11 @@ use std::time::Instant;
 
 use featherplay_core::sync::{CondvarExt, LockExt};
 use rodio::Sample;
-use tokio::runtime::Runtime;
 
 use super::{BATCH, Controls, UNKNOWN, VoiceShared};
 use crate::StreamSource;
 use crate::decoder::Decoder;
-use crate::engine::Msg;
+use crate::engine::{AudioRuntime, Msg};
 use crate::head::HeadCache;
 use crate::http::ErrorSlot;
 use crate::media::{Media, Opened};
@@ -22,7 +21,7 @@ use crate::silence::{Skip, SkipSilence, Trimmer};
 
 /// What a decoder thread opens its stream with.
 pub(crate) struct Fetch {
-    pub rt: Arc<Runtime>,
+    pub rt: AudioRuntime,
     pub client: reqwest::Client,
     pub tmp_dir: PathBuf,
     pub heads: HeadCache,
@@ -39,10 +38,14 @@ pub(crate) fn spawn(
     controls: Arc<Controls>,
     tx: Sender<Msg>,
     silences_known: bool,
+    music_end: Option<std::time::Duration>,
 ) -> Arc<VoiceShared> {
     let shared = Arc::new(VoiceShared::new(id, src.url.clone()));
     if silences_known {
         shared.silences_known();
+    }
+    if let Some(end) = music_end {
+        shared.set_music_end(end);
     }
     shared.set_level(crate::loudness_gain(src.loudness_db));
     let v = shared.clone();
@@ -127,6 +130,7 @@ fn decode(
         if !scanned
             && idle
             && controls.crossfade.load(Ordering::Relaxed)
+            && v.music_end_ms.load(Ordering::Relaxed) == UNKNOWN
             && let Some(tail_media) = viewer.open(len)
         {
             scanned = true;
@@ -134,8 +138,7 @@ fn decode(
             if let Some(end) =
                 crate::tail::music_end(tail_media, len, &src.mime, length, &v.stopped)
             {
-                let ms = u64::try_from(end.as_millis()).unwrap_or(UNKNOWN - 1);
-                v.music_end_ms.store(ms, Ordering::Relaxed);
+                v.set_music_end(end);
             }
         }
         // Then skip silence's scan, on a thread of its own.

@@ -219,15 +219,22 @@ impl RingSource {
     /// Applies the level, the crossfade and the de-click to `local`, frame by frame, while
     /// any of them moves or is below full.
     fn apply_gains(&mut self) {
-        if self.phase_step == 0.0
-            && self.click_step == 0.0
-            && self.level_step == 0.0
-            && self.phase >= FULL
-            && self.click >= 1.0
-            && self.level >= 1.0
-        {
+        if self.phase_step == 0.0 && self.click_step == 0.0 && self.level_step == 0.0 {
+            if self.phase >= FULL && self.click >= 1.0 && self.level >= 1.0 {
+                return;
+            }
+            let fade = if self.phase >= FULL {
+                1.0
+            } else {
+                (self.phase as f32).sin()
+            };
+            let g = self.level * self.click * fade;
+            for s in &mut self.local {
+                *s *= g;
+            }
             return;
         }
+        let phase_moving = self.phase_step != 0.0;
         let ch = self.channels.get() as usize;
         for frame in self.local.chunks_exact_mut(ch) {
             let fade = if self.phase >= FULL {
@@ -262,9 +269,11 @@ impl RingSource {
         if self.phase <= 0.0 || self.phase >= FULL {
             self.phase_step = 0.0;
         }
-        self.voice
-            .fade_phase
-            .store(self.phase.to_bits(), Ordering::Relaxed);
+        if phase_moving {
+            self.voice
+                .fade_phase
+                .store(self.phase.to_bits(), Ordering::Relaxed);
+        }
     }
 
     /// Fills `local` with up to `frames` frames of the ring played through the stretcher,

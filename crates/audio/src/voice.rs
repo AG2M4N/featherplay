@@ -95,7 +95,7 @@ pub(crate) struct Controls {
     #[cfg(test)]
     pub sources: std::sync::atomic::AtomicUsize,
     /// What the null output plays, kept while `Some` (`AudioEngine::capture`). For tests.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub capture: Arc<Mutex<Option<Vec<f32>>>>,
 }
 
@@ -111,7 +111,7 @@ impl Controls {
             glitches: Arc::default(),
             #[cfg(test)]
             sources: Default::default(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             capture: Arc::default(),
         }
     }
@@ -328,6 +328,12 @@ impl VoiceShared {
     pub fn music_end(&self) -> Option<Duration> {
         let ms = self.music_end_ms.load(Ordering::Relaxed);
         (ms != UNKNOWN).then(|| Duration::from_millis(ms))
+    }
+
+    /// Sets where the track's music ends (from cached silences or the tail scan).
+    pub fn set_music_end(&self, end: Duration) {
+        let ms = u64::try_from(end.as_millis()).unwrap_or(UNKNOWN - 1);
+        self.music_end_ms.store(ms, Ordering::Relaxed);
     }
 
     /// The track's silent runs, the first time it's asked once the scan has found them.

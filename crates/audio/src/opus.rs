@@ -1,17 +1,14 @@
-//! Opus (YouTube's format 251, in WebM) behind symphonia's `Decoder` trait. symphonia 0.5
-//! demuxes the WebM but has no Opus decoder; this wraps the pure-Rust `opus-decoder`
-//! (vendored with a fast FFT and unclipped float output, `vendor/opus-decoder/VENDORED.md`).
+//! Opus (YouTube's format 251, in WebM), decoded straight to interleaved `f32` samples.
+//! symphonia 0.5 demuxes the WebM but has no Opus decoder; this wraps the pure-Rust
+//! `opus-decoder` (vendored with a fast FFT and unclipped float output,
+//! `vendor/opus-decoder/VENDORED.md`).
 
 use opus_decoder::OpusDecoder;
-use symphonia::core::audio::{
-    AsAudioBufferRef, AudioBuffer, AudioBufferRef, Channels, Signal, SignalSpec,
-};
-use symphonia::core::codecs::{
-    CODEC_TYPE_OPUS, CodecDescriptor, CodecParameters, Decoder, DecoderOptions, FinalizeResult,
-};
+use rodio::Sample;
+use symphonia::core::codecs::{CODEC_TYPE_OPUS, CodecParameters};
 use symphonia::core::errors::{Error, Result, decode_error, unsupported_error};
 use symphonia::core::formats::Packet;
-use symphonia::core::support_codec;
+use symphonia::core::units::TimeBase;
 
 /// The output rate: Opus's own, which its pre-skip and granule positions count in (RFC 7845 §4).
 pub(crate) const RATE: u32 = 48_000;
@@ -48,79 +45,71 @@ pub(crate) fn pre_skip(params: &CodecParameters) -> u64 {
         .map_or(0, |h| u64::from(h.pre_skip))
 }
 
-pub(crate) struct OpusCodec {
-    params: CodecParameters,
+/// Decodes Opus packets directly into an interleaved `f32` buffer without going through
+/// symphonia's planar `AudioBuffer`.
+pub(crate) struct OpusTrack {
     decoder: OpusDecoder,
     channels: usize,
-    /// Interleaved, as the decoder writes it.
-    pcm: Vec<f32>,
-    buf: AudioBuffer<f32>,
+    time_base: Option<TimeBase>,
+    /// Interleaved samples of the last decoded packet (`pcm[..len]`).
+    pcm: Vec<Sample>,
+    len: usize,
 }
 
-impl Decoder for OpusCodec {
-    fn try_new(params: &CodecParameters, _options: &DecoderOptions) -> Result<Self> {
+impl OpusTrack {
+    pub(crate) fn try_new(params: &CodecParameters) -> Result<Self> {
         let head = params
             .extra_data
             .as_deref()
             .and_then(Head::parse)
             .ok_or(Error::DecodeError("opus: no OpusHead"))?;
         // Mono and stereo are one stream (mapping family 0); more channels are multistream.
-        let layout = match head.channels {
-            1 => Channels::FRONT_LEFT,
-            2 => Channels::FRONT_LEFT | Channels::FRONT_RIGHT,
-            _ => return unsupported_error("opus: more than two channels"),
-        };
+        if !matches!(head.channels, 1 | 2) {
+            return unsupported_error("opus: more than two channels");
+        }
         let channels = usize::from(head.channels);
         let decoder = OpusDecoder::new(RATE, channels)
             .map_err(|_| Error::Unsupported("opus: decoder setup"))?;
         let max = decoder.max_frame_size_per_channel();
-        let mut params = params.clone();
-        params.with_sample_rate(RATE).with_channels(layout);
-        Ok(OpusCodec {
-            params,
+        Ok(OpusTrack {
             decoder,
             channels,
+            time_base: params.time_base,
             pcm: vec![0.0; max * channels],
-            buf: AudioBuffer::new(max as u64, SignalSpec::new(RATE, layout)),
+            len: 0,
         })
     }
 
-    fn supported_codecs() -> &'static [CodecDescriptor] {
-        &[support_codec!(CODEC_TYPE_OPUS, "opus", "Opus")]
+    pub(crate) fn channels(&self) -> u16 {
+        self.channels as u16
     }
 
-    fn reset(&mut self) {
+    pub(crate) fn time_base(&self) -> Option<TimeBase> {
+        self.time_base
+    }
+
+    pub(crate) fn reset(&mut self) {
         self.decoder.reset();
+        self.len = 0;
     }
 
-    fn codec_params(&self) -> &CodecParameters {
-        &self.params
-    }
-
-    fn decode(&mut self, packet: &Packet) -> Result<AudioBufferRef<'_>> {
-        self.buf.clear();
+    /// Decodes `packet` directly into the interleaved buffer; returns decoded frames.
+    pub(crate) fn decode(&mut self, packet: &Packet) -> Result<usize> {
         let frames = match self
             .decoder
             .decode_float(packet.buf(), &mut self.pcm, false)
         {
             Ok(n) => n,
-            Err(_) => return decode_error("opus: invalid packet"),
-        };
-        self.buf.render_reserved(Some(frames));
-        for ch in 0..self.channels {
-            let plane = self.buf.chan_mut(ch);
-            for (i, s) in plane.iter_mut().enumerate() {
-                *s = self.pcm[i * self.channels + ch];
+            Err(_) => {
+                self.len = 0;
+                return decode_error("opus: invalid packet");
             }
-        }
-        Ok(self.buf.as_audio_buffer_ref())
+        };
+        self.len = frames * self.channels;
+        Ok(frames)
     }
 
-    fn finalize(&mut self) -> FinalizeResult {
-        FinalizeResult::default()
-    }
-
-    fn last_decoded(&self) -> AudioBufferRef<'_> {
-        self.buf.as_audio_buffer_ref()
+    pub(crate) fn samples(&self) -> &[Sample] {
+        &self.pcm[..self.len]
     }
 }

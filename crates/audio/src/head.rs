@@ -110,6 +110,12 @@ impl Heads {
 pub(crate) struct HeadCache(Arc<Mutex<Heads>>);
 
 impl HeadCache {
+    /// Drops all cached stream heads (~2 MiB at most). In-flight prefetches stay in
+    /// `pending` so any load claiming them still completes cleanly.
+    pub fn clear(&self) {
+        self.0.lock_or_recover().done.clear();
+    }
+
     /// The head of `url`, if it's in memory.
     pub fn get(&self, url: &str) -> Option<Arc<Head>> {
         self.0.lock_or_recover().get(url)

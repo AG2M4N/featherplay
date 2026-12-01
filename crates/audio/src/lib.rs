@@ -66,6 +66,9 @@ mod volume;
 pub use devices::output_devices;
 pub use dsp::Compressor;
 pub use engine::AudioEngine;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use engine::FirstSound;
 pub use silence::{Silences, SkipSilence};
 pub use tmp::clear_stale_temp;
 pub use volume::{loudness_gain, perceptual_gain};

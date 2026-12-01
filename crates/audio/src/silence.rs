@@ -355,6 +355,21 @@ impl Silences {
             .collect()
     }
 
+    /// Where the track's music ends (before any trailing silence, capped to the last
+    /// `tail::TAIL` as `tail::music_end` finds it). `None` unless `is_plausible` and non-empty.
+    pub fn music_end(&self) -> Option<Duration> {
+        if !self.is_plausible() || self.frames == 0 {
+            return None;
+        }
+        let end_frame = match self.runs.last() {
+            Some(&(start, len)) if start.saturating_add(len) == self.frames => start,
+            _ => self.frames,
+        };
+        let total = Duration::from_secs_f64(self.frames as f64 / f64::from(self.rate));
+        let end = Duration::from_secs_f64(end_frame as f64 / f64::from(self.rate));
+        Some(end.max(total.saturating_sub(crate::tail::TAIL)))
+    }
+
     /// What `mode` drops from the track played from its start, in frames: the gate's
     /// decisions replayed over the runs, a block at a time, with the sound between them
     /// as one block (any sound block leaves the gate the same). Nothing unless
