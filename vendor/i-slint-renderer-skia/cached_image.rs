@@ -278,12 +278,16 @@ impl Cover {
 thread_local! {
     /// featherplay patch (change 24, VENDORED.md): `field_rows`' bank, and an image of each row.
     static FIELD: std::cell::RefCell<Option<Field>> = const { std::cell::RefCell::new(None) };
+    /// featherplay patch: scratch buffers for `draw_field`'s GPU atlas draw, reused across frames.
+    static FIELD_ATLAS_SCRATCH: std::cell::RefCell<(Vec<skia_safe::RSXform>, Vec<skia_safe::Rect>)> =
+        Default::default();
 }
 
 /// featherplay patch (change 24): the bank of rows a page is drawn from, how, and a Skia image
-/// over each row's bytes (each holds a clone of the bank: no copy).
+/// over each row's bytes (each holds a clone of the bank: no copy), built lazily on first
+/// raster draw so GPU frames don't allocate per-row images `draw_atlas` never uses.
 struct Field {
-    rows: Vec<skia_safe::Image>,
+    rows: Option<Vec<skia_safe::Image>>,
     /// featherplay patch (change 32): the whole bank as one image (its bytes shared too), for a
     /// GPU canvas: the page's rows are one atlas draw from it (`draw_field`).
     whole: Option<skia_safe::Image>,
@@ -293,6 +297,29 @@ struct Field {
     /// The page's size it was made for, physical pixels.
     width: u32,
     height: u32,
+}
+
+impl Field {
+    fn rows(&mut self) -> &[skia_safe::Image] {
+        self.rows.get_or_insert_with(|| {
+            let stride = self.bank.width() as usize * 4;
+            let info = crate::image_info(
+                skia_safe::ISize::new(self.bank.width() as i32, 1),
+                skia_safe::ColorType::BGRA8888,
+                skia_safe::AlphaType::Opaque,
+            );
+            (0..self.bank.height() as usize)
+                .filter_map(|y| {
+                    let data = skia_safe::Data::new_with_owner(FieldRow {
+                        bank: self.bank.clone(),
+                        from: y * stride,
+                        to: (y + 1) * stride,
+                    });
+                    skia_safe::images::raster_from_data(&info, data, stride)
+                })
+                .collect()
+        })
+    }
 }
 
 /// featherplay patch (change 24): one row of the bank, as Skia data that shares the bank.
@@ -323,21 +350,6 @@ pub fn field_rows(bank: Option<(SharedPixelBuffer<Rgba8Pixel>, u32, u32, u32, u3
         if block == 0 || pad == 0 || stride == 0 || width == 0 || height == 0 {
             return None;
         }
-        let info = crate::image_info(
-            skia_safe::ISize::new(bank.width() as i32, 1),
-            skia_safe::ColorType::BGRA8888,
-            skia_safe::AlphaType::Opaque,
-        );
-        let rows = (0..bank.height() as usize)
-            .filter_map(|y| {
-                let data = skia_safe::Data::new_with_owner(FieldRow {
-                    bank: bank.clone(),
-                    from: y * stride,
-                    to: (y + 1) * stride,
-                });
-                skia_safe::images::raster_from_data(&info, data, stride)
-            })
-            .collect();
         let whole = skia_safe::images::raster_from_data(
             &crate::image_info(
                 skia_safe::ISize::new(bank.width() as i32, bank.height() as i32),
@@ -351,9 +363,18 @@ pub fn field_rows(bank: Option<(SharedPixelBuffer<Rgba8Pixel>, u32, u32, u32, u3
             }),
             stride,
         );
-        Some(Field { rows, whole, bank, block, pad, width, height })
+        Some(Field { rows: None, whole, bank, block, pad, width, height })
     });
     FIELD.with(|f| *f.borrow_mut() = field);
+}
+
+/// featherplay patch (change 55): frees the reusable GPU atlas scratch vectors when graphics
+/// caches are cleared while the window is hidden.
+pub(crate) fn clear_field_scratch() {
+    FIELD_ATLAS_SCRATCH.with_borrow_mut(|(xform, tex)| {
+        *xform = Vec::new();
+        *tex = Vec::new();
+    });
 }
 
 /// featherplay patch (change 24): whether `image` is `field_rows`' bank.
@@ -383,8 +404,8 @@ pub(crate) fn draw_field(
     tone: i_slint_core::Color,
 ) {
     FIELD.with(|f| {
-        let f = f.borrow();
-        let Some(f) = f.as_ref() else { return };
+        let mut f = f.borrow_mut();
+        let Some(f) = f.as_mut() else { return };
         let page = skia_safe::Rect::from_wh(width, height);
         let (fw, fh) = (f.width as f32, f.height as f32);
         let across = (width - fw).abs() >= 1.0;
@@ -399,49 +420,69 @@ pub(crate) fn draw_field(
                 canvas.draw_rect(shown, &fill);
                 paint.set_alpha(255 - tone.alpha());
             }
-            let last = f.rows.len().saturating_sub(1);
             let ys = shown.top.max(0.0) as u32..shown.bottom.min(height).ceil() as u32;
-            // featherplay patch (change 32): on the GPU every row drawn was a draw of its own (a
-            // texture each, ~2,000 a 4K page: ~6 ms of the processor's time a frame, and a GPU
-            // frame draws the whole window). There the rows are sprites of one image of the
-            // bank, one atlas draw, the same texels 1:1 (nearest).
-            if !across
-                && canvas.recording_context().is_some()
-                && let Some(whole) = &f.whole
-            {
-                let mut xform = Vec::with_capacity(ys.len());
-                let mut tex = Vec::with_capacity(ys.len());
-                for y in ys {
-                    let at = ((y as f32 + 0.5) * down) as u32;
-                    let row = ((at / f.block) as usize).min(last);
-                    let from = (at * 7 % f.pad) as f32;
-                    xform.push(skia_safe::RSXform::new(1.0, 0.0, (0.0, y as f32)));
-                    tex.push(skia_safe::Rect::from_xywh(
-                        from,
-                        row as f32,
-                        (whole.width() as f32 - from).min(width.ceil()),
-                        1.0,
-                    ));
-                }
-                canvas.draw_atlas(
-                    whole,
-                    &xform,
-                    &tex,
-                    None,
-                    skia_safe::BlendMode::SrcOver,
-                    skia_safe::FilterMode::Nearest,
-                    None,
-                    &paint,
-                );
+            // featherplay patch (change 32 & 59): on the GPU every row drawn was a draw of its own
+            // (a texture each, ~2,000 a 4K page: ~6 ms of the processor's time a frame). There the
+            // rows are sprites of one image of the bank, one atlas draw, the same texels 1:1
+            // (nearest); when stretched horizontally during live resize (`across`), scale the
+            // canvas horizontally so resize stays at 1 GPU draw call and 0 row-texture uploads.
+            #[cfg(any(feature = "opengl", skia_backend_wgpu))]
+            let is_gpu = canvas.recording_context().is_some();
+            #[cfg(not(any(feature = "opengl", skia_backend_wgpu)))]
+            let is_gpu = false;
+            if is_gpu && let Some(whole) = &f.whole {
+                let last = (whole.height() as usize).saturating_sub(1);
+                let tex_max_w = if across { fw } else { width.ceil() };
+                FIELD_ATLAS_SCRATCH.with_borrow_mut(|(xform, tex)| {
+                    xform.clear();
+                    tex.clear();
+                    xform.reserve(ys.len());
+                    tex.reserve(ys.len());
+                    for y in ys {
+                        let at = ((y as f32 + 0.5) * down) as u32;
+                        let row = ((at / f.block) as usize).min(last);
+                        let from = (at * 7 % f.pad) as f32;
+                        xform.push(skia_safe::RSXform::new(1.0, 0.0, (0.0, y as f32)));
+                        tex.push(skia_safe::Rect::from_xywh(
+                            from,
+                            row as f32,
+                            (whole.width() as f32 - from).min(tex_max_w),
+                            1.0,
+                        ));
+                    }
+                    if !xform.is_empty() {
+                        if across {
+                            canvas.save();
+                            canvas.scale((width / fw, 1.0));
+                        }
+                        canvas.draw_atlas(
+                            whole,
+                            xform,
+                            tex,
+                            None,
+                            skia_safe::BlendMode::SrcOver,
+                            skia_safe::FilterMode::Nearest,
+                            None,
+                            &paint,
+                        );
+                        if across {
+                            canvas.restore();
+                        }
+                    }
+                });
                 canvas.restore();
                 return;
             }
+            let block = f.block;
+            let pad = f.pad;
+            let rows = f.rows();
+            let last = rows.len().saturating_sub(1);
             for y in ys {
                 let at = ((y as f32 + 0.5) * down) as u32;
-                let Some(row) = f.rows.get((at / f.block) as usize).or(f.rows.get(last)) else {
+                let Some(row) = rows.get((at / block) as usize).or(rows.get(last)) else {
                     continue;
                 };
-                let from = (at * 7 % f.pad) as f32;
+                let from = (at * 7 % pad) as f32;
                 if across {
                     canvas.draw_image_rect_with_sampling_options(
                         row,

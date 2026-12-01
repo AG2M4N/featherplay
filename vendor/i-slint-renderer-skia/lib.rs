@@ -206,7 +206,10 @@ pub(crate) fn render_snapshot_on_gpu(
     )
     .ok_or_else(|| PlatformError::from("Failed to create a Skia GPU surface for the snapshot"))?;
 
-    render(target.canvas(), gr_context)?;
+    {
+        let _active_surface = ActiveSurfaceGuard::new(target.clone());
+        render(target.canvas(), gr_context)?;
+    }
 
     read_snapshot_pixels(&mut target, size)
 }
@@ -483,6 +486,75 @@ struct SkiaSharedContextInner {
 #[derive(Clone, Default)]
 pub struct SkiaSharedContext(#[allow(dead_code)] Rc<SkiaSharedContextInner>);
 
+/// featherplay patch (GPU, change 54): how many times the cached frosted bar backdrop was
+/// recomputed (snapshotted & blurred); stays constant during seek-bar / clock / hover ticks
+/// strictly inside the bar.
+#[doc(hidden)]
+pub static BAR_BLUR_RECOMPUTES: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// featherplay patch (GPU, change 54): cached blurred backdrop texture for `BottomBar`'s
+/// frosted glass surface (`border_color == #00000001`, `border_width >= 2.0`), invalidated only
+/// when a dirty rect outside `device_rect` intersects its blur halo.
+pub(crate) struct CachedBarBlur {
+    pub(crate) device_rect: skia_safe::IRect,
+    pub(crate) sigma_bits: u32,
+    pub(crate) image: skia_safe::Image,
+}
+
+/// featherplay patch (change 58): cached pre-blurred image for a `visit_opacity` group blur / glow
+/// item, invalidated automatically via `ItemCache` on child property changes or when size, sigma,
+/// mode, or canvas backend changes. Tracks last-drawn frame and device bounds so stale off-page or
+/// scrolled-out entries are evicted after repaints without thrashing partial frames.
+#[derive(Clone)]
+pub(crate) struct CachedGroupBlur {
+    pub(crate) size: skia_safe::ISize,
+    pub(crate) sigma_bits: u32,
+    pub(crate) is_glow: bool,
+    pub(crate) is_gpu: bool,
+    pub(crate) last_frame: u64,
+    pub(crate) last_mapped_rect: skia_safe::Rect,
+    pub(crate) last_visible_rect: skia_safe::Rect,
+    pub(crate) image: skia_safe::Image,
+}
+
+impl CachedGroupBlur {
+    pub(crate) fn byte_size(&self) -> usize {
+        self.image.image_info().compute_min_byte_size()
+    }
+}
+
+thread_local! {
+    /// featherplay patch (GPU, change 54): active target `skia_safe::Surface` for the frame being
+    /// drawn, allowing cached backdrop blurs to snapshot the already-rendered backdrop behind them
+    /// without `ItemRef::BackdropBlur` triggering `expand_to_backdrop_blurs()`.
+    static ACTIVE_SNAPSHOT_SURFACE: RefCell<Option<skia_safe::Surface>> = const { RefCell::new(None) };
+}
+
+pub(crate) struct ActiveSurfaceGuard(Option<skia_safe::Surface>);
+
+impl ActiveSurfaceGuard {
+    pub(crate) fn new(surface: skia_safe::Surface) -> Self {
+        let prev = ACTIVE_SNAPSHOT_SURFACE.with_borrow_mut(|slot| slot.replace(surface));
+        Self(prev)
+    }
+}
+
+impl Drop for ActiveSurfaceGuard {
+    fn drop(&mut self) {
+        ACTIVE_SNAPSHOT_SURFACE.with_borrow_mut(|slot| *slot = self.0.take());
+    }
+}
+
+pub(crate) fn has_active_surface() -> bool {
+    ACTIVE_SNAPSHOT_SURFACE.with_borrow(|slot| slot.is_some())
+}
+
+pub(crate) fn snapshot_active_surface(bounds: skia_safe::IRect) -> Option<skia_safe::Image> {
+    ACTIVE_SNAPSHOT_SURFACE
+        .with_borrow_mut(|slot| slot.as_mut()?.image_snapshot_with_bounds(bounds))
+}
+
 /// Use the SkiaRenderer when implementing a custom Slint platform where you deliver events to
 /// Slint and want the scene to be rendered using Skia as underlying graphics library.
 pub struct SkiaRenderer {
@@ -493,7 +565,16 @@ pub struct SkiaRenderer {
     layer_cache: ItemCache<Option<(PhysicalPoint, skia_safe::Image)>>,
     path_cache: ItemCache<Option<(Vector2D<f32, PhysicalPx>, skia_safe::Path)>>,
     box_shadow_cache: itemrenderer::SkiaBoxShadowCache,
+    /// featherplay patch (change 58): cached pre-blurred images for `visit_opacity` group blur / glow.
+    group_blur_cache: ItemCache<Option<CachedGroupBlur>>,
+    /// featherplay patch (change 58): monotonic non-zero frame counter for `group_blur_cache` eviction.
+    group_blur_frame: Cell<u64>,
+    /// featherplay patch (change 59): last seen window scale factor (bits), used to clear
+    /// thread-local `RINGS` and `SHADOW_MASKS` on DPI changes.
+    last_scale_factor_bits: Cell<u32>,
     text_layout_cache: sharedparley::TextLayoutCache,
+    /// featherplay patch (GPU, change 54): cached blurred backdrop for the frosted player bar.
+    cached_bar_blur: RefCell<Option<CachedBarBlur>>,
     rendering_metrics_collector: RefCell<Option<Rc<RenderingMetricsCollector>>>,
     rendering_first_time: Cell<bool>,
     /// featherplay patch: a zero size was passed to `resize` (the window shows nothing), and
@@ -577,6 +658,22 @@ pub fn on_drawing(hook: fn(Option<&str>)) {
     let _ = DRAWING_HOOK.set(hook);
 }
 
+/// featherplay patch (GPU, change 53): whether [`prepare_gpu`]'s warm-up compiles Gaussian blur
+/// and glow shaders on the `featherplay-gpu` thread. Call before [`prepare_gpu`] using the app's
+/// visual-effects settings (`frosted_glass || lyrics_effects`).
+pub fn warm_visual_effects(on: bool) {
+    #[cfg(feature = "wgpu-30")]
+    wgpu_30_surface::set_warm_visual_effects(on);
+    #[cfg(not(feature = "wgpu-30"))]
+    let _ = on;
+}
+
+/// featherplay patch (GPU, change 53): forces the next zero-size `resize` on this thread to drop
+/// the GPU surface unconditionally, bypassing `rendering_first_time` and `parked` races.
+pub fn drop_gpu_on_next_zero_resize() {
+    FORCE_DROP_SURFACE.set(true);
+}
+
 /// featherplay patch (GPU): starts making the GPU device on a thread of its own, before any
 /// window exists, for the next window that draws on the GPU: it's made while the app makes
 /// its window. Call it only when such a window will be made soon: what it makes is held until
@@ -585,6 +682,13 @@ pub fn on_drawing(hook: fn(Option<&str>)) {
 pub fn prepare_gpu() {
     #[cfg(feature = "wgpu-30")]
     wgpu_30_surface::prepare();
+}
+
+/// featherplay patch (GPU, change 55): drops any unused pre-warmed GPU device and Skia context
+/// queued by [`prepare_gpu`], ensuring no orphaned D3D12 device remains allocated while hidden.
+pub fn discard_prepared_gpu() {
+    #[cfg(feature = "wgpu-30")]
+    wgpu_30_surface::discard_prepared();
 }
 
 /// featherplay patch (GPU, change 38): how long [`prepare_gpu`]'s thread took to draw once
@@ -601,6 +705,9 @@ thread_local! {
     /// featherplay patch (GPU): why `create_default_surface` fell through its GPU candidates
     /// to software, until `make_surface` takes it.
     static FALLEN_BACK_BECAUSE: Cell<Option<String>> = const { Cell::new(None) };
+    /// featherplay patch (GPU, change 53): set by [`drop_gpu_on_next_zero_resize`] so the next
+    /// zero-size `resize` drops the GPU surface unconditionally.
+    static FORCE_DROP_SURFACE: Cell<bool> = const { Cell::new(false) };
 }
 
 /// featherplay patch (GPU): what [`SkiaRenderer::set_window_handle`] was given.
@@ -654,6 +761,13 @@ impl SkiaRenderer {
         surface_factory: SurfaceFactoryFn,
         partial_rendering_state: Option<PartialRenderingState>,
     ) -> Self {
+        // featherplay patch (change 57): bound Skia's process-wide CPU resource and font caches
+        // once so software-mode raster caches stay trim while preserving crisp 4K/CJK glyph caches.
+        static SKIA_CPU_CACHE_INIT: std::sync::Once = std::sync::Once::new();
+        SKIA_CPU_CACHE_INIT.call_once(|| {
+            skia_safe::graphics::set_resource_cache_total_bytes_limit(16 * 1024 * 1024);
+            skia_safe::graphics::set_font_cache_limit(4 * 1024 * 1024);
+        });
         Self {
             maybe_window_adapter: Default::default(),
             rendering_notifier: Default::default(),
@@ -662,7 +776,11 @@ impl SkiaRenderer {
             layer_cache: Default::default(),
             path_cache: Default::default(),
             box_shadow_cache: Default::default(),
+            group_blur_cache: Default::default(),
+            group_blur_frame: Default::default(),
+            last_scale_factor_bits: Default::default(),
             text_layout_cache: Default::default(),
+            cached_bar_blur: Default::default(),
             rendering_metrics_collector: Default::default(),
             rendering_first_time: Default::default(),
             parked: Default::default(),
@@ -815,6 +933,10 @@ impl SkiaRenderer {
         self.layer_cache.clear_all();
         self.path_cache.clear_all();
         self.box_shadow_cache.clear();
+        // featherplay patch (change 58): drop cached group blur / glow images on cache clear.
+        self.group_blur_cache.clear_all();
+        // featherplay patch (GPU, change 54): drop the cached bar blur texture on cache clear.
+        *self.cached_bar_blur.borrow_mut() = None;
         // featherplay patch (change 27): the text layouts stay. Since 1.19 a Text's
         // `preferred-width` and `preferred-height` depend on its text and font only through
         // its entry here, so an entry dropped takes those dependencies with it: the sizes then
@@ -823,6 +945,10 @@ impl SkiaRenderer {
         // shapes of the texts not drawn lately, and all of them when the scale factor changes.
         // featherplay patch (change 8): the small borders drawn as images.
         itemrenderer::clear_ring_cache();
+        // featherplay patch (change 55): release reusable atlas scratch buffers and purge Skia's
+        // global CPU glyph/font/image caches while the window is hidden.
+        cached_image::clear_field_scratch();
+        skia_safe::graphics::purge_all_caches();
     }
 
     /// featherplay patch (GPU): a surface for `handles` ([`Self::make_surface_of_kind`]); a
@@ -933,9 +1059,10 @@ impl SkiaRenderer {
         let Some(surface) = self.surface.borrow_mut().take() else {
             return;
         };
+        let was_gpu = surface.name() != "software";
         // featherplay patch (change 40, VENDORED.md): read back into pixels before the context
         // goes, the covers' textures are let go of.
-        if surface.name() != "software" {
+        if was_gpu {
             cached_image::leave_gpu();
         }
 
@@ -953,6 +1080,12 @@ impl SkiaRenderer {
         }
 
         drop(surface);
+        // featherplay patch (GPU, change 55): also drop any unused pre-warmed GPU stack so no
+        // orphaned D3D12 device survives a surface teardown.
+        #[cfg(feature = "wgpu-30")]
+        if was_gpu {
+            wgpu_30_surface::discard_prepared();
+        }
     }
 
     /// Suspends the renderer by freeing all graphics related resources as well as the underlying
@@ -1175,6 +1308,28 @@ impl SkiaRenderer {
         self.image_cache.clear_cache_if_scale_factor_changed(window);
         self.path_cache.clear_cache_if_scale_factor_changed(window);
         self.box_shadow_cache.clear_cache_if_scale_factor_changed(window);
+        self.group_blur_cache.clear_cache_if_scale_factor_changed(window);
+        // featherplay patch (change 59): clear thread-local `RINGS` and `SHADOW_MASKS` on
+        // window scale-factor changes so old-DPI masks/rings don't linger.
+        let scale_bits = window_inner.scale_factor().to_bits();
+        let prev_scale = self.last_scale_factor_bits.replace(scale_bits);
+        if prev_scale != 0 && prev_scale != scale_bits {
+            itemrenderer::clear_ring_cache();
+        }
+
+        let snap_bar_cache = RefCell::new(None);
+        let use_persistent_bar_cache = !self.snapshotting.get() && surface.is_some();
+        let bar_cache_cell =
+            if use_persistent_bar_cache { &self.cached_bar_blur } else { &snap_bar_cache };
+        let bar_blur_dirty_cell = Cell::new(true);
+        let bar_blur_used_cell = Cell::new(false);
+        let current_group_blur_frame = if self.snapshotting.get() {
+            0
+        } else {
+            let next = self.group_blur_frame.get().wrapping_add(1).max(1);
+            self.group_blur_frame.set(next);
+            next
+        };
 
         let mut skia_item_renderer = itemrenderer::SkiaItemRenderer::new(
             skia_canvas,
@@ -1185,7 +1340,15 @@ impl SkiaRenderer {
             &self.path_cache,
             &self.text_layout_cache,
             &self.box_shadow_cache,
-        );
+            &self.group_blur_cache,
+        )
+        .with_group_blur_frame(current_group_blur_frame)
+        .with_bar_blur(itemrenderer::BarBlurState {
+            cache: bar_cache_cell,
+            dirty: &bar_blur_dirty_cell,
+            used: &bar_blur_used_cell,
+            count_recomputes: use_persistent_bar_cache,
+        });
 
         let scale_factor = ScaleFactor::new(window_inner.scale_factor());
         let logical_window_size = i_slint_core::lengths::logical_size_from_api(
@@ -1193,6 +1356,8 @@ impl SkiaRenderer {
         );
 
         let mut dirty_region = None;
+        let mut bar_backdrop_dirty_frame = true;
+        let mut bar_rect_touched_frame = true;
 
         {
             let mut item_renderer: &mut dyn ItemRenderer = &mut skia_item_renderer;
@@ -1241,12 +1406,94 @@ impl SkiaRenderer {
                     Some(LogicalRect::from_size(logical_window_size).into())
                 };
 
-                let dirty_region_for_this_frame = partial_rendering_state.apply_dirty_region(
+                let mut dirty_region_for_this_frame = partial_rendering_state.apply_dirty_region(
                     partial_renderer,
                     components,
                     logical_window_size,
                     buffer_dirty_region,
                 );
+
+                // featherplay patch (change 57): when this frame has zero new damage inside the
+                // window and the surface already displays a valid front buffer, skip drawing,
+                // flushing, presenting, and rotating `dirty_region_history` completely.
+                let no_new_damage = dirty_region_for_this_frame
+                    .intersection(LogicalRect::from_size(logical_window_size))
+                    .iter()
+                    .all(|r| r.is_empty());
+                let full_speed = self.rendering_metrics_collector.borrow().as_ref().is_some_and(
+                    |collector| {
+                        collector.refresh_mode()
+                            == i_slint_core::graphics::rendering_metrics_collector::RefreshMode::FullSpeed
+                    },
+                );
+                if no_new_damage
+                    && !full_speed
+                    && !matches!(self.dirty_region_debug_mode, DirtyRegionDebugMode::Visualize)
+                    && (back_buffer_age == 1
+                        || surface.is_some_and(|surface| surface.has_valid_front_buffer()))
+                {
+                    return Ok(Some(DirtyRegion::default()));
+                }
+
+                // featherplay patch (GPU, change 54): cached frosted bar backdrop invalidation.
+                // Recompute the blurred backdrop only when a dirty rect from this frame both
+                // intersects `cached_bar_blur.device_rect` and extends outside it (e.g. page
+                // scrolling behind the bar, panel sliding, or whole-window repaint). Ticks
+                // strictly inside `BottomBar` (seek bar, clock, button hover, volume slider) and
+                // overlays strictly outside `device_rect` (tooltips, compact volume HUD) keep
+                // `bar_backdrop_dirty == false` and leave the dirty region tiny.
+                let (bar_backdrop_dirty, bar_rect_touched, bar_cache_rect) = {
+                    let cached = bar_cache_cell.borrow();
+                    match cached.as_ref() {
+                        None => (true, true, None),
+                        Some(c) => {
+                            let mut dirty = false;
+                            let mut touched = false;
+                            for logical_rect in dirty_region_for_this_frame.iter() {
+                                let phys = (logical_rect * scale_factor).to_rect().round_out();
+                                let r = skia_safe::IRect::from_ltrb(
+                                    phys.min_x() as i32,
+                                    phys.min_y() as i32,
+                                    phys.max_x() as i32,
+                                    phys.max_y() as i32,
+                                );
+                                let intersects_bar = r.left < c.device_rect.right
+                                    && r.right > c.device_rect.left
+                                    && r.top < c.device_rect.bottom
+                                    && r.bottom > c.device_rect.top;
+                                if intersects_bar {
+                                    touched = true;
+                                    let extends_outside = r.left < c.device_rect.left
+                                        || r.top < c.device_rect.top
+                                        || r.right > c.device_rect.right
+                                        || r.bottom > c.device_rect.bottom;
+                                    if extends_outside {
+                                        dirty = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            (dirty, touched, Some(c.device_rect))
+                        }
+                    }
+                };
+                bar_blur_dirty_cell.set(bar_backdrop_dirty);
+                bar_backdrop_dirty_frame = bar_backdrop_dirty;
+                bar_rect_touched_frame = bar_rect_touched;
+                if bar_backdrop_dirty && let Some(dev_rect) = bar_cache_rect {
+                    let inv = 1.0 / scale_factor.get();
+                    let bar_logical = LogicalRect::new(
+                        LogicalPoint::new(dev_rect.left as f32 * inv, dev_rect.top as f32 * inv),
+                        i_slint_core::lengths::LogicalSize::new(
+                            dev_rect.width() as f32 * inv,
+                            dev_rect.height() as f32 * inv,
+                        ),
+                    );
+                    let bar_region = DirtyRegion::from(bar_logical);
+                    dirty_region_for_this_frame = dirty_region_for_this_frame.union(&bar_region);
+                    partial_renderer.dirty_region = partial_renderer.dirty_region.union(&bar_region);
+                }
+
                 // featherplay patch (GPU, change 39): for a surface that picks its target by it.
                 if let Some(surface) = surface {
                     surface.frame_damage(
@@ -1299,6 +1546,32 @@ impl SkiaRenderer {
                         .iter()
                         .map(|r| (physical(r), DirtyRegion::from(r.to_rect())))
                         .collect();
+                    // featherplay patch (GPU, change 54): when the bar backdrop is dirty, merge
+                    // any passes that intersect `dev_rect` into a single pass covering the full
+                    // bar so `draw_cached_bar_blur` always snapshots a completely repainted
+                    // `device_rect`, and draw that pass last. Keep the pass's `DirtyRegion`
+                    // identical to its bounding `clip_rect` so `skia_canvas.clear` never clears
+                    // pixels outside what `partial_renderer` will repaint.
+                    if bar_backdrop_dirty && let Some(dev_rect) = bar_cache_rect {
+                        let dev_f = skia_safe::Rect::from(dev_rect);
+                        let mut other = Vec::with_capacity(passes.len());
+                        let mut bar_region: Option<DirtyRegion> = None;
+                        for (r, reg) in passes.drain(..) {
+                            if r.intersects(dev_f) {
+                                bar_region = Some(match bar_region {
+                                    None => reg,
+                                    Some(breg) => breg.union(&reg),
+                                });
+                            } else {
+                                other.push((r, reg));
+                            }
+                        }
+                        if let Some(breg) = bar_region {
+                            let merged = breg.bounding_rect();
+                            other.push((physical(merged.to_box2d()), DirtyRegion::from(merged)));
+                        }
+                        passes = other;
+                    }
                     GPU_SPLIT_FRAMES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 } else {
                     let mut clip_path_builder = skia_safe::PathBuilder::new();
@@ -1406,6 +1679,27 @@ impl SkiaRenderer {
             }
         }
 
+        // featherplay patch (GPU, change 54): if the bar region was repainted and no cached bar
+        // blur was drawn (e.g. frosted glass turned off, Mica, Now playing, or immersive mode),
+        // release the cached texture immediately.
+        if use_persistent_bar_cache
+            && (bar_backdrop_dirty_frame || bar_rect_touched_frame)
+            && !bar_blur_used_cell.get()
+        {
+            *self.cached_bar_blur.borrow_mut() = None;
+        }
+
+        // featherplay patch (change 58): evict stale `group_blur_cache` entries whose area was
+        // repainted without redrawing them (navigating off Now Playing, toggling lyrics off,
+        // switching tabs, or scrolling lines out of the viewport) and bound software-mode bytes.
+        if !self.snapshotting.get() && !self.group_blur_cache.is_empty() {
+            self.sweep_group_blur_cache(
+                current_group_blur_frame,
+                dirty_region.as_ref(),
+                scale_factor,
+            );
+        }
+
         // featherplay patch: without the `opengl` feature or wgpu the only surface is
         // the software one, which never passes a GPU context, so there's nothing to flush; the
         // flush would link all of Skia's GPU backend (Ganesh) into the exe. See VENDORED.md.
@@ -1442,6 +1736,146 @@ impl SkiaRenderer {
         // We don't know where the application might render to, so disable partial rendering.
         if self.has_rendering_notifier.get() { None } else { self.partial_rendering_state.as_ref() }
     }
+
+    /// featherplay patch (change 58 & 59): releases `group_blur_cache` entries that were not drawn
+    /// in a full-frame repaint or whose last visible device rect was covered by this frame's dirty
+    /// region, without thrashing visible entries during unrelated partial frames (seek bar, clock,
+    /// or single-line ticks). Also caps cached bytes to 8 MB on software and 16 MB on GPU by
+    /// evicting oldest untouched entries first.
+    fn sweep_group_blur_cache(
+        &self,
+        current_frame: u64,
+        dirty_region: Option<&DirtyRegion>,
+        scale_factor: ScaleFactor,
+    ) {
+        const MAX_SOFTWARE_GROUP_BLUR_BYTES: usize = 8 * 1024 * 1024;
+        const MAX_GPU_GROUP_BLUR_BYTES: usize = 16 * 1024 * 1024;
+        if current_frame == 0 || self.group_blur_cache.is_empty() {
+            return;
+        }
+        let mut live_count = 0usize;
+        let mut sw_bytes = 0usize;
+        let mut gpu_bytes = 0usize;
+        let mut sw_evictable: Vec<(u64, usize)> = Vec::new();
+        let mut gpu_evictable: Vec<(u64, usize)> = Vec::new();
+
+        self.group_blur_cache.for_each_mut(|slot| {
+            let Some(cached) = slot.as_ref() else {
+                return;
+            };
+            if cached.last_frame != 0 && cached.last_frame != current_frame {
+                let stale = match dirty_region {
+                    None => true,
+                    Some(region) => {
+                        is_covered_by_dirty_region(cached.last_visible_rect, region, scale_factor)
+                    }
+                };
+                if stale {
+                    *slot = None;
+                    return;
+                }
+            }
+            live_count += 1;
+            let bytes = cached.byte_size();
+            if cached.is_gpu {
+                gpu_bytes = gpu_bytes.saturating_add(bytes);
+                if cached.last_frame != current_frame {
+                    gpu_evictable.push((cached.last_frame, bytes));
+                }
+            } else {
+                sw_bytes = sw_bytes.saturating_add(bytes);
+                if cached.last_frame != current_frame {
+                    sw_evictable.push((cached.last_frame, bytes));
+                }
+            }
+        });
+
+        if live_count == 0 {
+            self.group_blur_cache.clear_all();
+            return;
+        }
+
+        fn eviction_cutoff(
+            total_bytes: usize,
+            limit: usize,
+            evictable: &mut [(u64, usize)],
+        ) -> Option<(usize, u64)> {
+            if total_bytes <= limit || evictable.is_empty() {
+                return None;
+            }
+            evictable.sort_unstable_by_key(|&(frame, _)| frame);
+            let mut remaining = total_bytes;
+            let mut cutoff_frame = 0u64;
+            for &(frame, bytes) in evictable.iter() {
+                if remaining <= limit {
+                    break;
+                }
+                remaining = remaining.saturating_sub(bytes);
+                cutoff_frame = frame;
+            }
+            Some((total_bytes.saturating_sub(limit), cutoff_frame))
+        }
+
+        let mut sw_evict =
+            eviction_cutoff(sw_bytes, MAX_SOFTWARE_GROUP_BLUR_BYTES, &mut sw_evictable);
+        let mut gpu_evict =
+            eviction_cutoff(gpu_bytes, MAX_GPU_GROUP_BLUR_BYTES, &mut gpu_evictable);
+
+        if sw_evict.is_some() || gpu_evict.is_some() {
+            let mut kept_any = false;
+            self.group_blur_cache.for_each_mut(|slot| {
+                let Some(cached) = slot.as_ref() else {
+                    return;
+                };
+                if cached.last_frame != current_frame {
+                    let target = if cached.is_gpu { &mut gpu_evict } else { &mut sw_evict };
+                    if let Some((over, cutoff_frame)) = target.as_mut()
+                        && *over > 0
+                        && cached.last_frame <= *cutoff_frame
+                    {
+                        *over = over.saturating_sub(cached.byte_size());
+                        *slot = None;
+                        return;
+                    }
+                }
+                kept_any = true;
+            });
+            if !kept_any {
+                self.group_blur_cache.clear_all();
+            }
+        }
+    }
+}
+
+/// featherplay patch (change 58): whether `rect` (in physical device coordinates) was covered by
+/// `dirty_region` in this frame (its center lies inside a dirty rect or at least half its area
+/// intersects `dirty_region`). Immune to 1 px edge-rounding grazing from neighboring dirty rects.
+fn is_covered_by_dirty_region(
+    rect: skia_safe::Rect,
+    dirty_region: &DirtyRegion,
+    scale_factor: ScaleFactor,
+) -> bool {
+    let area = rect.width().max(0.0) * rect.height().max(0.0);
+    if area <= 0.0 {
+        return true;
+    }
+    let center = rect.center();
+    let mut covered = 0.0f32;
+    for logical_rect in dirty_region.iter() {
+        let phys = to_skia_rect(&(logical_rect * scale_factor).to_rect().round_out());
+        if phys.left <= center.x
+            && center.x < phys.right
+            && phys.top <= center.y
+            && center.y < phys.bottom
+        {
+            return true;
+        }
+        let mut inter = rect;
+        if inter.intersect(phys) {
+            covered += inter.width().max(0.0) * inter.height().max(0.0);
+        }
+    }
+    covered >= area * 0.5
 }
 
 impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
@@ -1468,6 +1902,7 @@ impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
         self.image_cache.component_destroyed(component);
         self.layer_cache.component_destroyed(component);
         self.path_cache.component_destroyed(component);
+        self.group_blur_cache.component_destroyed(component);
         self.text_layout_cache.component_destroyed(component);
 
         if let Some(partial_rendering_state) = self.partial_rendering_state() {
@@ -1494,6 +1929,19 @@ impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
     }
 
     fn resize(&self, size: i_slint_core::api::PhysicalSize) -> Result<(), PlatformError> {
+        let force_drop = FORCE_DROP_SURFACE.replace(false);
+        // featherplay patch (GPU, change 53): unconditional GPU surface teardown when requested
+        // by `drop_gpu_on_next_zero_resize()`, bypassing `rendering_first_time` and `parked` races.
+        if (size.width == 0 || size.height == 0) && force_drop {
+            self.parked.set(true);
+            self.animated.set(false);
+            self.clear_graphics_caches();
+            let gpu = self.surface.borrow().as_ref().is_some_and(|s| s.name() != "software");
+            if gpu && (self.window_handles.borrow().is_some() || self.remakes_screen.get()) {
+                self.clear_surface();
+            }
+            return Ok(());
+        }
         // featherplay patch: before the first frame a zero size is only a window not sized yet,
         // left alone as upstream does.
         if (size.width == 0 || size.height == 0) && self.rendering_first_time.get() {
@@ -1621,7 +2069,10 @@ impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
             )
             .ok_or_else(|| "Error creating a Skia surface for the snapshot".to_string())?;
 
-            self.render_to_canvas(target.canvas(), 0., (0.0, 0.0), None, 0, None, window, false)?;
+            {
+                let _active_surface = ActiveSurfaceGuard::new(target.clone());
+                self.render_to_canvas(target.canvas(), 0., (0.0, 0.0), None, 0, None, window, false)?;
+            }
 
             read_snapshot_pixels(&mut target, size)
         })();
@@ -1715,6 +2166,13 @@ pub trait Surface {
     fn release_buffer(&self) {}
 
     fn use_partial_rendering(&self) -> bool {
+        false
+    }
+
+    /// featherplay patch (GPU, change 57): whether this surface already displays a valid front
+    /// buffer at the current size, scale, and lifecycle, so a frame whose own dirty region is empty
+    /// needs no drawing or presentation.
+    fn has_valid_front_buffer(&self) -> bool {
         false
     }
 

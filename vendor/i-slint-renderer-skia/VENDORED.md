@@ -1,7 +1,7 @@
 # Vendored: i-slint-renderer-skia 1.19.1
 
-This is the crate as published on crates.io, with thirty-nine changes. They keep the numbers they
-had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 45 came after); 1, 2, 3, 20, 21 and 23
+This is the crate as published on crates.io, with fifty-three changes. They keep the numbers they
+had on 1.18.1 (26, 27 and 28 are new with 1.19, 29 to 59 came after); 1, 2, 3, 20, 21 and 23
 went with 1.19 (see the end). The workspace `Cargo.toml` swaps it in with `[patch.crates-io]`.
 
 4. `software_surface.rs`: `PRESENTED_PIXELS`, a process-wide count of the physical pixels the
@@ -637,6 +637,226 @@ Change 46 lets the offscreen tests model the 30 s release, and tells the app whi
     Test: `apps/featherplay/tests/app/restore_frames.rs` (`--features gpu`); `timeline`
     (ignored) prints the restore's first frames.
 
+Changes 47–50 cut per-frame renderer allocations and fix GPU/software cache and alpha isolation (2026-11-29):
+
+47. `itemrenderer.rs` (`GLYPH_SCRATCH` in `draw_glyph_run`): reuses thread-local
+    `(Vec<GlyphId>, Vec<Point>)` scratch buffers instead of allocating two fresh `Vec`s per glyph
+    run (160–400 heap allocations per text-heavy frame).
+48. `itemrenderer.rs` (`SHADOW_MASKS` `is_gpu` key, `draw_border_rectangle`): keys cached shadow
+    masks by whether the target canvas is GPU-backed (preventing GPU↔CPU readback collisions when
+    software popups share the UI thread with the GPU main window), and skips `draw_cached_ring`
+    on GPU canvases where Ganesh strokes rounded rects analytically without offscreen render
+    targets.
+49. `cached_image.rs` (`FIELD_ATLAS_SCRATCH`, lazy `Field::rows`): reuses thread-local
+    `(Vec<RSXform>, Vec<Rect>)` scratch buffers in `draw_field` instead of allocating ~69 KB per
+    frame, and builds the 270 per-row `skia_safe::Image`s lazily on first raster draw (GPU
+    canvases draw from `Field::whole` via `draw_atlas`).
+50. `software_surface.rs` (`SoftwareSurface::render`): selects `AlphaType::Opaque` when the
+    window background is opaque and `AlphaType::Premul` when translucent/backdrop, keeping Solid
+    software performance unchanged while preserving valid premultiplied alpha for `SaveLayer`
+    passes on backdrops.
+
+Change 51 replaces the GPU kept frame with a direct DXGI `FLIP_SEQUENTIAL` swapchain (2026-11-29):
+
+51. `wgpu_30_surface/dx12.rs` (`Dx12Swapchain`, `verify_swapchain_headless`),
+    `wgpu_30_surface.rs` (`flip_sequential_enabled`, `OffscreenScreen::FlipSeq`, `Drop`),
+    `Cargo.toml` (`Win32_Graphics_DirectComposition`, `Win32_System_Threading`): on Windows
+    D3D12 (default unless `FEATHERPLAY_GPU_KEPT_FRAME` is set), creates a 2-buffer
+    DirectComposition `IDXGISwapChain3` with `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL`,
+    `DXGI_ALPHA_MODE_PREMULTIPLIED` and `SetMaximumFrameLatency(1)` directly on wgpu's
+    `ID3D12CommandQueue`. Skia draws only each backbuffer's damage (`age = 2` once both buffers
+    have been drawn) straight into the swapchain image and flushes back to
+    `D3D12_RESOURCE_STATE_PRESENT` via `flush_surface_with_access`, eliminating the window-sized
+    `KeptFrame` texture (change 39), the per-frame full-window copy, and `wgpu-core`'s
+    auto-clear on present. `FEATHERPLAY_GPU_KEPT_FRAME=1` selects change 39's kept-frame path for
+    A/B comparison. Tests: `gpu_frames.rs` (`dx12_flip_sequential_swapchain_headless`,
+    `flip_sequential_age_2_alternating_buffers_match_whole_frames`), `backdrop_frames.rs`
+    (`on_a_backdrop_flip_sequential_age_2_alternating_frames_show_no_ghost`), `gpu_memory.rs`
+    (`flip_sequential_has_no_kept_frame_and_frees_skia_cache_on_hide`).
+
+Change 52 adds edge-clamped `BackdropBlur`, GPU Gaussian text glow, and blur shader warm-up (2026-11-29):
+
+52. `itemrenderer.rs` (`draw_backdrop_blur`, `draw_text`, `combine_clip`,
+    `platform_text_fill_brush`, `platform_text_stroke_brush`), `wgpu_30_surface/warm.rs` (`draw`),
+    all marked `featherplay patch (change 52)`:
+    - `draw_backdrop_blur` passes `Some(TileMode::Clamp)` instead of `None` (`Decal`) to
+      `image_filters::blur`, eliminating dark transparent edge fringing near window edges,
+      rounded clips and `LyricLine` boxes.
+    - `draw_text` renders dual-layer GPU-accelerated Gaussian text glow whenever
+      `stroke-style == TextStrokeStyle::Outside && stroke-width >= 2px` and the stroke brush is
+      non-transparent (normal hairlines such as Light-theme `Center` `0.35px` are unaffected): a
+      wide ambient aura layer at `sigma = stroke_width * scale_factor` (`TileMode::Decal`) plus a
+      tight `sigma * 0.36` core layer at `0.85` alpha when `sigma >= 6 * scale_factor`, supporting
+      both solid colors and linear-gradient brushes via `brush_to_paint`. During glow passes
+      `platform_text_fill_brush` returns the glow paint (so `color: transparent` glow-only text
+      items still draw) and `combine_clip` bypasses `TextOverflow::Clip` so halos are never cut;
+      `suppress_text_stroke` suppresses `platform_text_stroke_brush` across both glow passes and
+      the crisp foreground pass.
+    - `warm.rs` warms both `TileMode::Clamp` `BackdropBlur` layers (with arithmetic blender) and
+      `TileMode::Decal` text-glow blur layers on the `featherplay-gpu` thread so D3D12/FXC
+      compiles the Gaussian blur shaders before the first frame.
+
+Changes 53–55 fix persistent-HWND DX12 unload, cache `BottomBar`'s frosted backdrop blur, and
+add single-pass group blur / glow for lyrics (2026-11-30):
+
+53. `wgpu_30_surface/dx12.rs` (`Dx12Swapchain::drop`, `verify_swapchain_drop_on_live_hwnd`),
+    `wgpu_30_surface.rs` (`WGPUSurface::drop`, `verify_dx12_swapchain_drop_on_live_hwnd`),
+    `wgpu_30_surface/warm.rs` (`WARM_VISUAL_EFFECTS`, `set_warm_visual_effects`), `lib.rs`
+    (`drop_gpu_on_next_zero_resize`, `warm_visual_effects`, `SkiaRenderer::resize`), all marked
+    `featherplay patch (GPU, change 53)`:
+    - `Dx12Swapchain::drop` clears backbuffers, detaches DirectComposition (`SetContent(None)`,
+      `SetRoot(None)`, `Commit`, `WaitForCommitCompletion`), drops `IDXGISwapChain3`, and closes
+      the waitable handle before releasing the DirectComposition interfaces so DWM releases
+      swapchain memory immediately even while the hidden `HWND` remains alive across the 30 s
+      unload.
+    - `WGPUSurface::drop` deterministically drops `kept`/`screen`, stops the idle timer, calls
+      `free_gpu_resources()` + `flush_submit_and_sync_cpu()` + `device.poll(wait_indefinitely)`,
+      drops `dx12_swapchain` and `surface`, calls `gr_context.release_resources_and_abandon()`,
+      and polls the wgpu device one final time before `SharedWgpuState` drops.
+    - `drop_gpu_on_next_zero_resize()` sets a thread-local flag consumed by the next zero-size
+      `SkiaRenderer::resize`, unconditionally parking the renderer, clearing caches, and dropping
+      the GPU surface (bypassing `rendering_first_time` and `parked` races).
+    - `warm_visual_effects(on)` gates the blur/glow shader warm-up draws in `warm.rs` on
+      whether frosted glass or lyrics effects are enabled in Settings, and warms the single-pass
+      group blur and cached bar blur pipelines.
+    Tests: `gpu_frames.rs` (`dx12_swapchain_drops_cleanly_on_live_hwnd`), `gpu_memory.rs`.
+
+54. `lib.rs` (`CachedBarBlur`, `ActiveSurfaceGuard`, `snapshot_active_surface`,
+    `BAR_BLUR_RECOMPUTES`, `render_components_to_canvas`), `wgpu_30_surface.rs`
+    (`ActiveSurfaceGuard` around frame callbacks), `itemrenderer.rs` (`BarBlurState`,
+    `draw_cached_bar_blur`, `draw_border_rectangle`), marked `featherplay patch (GPU, change 54)`:
+    - A `BorderRectangle` with `border_width >= 2.0` and `border_color == #00000001` skips border
+      stroking and instead renders a cached frosted glass backdrop (`sigma = border_width * scale`)
+      clipped to `border_radius`, followed by its `background` fill on top.
+    - Because it uses no `ItemRef::BackdropBlur`, `i-slint-core` never runs
+      `expand_to_backdrop_blurs()` on ticks inside `BottomBar`: 30 Hz seek-bar ticks, 1 Hz clock
+      ticks, and bar hovers stay at a tiny dirty rect and blit straight from the cached GPU
+      texture with zero blur work (`BAR_BLUR_RECOMPUTES` unchanged).
+    - Only when a frame's dirty rect extends outside `cached_bar_blur.device_rect` while
+      intersecting `device_rect` (page scroll, page switch, sidebar slide, resize, theme
+      toggle) does the renderer union `device_rect` into the dirty region, merge dirty passes
+      intersecting `device_rect` into a single bounding pass drawn last, snapshot `device_rect`
+      (zero outset, relying on `TileMode::Clamp`) via `ActiveSurfaceGuard`, and blur once into
+      `CachedBarBlur`.
+    Tests: `gpu_frames.rs` (`frosted_glass_and_lyrics_effects_render_cleanly_on_gpu`,
+    `cached_bar_blur_skips_recompute_on_bar_internal_ticks`).
+
+55. `itemrenderer.rs` (`visit_opacity`, `group_blur_sentinel`), marked `featherplay patch
+    (change 55)`:
+    - Before `Opacity::need_layer`, `visit_opacity` checks for a 0×0 `BasicBorderRectangle` /
+      `BorderRectangle` sentinel child with `border_width >= 0.5` and `border_color == #00000001`
+      (`is_glow = border_radius > 0.5`).
+    - Renders children once into a tight offscreen `skia_safe::Surface` and composites with
+      `TileMode::Decal` blur: single pass for lyrics DoF (`!is_glow`), or dual-layer luminous
+      glow (`0.56` wide aura + `0.44` `0.36*sigma` core when `sigma >= 6.5 * scale`) for active
+      lyrics lines. Replaces per-syllable glow `SaveLayer`s and `BackdropBlur` DoF overlays,
+      eliminating kanji overlap blotches, DoF glow seams, cascading dirty rects, and the lyrics
+      VRAM spike.
+
+56. `lib.rs` (`discard_prepared_gpu`, `clear_graphics_caches`, `clear_surface`), `wgpu_30_surface.rs`
+    (`discard_prepared`, shared-device reuse), `wgpu_30_surface/warm.rs` (`discard`),
+    `cached_image.rs` (`clear_field_scratch`), marked `featherplay patch (change 55)`:
+    - Discards any unused `PREPARED` / `WARMED` GPU device and Skia context on `clear_surface`
+      and shared-device reuse so no orphaned D3D12 device pins ~160–240 MB across repeated
+      hide/restore cycles.
+    - Frees reusable `FIELD_ATLAS_SCRATCH` buffers and calls `skia_safe::graphics::purge_all_caches()`
+      when graphics caches are cleared on hide.
+    Tests: `gpu_memory.rs` (`repeated_hide_restore_cycles_never_orphan_prepared_gpu_device`).
+
+57. `lib.rs` (`Surface::has_valid_front_buffer`, empty-dirty-region early return in
+    `render_components_to_canvas`, Skia global CPU resource/font cache limits 16 MB / 4 MB),
+    `wgpu_30_surface.rs` (`GPU_PRESENTS`, `GPU_RESOURCE_CACHE_LIMIT = 96 MB`,
+    `UNUSED_FOR_MS = 8_000`, `kept_presented` / `kept_valid_front`, empty-frame skip in
+    `Dx12Swapchain`, `FlipSeqScreen`, and `KeptFrame`), `wgpu_30_surface/dx12.rs`
+    (`waitable_acquired`, `has_valid_front`, headless skipped-frame verification),
+    `software_surface.rs` (skip `present_with_damage` and `pre_present_callback` on empty
+    dirty region when buffer is already painted), marked `featherplay patch (change 57)`:
+    - When a surface already displays a valid front buffer and `dirty_region_for_this_frame`
+      intersects the window in an empty region, `render_components_to_canvas` returns an empty
+      `DirtyRegion` immediately without drawing, flushing, submitting D3D12 work, presenting,
+      calling BitBlt, or rotating `dirty_region_history`.
+    - `Dx12Swapchain` tracks `waitable_acquired` so skipping `Present()` after
+      `WaitForSingleObjectEx` never leaks the DXGI frame-latency semaphore token (avoiding
+      `WAIT_TIMEOUT` on the next frame or across `ResizeBuffers`); windowed `KeptFrame` draws
+      into its kept texture before calling `surface.get_current_texture()` so skipped frames
+      never acquire and discard a wgpu swapchain texture.
+    - Caps Skia Ganesh's GPU resource cache at 96 MB (down from 256 MB), lowers `UNUSED_FOR_MS`
+      from 15 s to 8 s, and bounds Skia's global CPU resource/font caches at 16 MB / 4 MB.
+    Tests: `gpu_frames.rs` (`dx12_flip_sequential_swapchain_headless`), `restore_frames.rs`
+    (`a_restore_after_the_gpu_went_settles_to_zero_idle_gpu_work`), `paused_idle.rs`.
+
+58. `itemrenderer.rs` (`brush_to_paint`, `platform_brush_for_color`, `SkiaStops`,
+    `draw_border_rectangle`, `draw_image_impl`, `draw_path`, `FROSTED_VIBRANCY_CF`,
+    `frosted_vibrancy_filter`, `draw_cached_bar_blur`, `visit_opacity`,
+    `render_group_blur_image`), `lib.rs` (`CachedGroupBlur`, `group_blur_cache`),
+    `wgpu_30_surface/warm.rs` (`draw`), marked `featherplay patch (change 58)`:
+    - Solid-color fast path on GPU canvases in `brush_to_paint`, `platform_brush_for_color`,
+      and `draw_path` viewbox fills uses `crate::solid_paint` directly instead of
+      heap-allocating an `SkColorShader` per draw (software canvases keep `color_shader` so
+      Skia doesn't switch between `SkARGB32_Blitter` and `SkRasterPipelineBlitter` across
+      single-rect vs multi-rect `SkRegion` partial clips).
+    - Stack-allocated gradient stop buffers (`SkiaStops`, inline up to 8 stops) eliminate two
+      `Vec` allocations per gradient draw; `draw_image_impl` iterates `fit` / `fit9slice`
+      without collecting into a `Vec`; `draw_path` guards `PathEffect::dash` on a non-empty
+      dash array (after reading `stroke_dash_array()` for dirty tracking).
+    - `draw_border_rectangle` skips `brush_to_paint` and `draw_rrect` when the canvas clip lies
+      strictly inside the hollow inset interior (`border_width * 0.5 + 1.5`), avoiding stroking
+      `Theme.glass-rim` and `glass-edge` on interior dirty ticks.
+    - `frosted_vibrancy_filter` caches its constant `ColorFilter` in a `thread_local!` and is
+      shared with `warm.rs`, which warms both frosted blur sites (including quarter-res bar
+      blur with linear upscaling) and a 4-stop dithered linear-gradient stroked `RRect`.
+    - `draw_cached_bar_blur` allocates its blur surface at 1/4 resolution for `sigma >= 16`
+      (1/2 for `8 <= sigma < 16`) and upscales with `FilterMode::Linear`, cutting 4K bar blur
+      VRAM and bandwidth 16×.
+    - `visit_opacity` short-circuits `opacity <= 0.0` before walking `group_blur_sentinel`,
+      skips off-clip / off-viewport blurred groups via `QuickReject` without evicting entries on
+      partial frames, downscales `render_group_blur_image` to half resolution per axis (4× fewer
+      pixels) with scaled Gaussian sigma and linear upscaling whenever `sigma >= 2.0`, and caches
+      pre-blurred group blur / glow images per item in `group_blur_cache` (cleared on cache clear,
+      scale-factor change, component destruction, inactive sentinel, zero alpha, end-of-frame
+      eviction when an untouched entry's last visible device rect is repainted or on full-frame
+      repaints, and an 8 MB software-mode byte ceiling), turning lyrics fade-outs and reveals into
+      single cached texture blits while dropping RAM back to 0 when leaving lyrics.
+    Tests: `gpu_warm`, `gpu_frames.rs`, `gpu_memory.rs`, `lyrics_view.rs`.
+
+59. `itemrenderer.rs` (`draw_backdrop_blur`, `visit_opacity`, `SHADOW_MASKS`,
+    `render_drop_shadow_mask`, `drop_shadow_mask`, `draw_box_shadow`,
+    `render_group_blur_image`), `software_surface.rs` (`SoftwareSurface::render`),
+    `cached_image.rs` (`draw_field`), `wgpu_30_surface.rs` (`dx12_idle_cleanup_soon`,
+    `clean_up_context`, `schedule_dx12_idle_cleanup`), `lib.rs` (`last_scale_factor_bits`,
+    `sweep_group_blur_cache`), `wgpu_30_surface/warm.rs`, marked
+    `featherplay patch (change 59)`:
+    - `draw_backdrop_blur`: mirrors `draw_cached_bar_blur`'s 1/4 (`sigma >= 16`) and 1/2
+      (`8 <= sigma < 16`) downscaled snapshot + `TileMode::Clamp` blur + GPU vibrancy + linear
+      upscale path whenever the canvas transform preserves axis alignment (including popover
+      `transform-scale`) and `snapshot_active_surface` succeeds, including a `ceil(3 * dev_sigma)`
+      blur outset clamped inside surface bounds and exact device-rect blitting; falls back to
+      `SaveLayerRec::backdrop` otherwise.
+    - `visit_opacity`: when `opacity_item.wraps_backdrop_blur()` is true and `draw_backdrop_blur`
+      can snapshot the active root surface directly (`self.bar_blur.is_some() &&
+      crate::has_active_surface() && self.canvas.local_to_device_as_3x3().preserves_axis_alignment()`),
+      skips `SaveLayerFlags::INIT_WITH_PREVIOUS` and bounds `save_layer` to
+      `item_children_bounding_rect`, eliminating the unbounded full-window render-target
+      allocation and copy on every fade frame of a frosted popover (such as search suggestions).
+    - `SoftwareSurface::render`: installs `ActiveSurfaceGuard` scoped strictly around the frame
+      callback (dropping before `surface_borrow` and `with_buffer` return, even on error/panic),
+      enabling downscaled backdrop and cached bar blurs in Processor mode.
+    - `draw_field`: enables the single-call GPU `draw_atlas` path even when `across == true` by
+      horizontally scaling the canvas (`width / fw`), keeping live window resize at 1 GPU draw
+      call and 0 per-row texture uploads.
+    - `Dx12Swapchain` idle compaction timer: arms `self.idle` (unused by `KeptFrame` in
+      `Dx12Swapchain` mode) on presented frames so `clean_up_context` + non-blocking
+      `device.poll(Poll)` release unused scratch textures and compact D3D12 heaps after
+      `UNUSED_FOR_MS + 500` ms of quiet; stopped on `release_buffer()` and `Drop`.
+    - `SHADOW_MASKS` & `RINGS` hardening: clears `SHADOW_MASKS` and `RINGS` on window
+      scale-factor change in `lib.rs`, downscales large A8 drop-shadow blurs (`div = 4` for
+      `sigma >= 16`, `2` for `8 <= sigma < 16`) with exact `src`/`dst` linear upscaling (warmed
+      in `warm.rs`), caps `SHADOW_MASKS` at 10 MB oldest-first, and skips caching transient masks
+      during `LIVE_RESIZE` while keeping `is_gpu` in the key.
+    - Word-timed lyric glow & GPU `group_blur_cache` budget: adds a 16 MB oldest-first GPU byte
+      ceiling alongside the 8 MB software cap in `sweep_group_blur_cache`, and renders wide
+      `is_glow` ambient auras (`sigma >= 12.0`) at 1/4 res while keeping the tight core at 1/2 res.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -683,9 +903,11 @@ featherplay uses.
 | 24 the field drawn from a bank of rows | Neutral | No | Every window surface featherplay draws on is `BGRA8888` (softbuffer on Windows, Wayland and X11, and the offscreen buffer), and the rows are Skia draws. |
 | 25 the field's tone as it's copied | Neutral | No | Skia draws. |
 | 26 an image's size read only for an SVG | Neutral | No | Property tracking, the same everywhere. |
+| 27 text layout cache kept across `clear_graphics_caches` | Neutral | No | Text layout caching is the same everywhere. |
 | 28 the "…" in its run's weight | Neutral | No | Text drawing, the same everywhere. |
 | 29 the GPU renderer | Windows | By featherplay's `gpu` feature, which only a Windows build may turn on (`apps/featherplay/src/lib.rs`) | The code compiles everywhere and does nothing without a GPU surface factory; Linux keeps software (Vulkan or OpenGL there is untried). |
 | 30 a frame's own animations recorded | Neutral | No | Property tracking, the same everywhere. |
+| 31 GPU stack prepared ahead, smaller view heap | Windows | By the `gpu` feature, as 29 | `prepare_gpu`'s thread and `WGPUSurface::new`; software has no wgpu device. |
 | 32 the field's rows in one draw on the GPU | Neutral | No | Taken only on a GPU canvas; software draws as change 24 does. |
 | 33 a GPU frame past the partial renderer | Neutral | No | Taken only on a surface that draws whole frames; software keeps it. |
 | 34 one GPU frame queued | Windows | By the `gpu` feature, as 29 | The window's wgpu surface; software has no swapchain. |
@@ -700,6 +922,20 @@ featherplay uses.
 | 43 a GPU frame's rectangles without a stencil | Neutral | No | Taken only on a GPU canvas; software clips as before. |
 | 44 Skia's GPU heaps compacted | Windows | By the `gpu` feature, as 29 | The window's wgpu surface and the GPU's device. |
 | 45 an idle GPU window's kept frame let go of | Windows | By the `gpu` feature, as 29 | The window's wgpu surface. |
+| 46 offscreen GPU screen remade after release, `is_cover_on_gpu` | Windows | By the `gpu` feature, as 29 | `new_screen` is wgpu's; `is_cover_on_gpu` is neutral and returns false without a GPU texture. |
+| 47 `GLYPH_SCRATCH` reused in `draw_glyph_run` | Neutral | No | Per-run glyph scratch buffers, the same everywhere. |
+| 48 `SHADOW_MASKS` `is_gpu` key, skip `draw_cached_ring` on GPU | Neutral | No | `is_gpu_canvas` is gated as change 22 and returns false in software-only builds. |
+| 49 `FIELD_ATLAS_SCRATCH`, lazy `Field::rows` | Neutral | No | Atlas scratch and lazy raster rows apply cleanly on all platforms. |
+| 50 `SoftwareSurface` `AlphaType::Premul` when translucent | Neutral | No | Matches Skia's premultiplied alpha contract on translucent windows everywhere. |
+| 51 direct DXGI `FLIP_SEQUENTIAL` swapchain (age 2, no kept frame) | Windows | `target_family = "windows"` and the `gpu` feature | DirectComposition + DXGI `IDXGISwapChain3`; offscreen age-2 screen compiles under `gpu` only. |
+| 52 `BackdropBlur` `TileMode::Clamp`, GPU text glow, blur warm-up | Neutral (`warm.rs` Windows GPU) | `warm.rs` under the `gpu` feature; `itemrenderer.rs` un-gated | Skia `image_filters::blur` works identically on GPU and software canvases; warm-up runs only in `wgpu_30_surface/warm.rs`. |
+| 53 persistent-HWND DX12 detach, deterministic `WGPUSurface::drop`, forced zero-resize drop, gated blur warm-up | Windows (GPU) / Neutral (`lib.rs` hook) | `dx12.rs` & `wgpu_30_surface.rs` under `gpu`/Windows; `lib.rs` hooks un-gated | DirectComposition detach is Windows D3D12 only; `drop_gpu_on_next_zero_resize` and `warm_visual_effects` compile everywhere as no-ops without `wgpu-30`. |
+| 54 cached frosted bar backdrop (`CachedBarBlur`, `ActiveSurfaceGuard`) | Neutral | `ActiveSurfaceGuard` wired in `wgpu_30_surface.rs` and `lib.rs` | Captures strictly `device_rect` (zero outset above the bar) with `TileMode::Clamp` and merges dirty passes intersecting the bar into a single bounding pass; falls back cleanly to plain `background` when no active surface is present. |
+| 55 single-pass group blur / glow (`visit_opacity` sentinel) | Neutral | No | Standard Skia `new_surface` + `image_filters::blur` (`TileMode::Decal`), identical on GPU and software canvases. |
+| 56 `discard_prepared_gpu`, `clear_field_scratch`, `purge_all_caches` | Windows (GPU) / Neutral | `discard_prepared` under `wgpu-30`; cache purges un-gated | Discards any unused `PREPARED` / `WARMED` GPU device on `clear_surface` and shared-device reuse so no orphaned D3D12 device pins RAM across repeated hides; purges Skia CPU caches and atlas scratch on hide. |
+| 57 skip empty-dirty-region frames & presents, `waitable_acquired`, cache budgets (96 MB GPU / 8 s scratch / 16 MB CPU) | Neutral (`dx12.rs` Windows GPU) | `dx12.rs` & `wgpu_30_surface.rs` under `gpu`/Windows; `lib.rs` & `software_surface.rs` un-gated | Avoids D3D12 submission/Present and GDI BitBlt when nothing in the window changed; prevents DXGI waitable semaphore leak on skipped frames; bounds Skia GPU/CPU cache ceilings. |
+| 58 solid-color fast path, stack stops, hollow-border culling, zero-alloc image fit / dash guard, cached vibrancy & group blur, quarter-res bar blur, `warm.rs` alignment | Neutral (`warm.rs` Windows GPU) | `warm.rs` under `gpu`; `itemrenderer.rs` & `lib.rs` un-gated | Pure Skia rendering and `ItemCache` optimizations that behave identically on GPU and software canvases. |
+| 59 downscaled `BackdropBlur` & A8 drop shadows, bounded frosted-popover `visit_opacity`, software `ActiveSurfaceGuard`, `across` GPU `draw_atlas`, `Dx12Swapchain` idle compaction timer, `SHADOW_MASKS`/`group_blur_cache` byte budgets, quarter-res wide lyric glow aura | Neutral (`Dx12Swapchain` timer & `warm.rs` Windows GPU) | `dx12_idle_cleanup_soon` & `warm.rs` under `target_family = "windows"` / `gpu`; renderer & software paths un-gated | Skia raster/GPU blur downscaling, bounded frosted-popover layers, cache budgets, and `ActiveSurfaceGuard` apply on every platform; the `Dx12Swapchain` compaction timer is Windows DX12 only. |
 
 ## Why
 
@@ -736,12 +972,39 @@ licence, which allows modified copies).
    dependents notified across `clear_all` (`text_sizes.rs` checks it), and change 28 unless the
    new `draw_text` draws the ellipsis with its run's variations (`elision_weight.rs` checks it),
    and change 29 (`drawing.rs` checks the app's side; a `gpu` build run with the perf
-   harness's `renderer` and `minimize` steps checks the switch and the release), and change
-   30 with the winit copy's change 7 (`desktop_lyrics.rs` checks it), and change 39 unless the
-   new wgpu surface draws partially itself (`gpu_frames.rs` with `--features gpu` checks it),
-   and change 40 unless the new image cache lets a renderer drop an image's pixels once it's on
-   the GPU (`covers_once.rs` with `--features gpu` checks it), and change 41 unless the new
-   wgpu surface purges Skia's unused resources itself (`gpu_frames.rs` checks it).
+   harness's `renderer` and `minimize` steps checks the switch and the release), change 30
+   (`desktop_lyrics.rs` reads it offscreen; the winit copy's change 7 is withdrawn), change 31
+   (`prepare_gpu`, smaller view heap and `FEATHERPLAY_GPU_FAIL`), change 32 (one `draw_atlas`
+   for the field on a GPU canvas), change 33 (skip the partial renderer when a GPU surface
+   draws whole frames), changes 34–37 unless upstream sets frame latency 1, asks for no
+   optional wgpu features with FXC on D3D12, leaves out `VALIDATION_INDIRECT_CALL` and turns
+   off Skia's internal MSAA on D3D12, change 38 (`wgpu_30_surface/warm.rs`, checked by
+   `cargo nextest run -p i-slint-renderer-skia -p featherplay --features featherplay/gpu --test gpu_warm`),
+   change 39 unless the new wgpu surface draws partially itself (`gpu_frames.rs` with
+   `--features gpu` checks it), change 40 unless the new image cache lets a renderer drop an
+   image's pixels once it's on the GPU (`covers_once.rs` with `--features gpu` checks it),
+   change 41 unless the new wgpu surface purges Skia's unused resources itself (`gpu_frames.rs`
+   checks it), changes 42–45 (hidden GPU memory freed on hide, multi-rect partial GPU frames
+   without a stencil, GPU heap compaction and `MemoryHints::Manual`, idle kept frame released
+   after 2 s; `gpu_memory.rs` and `gpu_frames.rs` with `--features gpu` check them), and
+   change 46 (offscreen GPU screen remade after the 30 s release and `is_cover_on_gpu`;
+   `restore_frames.rs` with `--features gpu` checks it), changes 47–50 (reused glyph/atlas
+   scratch buffers, `is_gpu` shadow-mask key, lazy raster `Field::rows`, `AlphaType::Premul` on
+   translucent software windows), change 51 (direct DXGI `FLIP_SEQUENTIAL` swapchain with
+   buffer age 2 and `FEATHERPLAY_GPU_KEPT_FRAME=1` fallback; `gpu_frames.rs`, `backdrop_frames.rs`
+   and `gpu_memory.rs` with `--features gpu` check it), change 52 (`BackdropBlur`
+   `TileMode::Clamp`, `draw_text` dual-layer Gaussian glow for `Outside` stroke `>= 2px`, and blur
+   shader warm-up in `warm.rs`), and changes 53–59 (persistent-HWND DX12 detach & deterministic
+   `WGPUSurface::drop`, cached quarter-res frosted bar backdrop, cached single-pass group
+   blur/glow, `discard_prepared_gpu` & cache purges on hide, empty-dirty-region frame skipping
+   with `waitable_acquired` and cache budgets, solid-color fast path, stack gradient stops,
+   hollow-border culling, zero-alloc image fit & dash guard, cached vibrancy filter, `warm.rs`
+   alignment, downscaled `BackdropBlur` & A8 drop shadows, bounded frosted-popover
+   `visit_opacity`, software `ActiveSurfaceGuard`, `across` GPU `draw_atlas`, `Dx12Swapchain`
+   idle compaction timer, `SHADOW_MASKS` 10 MB and GPU `group_blur_cache` 16 MB budgets, and
+   quarter-res wide lyric glow aura; `gpu_warm`,
+   `gpu_frames.rs`, `gpu_memory.rs`, `restore_frames.rs`, `paused_idle.rs` and `lyrics_view.rs`
+   check them).
 4. Bump the `=x.y.z` pins in the workspace `Cargo.toml`, check `cargo tree -i wgpu-core`
    prints nothing without the `gpu` feature, build (Windows and Linux, see Platforms) and measure the release exe.
 

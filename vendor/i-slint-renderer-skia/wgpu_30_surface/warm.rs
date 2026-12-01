@@ -8,12 +8,21 @@
 // the window's would be (`Backend::make_context`).
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use skia_safe::gpu::DirectContext;
 use wgpu_30 as wgpu;
 
 use super::{Backend, SharedWgpuState};
+
+/// featherplay patch (GPU, change 53): whether the warm-up compiles Gaussian blur and glow
+/// shaders on the `featherplay-gpu` thread. Skipped when both frosted glass and lyrics effects
+/// are disabled in Settings so baseline startup/memory pays zero FXC blur shader overhead.
+static WARM_VISUAL_EFFECTS: AtomicBool = AtomicBool::new(true);
+
+pub(crate) fn set_warm_visual_effects(on: bool) {
+    WARM_VISUAL_EFFECTS.store(on, Ordering::Relaxed);
+}
 
 /// The warmed context, for the surface made on `device` to take.
 struct Warmed {
@@ -53,8 +62,20 @@ pub(super) fn make_prepared_warm() -> Result<SharedWgpuState, String> {
 
 /// The warmed context when it was made on `device`; it's taken once either way.
 pub(super) fn take(device: &wgpu::Device) -> Option<DirectContext> {
-    let warmed = WARMED.lock().unwrap_or_else(|e| e.into_inner()).take()?;
-    (warmed.device == *device).then_some(warmed.context)
+    let mut warmed = WARMED.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+    if warmed.device == *device {
+        Some(warmed.context)
+    } else {
+        warmed.context.release_resources_and_abandon();
+        None
+    }
+}
+
+/// Drops any unused warmed context immediately so its D3D12 device/Skia resources cannot linger.
+pub(super) fn discard() {
+    if let Some(mut warmed) = WARMED.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        warmed.context.release_resources_and_abandon();
+    }
 }
 
 /// See [`crate::gpu_warm_millis`].
@@ -91,8 +112,8 @@ fn warm(state: &SharedWgpuState) -> Option<DirectContext> {
 /// One of each kind of draw the app's pages make, as `itemrenderer.rs` makes them: fills,
 /// rounded rectangles and their borders (and the rings and layers drawn into images of the
 /// window's format), circles, icon paths, gradients, rounded clips, images with alpha and
-/// scaled, drop shadow masks (A8, blurred), colorized images, text, and the faded rows'
-/// atlas draw.
+/// scaled, drop shadow masks (A8, blurred), colorized images, text, backdrop blur and text
+/// glow layers, and the faded rows' atlas draw.
 fn draw(canvas: &skia_safe::Canvas) {
     use skia_safe::{
         BlendMode, BlurStyle, Color, Color4f, FilterMode, ImageInfo, MaskFilter, Paint, PaintStyle,
@@ -281,6 +302,20 @@ fn draw(canvas: &skia_safe::Canvas) {
             false,
         );
         canvas.draw_image(mask.image_snapshot(), (100., 190.), Some(&shadow));
+        if sigma >= 8. {
+            // featherplay patch (change 59): warm linear-upscaled A8 drop-shadow mask blit.
+            let img = mask.image_snapshot();
+            canvas.draw_image_rect_with_sampling_options(
+                &img,
+                Some((
+                    &Rect::from_wh(img.width() as f32, img.height() as f32),
+                    skia_safe::canvas::SrcRectConstraint::Fast,
+                )),
+                Rect::from_xywh(100., 190., (img.width() * 2) as f32, (img.height() * 2) as f32),
+                FilterMode::Linear,
+                &shadow,
+            );
+        }
         canvas.restore();
     }
 
@@ -295,6 +330,143 @@ fn draw(canvas: &skia_safe::Canvas) {
             font.set_subpixel(true);
             canvas.draw_str("Warm up 0123", (130., y + 60.), &font, &paint);
             paint.set_alpha_f(0.6);
+        }
+
+        // featherplay patch (change 52 & 53): Gaussian blur/glow pipelines, warmed only when
+        // frosted glass or lyrics effects are enabled (`WARM_VISUAL_EFFECTS`).
+        if WARM_VISUAL_EFFECTS.load(Ordering::Relaxed) {
+            let mut glow_font = skia_safe::Font::from_typeface(typeface, 28.);
+            glow_font.set_subpixel(true);
+            let mut glyph_paint = Paint::default();
+            glyph_paint.set_color(Color::from_argb(200, 255, 255, 255));
+
+            // Single-pass group blur / glow (`visit_opacity` offscreen surface + `TileMode::Decal`).
+            let glow_info = ImageInfo::new(
+                (120, 60),
+                canvas.image_info().color_type(),
+                skia_safe::AlphaType::Premul,
+                crate::srgb_color_space(),
+            );
+            if let Some(mut glow_surface) = canvas.new_surface(&glow_info, None) {
+                glow_surface.canvas().clear(Color::TRANSPARENT);
+                glow_surface.canvas().draw_str("Glow", (24., 40.), &glow_font, &glyph_paint);
+                let glow_img = glow_surface.image_snapshot();
+                for sigma in [3., 8.5] {
+                    if let Some(blur) = skia_safe::image_filters::blur(
+                        (sigma, sigma),
+                        TileMode::Decal,
+                        None,
+                        None,
+                    ) {
+                        let mut blur_paint = Paint::default();
+                        blur_paint.set_alpha_f(0.56);
+                        blur_paint.set_image_filter(blur);
+                        canvas.draw_image_with_sampling_options(
+                            &glow_img,
+                            (110., 140.),
+                            FilterMode::Linear,
+                            Some(&blur_paint),
+                        );
+                    }
+                }
+            }
+
+            // Cached bar frosted backdrop (quarter-res `image_filters::image` + `TileMode::Clamp`
+            // blur + vibrancy color filter onto offscreen surface, drawn back with linear sampling
+            // and arithmetic blender inside a rounded clip).
+            let bar_blur_info = ImageInfo::new(
+                (30, 15),
+                canvas.image_info().color_type(),
+                skia_safe::AlphaType::Premul,
+                crate::srgb_color_space(),
+            );
+            if let Some(mut src_surface) = canvas.new_surface(&glow_info, None) {
+                src_surface.canvas().clear(Color::from_rgb(32, 36, 48));
+                let captured = src_surface.image_snapshot();
+                let src_rect = Rect::from_wh(120., 60.);
+                let dst_rect = Rect::from_wh(30., 15.);
+                if let Some(mut blur_surface) = canvas.new_surface(&bar_blur_info, None)
+                    && let Some(img_filter) = skia_safe::image_filters::image(
+                        captured,
+                        Some(&src_rect),
+                        Some(&dst_rect),
+                        Some(FilterMode::Linear.into()),
+                    )
+                    && let Some(blur) = skia_safe::image_filters::blur(
+                        (4.5, 4.5),
+                        Some(TileMode::Clamp),
+                        img_filter,
+                        None,
+                    )
+                {
+                    let filter = crate::itemrenderer::frosted_vibrancy_filter(blur);
+                    let mut paint = Paint::default();
+                    paint.set_image_filter(filter);
+                    blur_surface.canvas().clear(Color::TRANSPARENT);
+                    blur_surface.canvas().draw_paint(&paint);
+                    let blurred = blur_surface.image_snapshot();
+                    let mut blend = Paint::default();
+                    blend.set_blender(skia_safe::Blender::arithmetic(0., 1., 0., 0., true));
+                    canvas.save();
+                    canvas.clip_rrect(
+                        RRect::new_rect_xy(Rect::from_xywh(8., 8., 96., 48.), 12., 12.),
+                        None,
+                        true,
+                    );
+                    canvas.draw_image_rect_with_sampling_options(
+                        &blurred,
+                        None,
+                        Rect::from_xywh(8., 8., 96., 48.),
+                        FilterMode::Linear,
+                        &blend,
+                    );
+                    canvas.restore();
+                }
+            }
+
+            // `BackdropBlur` layers (`TileMode::Clamp` + vibrancy + arithmetic blender) for
+            // menus/popovers.
+            let backdrop_bounds = Rect::from_xywh(8., 8., 96., 64.);
+            for sigma in [3., 16.] {
+                if let Some(blur) = skia_safe::image_filters::blur(
+                    (sigma, sigma),
+                    Some(TileMode::Clamp),
+                    None,
+                    None,
+                ) {
+                    let filter = crate::itemrenderer::frosted_vibrancy_filter(blur);
+                    let mut backdrop_paint = Paint::default();
+                    backdrop_paint
+                        .set_blender(skia_safe::Blender::arithmetic(0., 0.85, 0.15, 0., true));
+                    canvas.save();
+                    canvas.clip_rrect(RRect::new_rect_xy(backdrop_bounds, 12., 12.), None, true);
+                    let layer = skia_safe::canvas::SaveLayerRec::default()
+                        .bounds(&backdrop_bounds)
+                        .backdrop(&filter)
+                        .paint(&backdrop_paint);
+                    canvas.save_layer(&layer);
+                    canvas.restore();
+                    canvas.restore();
+                }
+            }
+
+            // 4-stop dithered linear-gradient stroked RRect (`Theme.glass-rim`).
+            let rim_stops = [
+                Color4f::new(1., 1., 1., 0.25),
+                Color4f::new(0., 0., 0., 0.),
+                Color4f::new(0., 0., 0., 0.),
+                Color4f::new(1., 1., 1., 0.12),
+            ];
+            let mut rim_paint = Paint::default();
+            rim_paint.set_style(PaintStyle::Stroke);
+            rim_paint.set_stroke_width(1.5);
+            rim_paint.set_anti_alias(true);
+            rim_paint.set_dither(true);
+            rim_paint.set_shader(gradient(&rim_stops, &[0., 0.26, 0.84, 1.]));
+            canvas.draw_rrect(
+                RRect::new_rect_xy(Rect::from_xywh(8., 8., 96., 48.), 12., 12.),
+                &rim_paint,
+            );
         }
     }
 }
