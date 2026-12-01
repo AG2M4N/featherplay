@@ -27,15 +27,40 @@ use crate::follow;
 use crate::pages::ahead;
 use crate::pages::content::{self, Arriving, HEADER_COVER, TrackList};
 use crate::router::FromArtist;
-use crate::ui::{AppWindow, PlaylistData};
+use crate::ui::{AppWindow, PageKind, PlaylistData};
 
 pub mod reorder;
+
+const COVER_SLOT: &str = "playlist cover";
 
 thread_local! {
     static LIST: RefCell<Option<TrackList>> = const { RefCell::new(None) };
     /// `open`s, counted: a load's late pages never land in a later one's list, even on the
     /// same visit (Liked songs opens again for another account).
     static OPENED: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Drops decoded row covers held by the playlist's `TrackList` when leaving the page.
+pub fn release_covers() {
+    with_list(|l| l.release_covers());
+}
+
+/// Drops off-GPU decoded row covers while the window is hidden (`memory::let_go_of_kept`).
+pub fn release_off_gpu_covers() {
+    with_list(|l| l.release_off_gpu_covers());
+}
+
+/// Reloads row covers released during hide when the window shows again.
+pub fn restore_covers(covers: &crate::covers::Covers) {
+    with_list(|l| l.restore_covers(covers));
+}
+
+/// Updates `liked` on `rows` matching `id` without cloning non-matching `TrackRow`s.
+pub fn set_liked(rows: &slint::ModelRc<crate::ui::TrackRow>, id: &str, liked: bool) {
+    LIST.with(|l| match l.try_borrow() {
+        Ok(guard) => content::set_liked_with_list(guard.as_ref(), rows, id, liked),
+        Err(_) => content::set_liked(rows, id, liked),
+    });
 }
 
 /// What a playlist's load sends from the runtime (`fetch`): each page as it's read, then
@@ -134,7 +159,14 @@ pub fn init(ctx: &Rc<Ctx>) {
     });
     let c = ctx.clone();
     data.on_like(move |i| {
-        with_list(|l| l.toggle_like(&c, i.max(0) as usize));
+        let target = LIST.with(|l| {
+            l.borrow()
+                .as_ref()
+                .and_then(|list| list.toggle_like_target(i.max(0) as usize))
+        });
+        if let Some((id, liked)) = target {
+            crate::song_menu::set_like(&c, &id, liked);
+        }
     });
     let c = ctx.clone();
     data.on_cover_needed(move |i| {
@@ -190,6 +222,8 @@ fn open_with(ctx: &Rc<Ctx>, id: &PlaylistId, from: Option<(&FromArtist, bool)>) 
     data.set_byline("".into());
     data.set_meta("".into());
     data.set_cover(Default::default());
+    ctx.covers
+        .single(PageKind::Playlist, COVER_SLOT, "", HEADER_COVER, |_| {});
     data.set_wash_dark(Default::default());
     data.set_wash_light(Default::default());
     data.set_tracks(Default::default());
@@ -385,25 +419,34 @@ fn header_cover(ctx: &Rc<Ctx>, ui: &AppWindow, url: &str) {
     let weak = ui.as_weak();
     let wanted = ui.global::<PlaylistData>().get_id();
     let (c, cover) = (ctx.clone(), url.to_string());
-    ctx.covers.load(url, HEADER_COVER, move |img| {
-        let Some(ui) = weak.upgrade() else { return };
-        let data = ui.global::<PlaylistData>();
-        if data.get_id() != wanted {
-            return;
-        }
-        let wash_weak = ui.as_weak();
-        follow::washes(&c, &cover, &img, move |w| {
-            let Some(ui) = wash_weak.upgrade() else {
-                return;
-            };
+    ctx.covers.single(
+        PageKind::Playlist,
+        COVER_SLOT,
+        url,
+        HEADER_COVER,
+        move |img| {
+            let Some(ui) = weak.upgrade() else { return };
             let data = ui.global::<PlaylistData>();
-            if data.get_id() == wanted {
-                data.set_wash_dark(w.dark);
-                data.set_wash_light(w.light);
+            if data.get_id() != wanted {
+                return;
             }
-        });
-        data.set_cover(img);
-    });
+            if img.size().width > 0 {
+                let wash_weak = ui.as_weak();
+                let wash_wanted = wanted.clone();
+                follow::washes(&c, &cover, &img, move |w| {
+                    let Some(ui) = wash_weak.upgrade() else {
+                        return;
+                    };
+                    let data = ui.global::<PlaylistData>();
+                    if data.get_id() == wash_wanted {
+                        data.set_wash_dark(w.dark);
+                        data.set_wash_light(w.light);
+                    }
+                });
+            }
+            data.set_cover(img);
+        },
+    );
 }
 
 /// The header's song count and length, for the songs arrived so far. An empty playlist

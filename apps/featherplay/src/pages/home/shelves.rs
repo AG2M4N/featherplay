@@ -25,6 +25,26 @@ pub(crate) fn shelf_row(
     shape: ShelfShape,
     page: PageKind,
 ) -> HomeShelfRow {
+    // For the song menu, and so a song card resolved ahead (`RowHover`) is the song Play
+    // starts (`Player::play_id`).
+    song_menu::remember(s.items.iter().filter_map(as_track));
+    if shape == ShelfShape::Songs && page == PageKind::Home {
+        // Quick picks on Home: rows (`SongGrid`), not cards; skip building the unused `cards`
+        // `VecModel` and badge model.
+        let tracks: Vec<Track> = s.items.iter().filter_map(as_track).cloned().collect();
+        let urls = tracks.iter().map(|t| t.thumbnail.clone()).collect();
+        let (rows, songs) = model(to_rows(&tracks));
+        ctx.covers
+            .fill(&rows, urls, ROW_COVER, |row, img| row.cover = img);
+        return HomeShelfRow {
+            title: s.title.as_str().into(),
+            lead: lead(s.strapline.as_deref()).into(),
+            items: ModelRc::default(),
+            songs,
+            badges: ModelRc::default(),
+            shape,
+        };
+    }
     let (cards, items) = model(s.items.iter().map(home_card).collect());
     // Community playlists' creators, over their collages: an empty image where there's none.
     let urls: Vec<Option<String>> = s.items.iter().map(home_badge).collect();
@@ -36,32 +56,28 @@ pub(crate) fn shelf_row(
     } else {
         ModelRc::default()
     };
-    let mut songs = ModelRc::default();
-    // For the song menu, and so a song card resolved ahead (`RowHover`) is the song Play
-    // starts (`Player::play_id`).
-    song_menu::remember(s.items.iter().filter_map(as_track));
-    if shape == ShelfShape::Songs {
-        // Quick picks: rows, not cards.
-        let tracks: Vec<Track> = s.items.iter().filter_map(as_track).cloned().collect();
-        let urls = tracks.iter().map(|t| t.thumbnail.clone()).collect();
-        let (rows, model_rows) = model(to_rows(&tracks));
-        ctx.covers
-            .fill(&rows, urls, ROW_COVER, |row, img| row.cover = img);
-        songs = model_rows;
-    } else if shape == ShelfShape::Videos {
+    if shape == ShelfShape::Videos {
         // 16:9 art, as the tile shows it (no square's middle band).
         let urls = s.items.iter().map(home_thumbnail).collect();
         ctx.covers
             .cards_wide(page, &cards, urls, cover_px(shape, page));
     } else {
+        // On Explore / Mood, `explore.slint` renders `ShelfShape::Songs` shelves as standard
+        // cards (`ShelfShape::Cards`), so request card-sized covers for `items`.
+        let card_shape = if shape == ShelfShape::Songs {
+            ShelfShape::Cards
+        } else {
+            shape
+        };
         let urls = s.items.iter().map(home_thumbnail).collect();
-        ctx.covers.cards(page, &cards, urls, cover_px(shape, page));
+        ctx.covers
+            .cards(page, &cards, urls, cover_px(card_shape, page));
     }
     HomeShelfRow {
         title: s.title.as_str().into(),
         lead: lead(s.strapline.as_deref()).into(),
         items,
-        songs,
+        songs: ModelRc::default(),
         badges,
         shape,
     }

@@ -213,7 +213,16 @@ pub fn arrived(ctx: &Rc<Ctx>, state: PlayerState) -> Option<PlayerState> {
             let plan = plan(fade);
             if let Some(url) = cover_url(&state) {
                 crate::follow::prepare(ctx, &url);
-                crate::pages::now_playing::prefetch_cover(ctx, &url);
+                crate::bar::prefetch_cover(ctx, &url);
+                match ctx.current_page().kind() {
+                    crate::ui::PageKind::NowPlaying => {
+                        crate::pages::now_playing::prefetch_cover(ctx, &url);
+                    }
+                    crate::ui::PageKind::Home => {
+                        crate::pages::home::prefetch_cover(ctx, &url);
+                    }
+                    _ => {}
+                }
             }
             let began = now();
             HOLD.with(|h| {

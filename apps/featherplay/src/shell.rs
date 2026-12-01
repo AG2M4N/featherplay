@@ -55,8 +55,9 @@ const TRAY_LATEST: Duration = Duration::from_secs(1);
 
 /// Adds the hotkeys now, and the tray icon now (`tray_now`) or once the main window has drawn
 /// its first frame (`drawing`): ~4.5 ms, mostly Explorer's, that the first frame no longer
-/// waits for. Attaches the media controls and thumb buttons to the window once `find_handle`
-/// returns its handle; then calls `on_handle` with it. (The winit window is created after the
+/// waits for. Calls `on_handle` once `find_handle` returns the window's handle, then attaches
+/// the media controls and thumb buttons on the next turn of the event loop so synchronous
+/// COM/WinRT setup doesn't stall showing the window. (The winit window is created after the
 /// event loop starts, so it is polled for.)
 pub fn start(
     find_handle: impl Fn() -> Option<Handle> + 'static,
@@ -95,10 +96,11 @@ pub fn start(
         if let Some(p) = weak_poll.upgrade() {
             p.stop();
         }
-        attach(window, tx.clone());
         if let Some(f) = on_handle.take() {
             f(window);
         }
+        let tx = tx.clone();
+        Timer::single_shot(Duration::ZERO, move || attach(window, tx));
     });
     it.poll = Some(poll);
     INTEGRATIONS.with(|i| *i.borrow_mut() = Some(it));
@@ -295,6 +297,9 @@ pub fn quit() {
 
 /// How long `when_handle` waits for a window to be made.
 const HANDLE_WAIT: Duration = Duration::from_secs(2);
+/// How many `HANDLE_POLL` ticks that is (`when_handle` counts ticks rather than wall time,
+/// so tests on a frozen clock finish without waiting two real seconds).
+const HANDLE_POLLS: u32 = (HANDLE_WAIT.as_millis() / HANDLE_POLL.as_millis()) as u32;
 
 /// Calls `ready` with `ui`'s window handle once Windows has made its window. Winit makes a
 /// window shown from inside the running event loop on a later turn of the loop, after `show`
@@ -310,7 +315,7 @@ pub fn when_handle<C: ComponentHandle + 'static>(
         ui.as_weak(),
         Box::new(ready),
         Box::new(gave_up),
-        Instant::now() + HANDLE_WAIT,
+        HANDLE_POLLS,
     );
 }
 
@@ -321,18 +326,18 @@ fn try_handle<C: ComponentHandle + 'static>(
     weak: slint::Weak<C>,
     ready: Ready<C>,
     gave_up: GaveUp<C>,
-    deadline: Instant,
+    remaining: u32,
 ) {
     let Some(ui) = weak.upgrade() else {
         return;
     };
     if let Some(h) = handle(ui.window()) {
         ready(&ui, h);
-    } else if Instant::now() >= deadline {
+    } else if remaining == 0 {
         gave_up(&ui);
     } else {
         Timer::single_shot(HANDLE_POLL, move || {
-            try_handle(weak, ready, gave_up, deadline);
+            try_handle(weak, ready, gave_up, remaining - 1);
         });
     }
 }
@@ -358,6 +363,9 @@ pub fn stand_in_handle(n: u32) -> Handle {
 }
 
 fn attach(window: Handle, tx: Sender<UiCommand>) {
+    if INTEGRATIONS.with(|i| i.borrow().is_none()) || app::is_closing() {
+        return;
+    }
     // The handle's `Debug` names its kind elsewhere (`X11 0x…`, `Wayland 0x…`).
     #[cfg(windows)]
     log!("window ready, HWND {window:?}");

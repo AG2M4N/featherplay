@@ -14,16 +14,16 @@ use std::rc::Rc;
 
 use featherplay_core::model::{LikeStatus, PlaylistId, Track, TrackId};
 use featherplay_core::tr;
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Model};
 
 use crate::app::Ctx;
 use crate::controller::Action;
-use crate::pages::content;
+use crate::pages::{self, content};
 use crate::router::Page;
 use crate::toast;
 use crate::ui::{
-    AlbumData, ArtistData, CardItem, HomeData, LibraryData, Player, PlaylistData, RowHover,
-    SearchData, SidebarData, SongMenu, Theme, TrackRow,
+    AlbumData, ArtistData, HistoryData, HomeData, LibraryData, Player, PlaylistData, RowHover,
+    SearchData, SongMenu, Theme,
 };
 
 /// Tracks remembered for the menu; the map starts over past this.
@@ -42,12 +42,17 @@ pub fn remember<'a>(tracks: impl IntoIterator<Item = &'a Track>) {
         let (least, most) = tracks.size_hint();
         if k.len() + most.unwrap_or(least) > KNOWN_CAP {
             k.clear();
+            k.shrink_to_fit();
         }
         for t in tracks {
             match k.get_mut(t.id.0.as_str()) {
                 Some(known) if known == t => {}
                 Some(known) => known.clone_from(t),
                 None => {
+                    if k.len() >= KNOWN_CAP {
+                        k.clear();
+                        k.shrink_to_fit();
+                    }
                     k.insert(t.id.0.clone(), t.clone());
                 }
             }
@@ -91,16 +96,29 @@ pub fn init(ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     menu.on_opened(move |id| {
         let Some(ui) = c.window() else { return };
-        // The library playlists the sidebar already shows, without Liked songs.
-        let playlists: Vec<CardItem> = ui
-            .global::<SidebarData>()
-            .get_playlists()
-            .iter()
-            .filter(|p| !matches!(p.id.as_str(), "LM" | "VLLM"))
-            .collect();
         let menu = ui.global::<SongMenu>();
+        // Album rows carry no per-row cover; inject the album's header cover when opened from it.
+        let mut row = menu.get_track();
+        if row.cover.size().width == 0
+            && matches!(c.current_page(), Page::Album { .. })
+            && crate::pages::album::has_track(id.as_str())
+        {
+            let cover = ui.global::<AlbumData>().get_cover();
+            if cover.size().width > 0 {
+                row.cover = cover;
+                menu.invoke_show(
+                    row,
+                    menu.get_anchor_x(),
+                    menu.get_anchor_y(),
+                    menu.get_anchor_top(),
+                );
+                return;
+            }
+        }
+        // The library playlists the sidebar knows, without Liked songs; reuses loaded covers from
+        // `SidebarData.items` and lazily decodes any missing ones only when the menu opens.
         menu.set_signed_in(!c.signed_out());
-        menu.set_playlists(ModelRc::new(VecModel::from(playlists)));
+        menu.set_playlists(crate::sidebar::playlists_for_menu(&c));
         menu.set_named(id.starts_with(featherplay_controller::stats::import::NAMED));
         crate::pages::stats::menu_line(&c, id.to_string());
     });
@@ -198,18 +216,14 @@ pub fn show_rating(ctx: &Ctx, id: &TrackId, status: LikeStatus) {
     remember_rating(id, status);
     let Some(ui) = ctx.window() else { return };
     let liked = status == LikeStatus::Like;
-    let models: [ModelRc<TrackRow>; 7] = [
-        ui.global::<AlbumData>().get_tracks(),
-        ui.global::<PlaylistData>().get_tracks(),
-        ui.global::<LibraryData>().get_liked(),
-        ui.global::<SearchData>().get_songs(),
-        ui.global::<ArtistData>().get_top_songs(),
-        ui.global::<ArtistData>().get_videos(),
-        ui.global::<HomeData>().get_next(),
-    ];
-    for rows in &models {
-        content::set_liked(rows, &id.0, liked);
-    }
+    pages::album::set_liked(&ui.global::<AlbumData>().get_tracks(), &id.0, liked);
+    pages::playlist::set_liked(&ui.global::<PlaylistData>().get_tracks(), &id.0, liked);
+    pages::library::set_liked(&ui.global::<LibraryData>().get_liked(), &id.0, liked);
+    pages::history::set_liked(&ui.global::<HistoryData>().get_tracks(), &id.0, liked);
+    pages::search::set_liked(&ui.global::<SearchData>().get_songs(), &id.0, liked);
+    let artist = ui.global::<ArtistData>();
+    pages::artist::set_liked(&artist.get_top_songs(), &artist.get_videos(), &id.0, liked);
+    content::set_liked(&ui.global::<HomeData>().get_next(), &id.0, liked);
     // Home's band: its heart, on a fresh start (resuming it follows the bar's).
     let home = ui.global::<HomeData>();
     let mut band = home.get_track();

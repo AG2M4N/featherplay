@@ -199,19 +199,22 @@ fn near(ctx: &Ctx, shelf: usize, first: usize, last: usize) {
     let wanted = SHELVES.with_borrow_mut(|shelves| {
         let s = shelves.get_mut(shelf)?.as_mut()?;
         let end = last.min(s.urls.len().checked_sub(1)?);
-        let mut urls = vec![None; s.urls.len()];
+        if first > end {
+            return None;
+        }
+        let mut items = Vec::new();
         for i in first..=end {
-            if !std::mem::replace(&mut s.asked[i], true) {
-                urls[i] = s.urls[i].clone();
+            if !std::mem::replace(&mut s.asked[i], true)
+                && let Some(url) = &s.urls[i]
+            {
+                items.push((i, url.clone()));
             }
         }
-        urls.iter()
-            .any(Option::is_some)
-            .then(|| (s.model.clone(), urls))
+        (!items.is_empty()).then(|| (s.model.clone(), items))
     });
-    if let Some((model, urls)) = wanted {
+    if let Some((model, items)) = wanted {
         ctx.covers
-            .cards(PageKind::Artist, &model, urls, COVER_PX.get());
+            .cards_indices(PageKind::Artist, &model, items, COVER_PX.get());
     }
 }
 
@@ -250,11 +253,29 @@ pub fn init(ctx: &Rc<Ctx>) {
         })
     });
     let c = ctx.clone();
-    data.on_like(move |i| with_top(|l| l.toggle_like(&c, i.max(0) as usize)));
+    data.on_like(move |i| {
+        let target = TOP.with(|l| {
+            l.borrow()
+                .as_ref()
+                .and_then(|list| list.toggle_like_target(i.max(0) as usize))
+        });
+        if let Some((id, liked)) = target {
+            crate::song_menu::set_like(&c, &id, liked);
+        }
+    });
     let c = ctx.clone();
     data.on_play_video(move |i| with_videos(|l| l.play(&c, i.max(0) as usize, false)));
     let c = ctx.clone();
-    data.on_like_video(move |i| with_videos(|l| l.toggle_like(&c, i.max(0) as usize)));
+    data.on_like_video(move |i| {
+        let target = VIDEOS.with(|l| {
+            l.borrow()
+                .as_ref()
+                .and_then(|list| list.toggle_like_target(i.max(0) as usize))
+        });
+        if let Some((id, liked)) = target {
+            crate::song_menu::set_like(&c, &id, liked);
+        }
+    });
     let c = ctx.clone();
     data.on_play_card(move |it| content::play_card(&c, &it));
     let c = ctx.clone();
@@ -296,6 +317,41 @@ fn with_videos(f: impl FnOnce(&mut TrackList)) {
         if let Some(list) = l.borrow_mut().as_mut() {
             f(list);
         }
+    });
+}
+
+/// Drops decoded row covers held by the artist page's song and video lists when leaving the page.
+pub fn release_covers() {
+    with_top(|l| l.release_covers());
+    with_videos(|l| l.release_covers());
+}
+
+/// Drops off-GPU decoded row covers while the window is hidden (`memory::let_go_of_kept`).
+pub fn release_off_gpu_covers() {
+    with_top(|l| l.release_off_gpu_covers());
+    with_videos(|l| l.release_off_gpu_covers());
+}
+
+/// Reloads row covers released during hide when the window shows again.
+pub fn restore_covers(covers: &crate::covers::Covers) {
+    with_top(|l| l.restore_covers(covers));
+    with_videos(|l| l.restore_covers(covers));
+}
+
+/// Updates `liked` on top songs and videos matching `id` without cloning non-matching `TrackRow`s.
+pub fn set_liked(
+    top_rows: &slint::ModelRc<crate::ui::TrackRow>,
+    video_rows: &slint::ModelRc<crate::ui::TrackRow>,
+    id: &str,
+    liked: bool,
+) {
+    TOP.with(|l| match l.try_borrow() {
+        Ok(guard) => content::set_liked_with_list(guard.as_ref(), top_rows, id, liked),
+        Err(_) => content::set_liked(top_rows, id, liked),
+    });
+    VIDEOS.with(|l| match l.try_borrow() {
+        Ok(guard) => content::set_liked_with_list(guard.as_ref(), video_rows, id, liked),
+        Err(_) => content::set_liked(video_rows, id, liked),
     });
 }
 

@@ -121,13 +121,17 @@ const CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
 impl CachedFeed {
     /// `shelves` as fetched at `now`, without any URL that carries an IP address.
+    #[cfg(test)]
     fn new(shelves: &[HomeShelf], now: SystemTime) -> CachedFeed {
+        Self::from_owned(shelves.to_vec(), now)
+    }
+
+    fn from_owned(mut shelves: Vec<HomeShelf>, now: SystemTime) -> CachedFeed {
         let strip = |url: &mut Option<String>| {
             if url.as_deref().is_some_and(carries_ip) {
                 *url = None;
             }
         };
-        let mut shelves = shelves.to_vec();
         for item in shelves.iter_mut().flat_map(|s| s.items.iter_mut()) {
             match item {
                 HomeItem::Track(t) => strip(&mut t.thumbnail),
@@ -390,7 +394,8 @@ fn unseen(shown: &[HomeShelf], page: Vec<HomeShelf>) -> Vec<HomeShelf> {
 
 /// Replaces the identity's cached feed, off the UI thread.
 fn save_feed(ctx: &Ctx, owner: Owner, shelves: &[HomeShelf]) {
-    let cached = CachedFeed::new(shelves, SystemTime::now());
+    let shelves = shelves.to_vec();
+    let now = SystemTime::now();
     let catalog = ctx.catalog.clone();
     featherplay_controller::task::blocking_detached(ctx.catalog.runtime(), move || {
         // Signed out, ended or another sign-in meanwhile: its cache was just deleted, and
@@ -398,6 +403,7 @@ fn save_feed(ctx: &Ctx, owner: Owner, shelves: &[HomeShelf]) {
         if owner_of(&catalog.source()).as_ref() != Some(&owner) {
             return;
         }
+        let cached = CachedFeed::from_owned(shelves, now);
         let cache = LibraryCache::new(&Paths::resolve());
         if let Err(e) = cache.save(&owner.key, LibraryList::Home, &cached) {
             log!("home cache: saving failed: {}", e.kind());

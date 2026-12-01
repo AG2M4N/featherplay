@@ -46,7 +46,16 @@ pub fn init(ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     data.on_play(move |i| with_liked(|l| l.play(&c, i.max(0) as usize, false)));
     let c = ctx.clone();
-    data.on_like(move |i| with_liked(|l| l.toggle_like(&c, i.max(0) as usize)));
+    data.on_like(move |i| {
+        let target = LIKED.with(|l| {
+            l.borrow()
+                .as_ref()
+                .and_then(|list| list.toggle_like_target(i.max(0) as usize))
+        });
+        if let Some((id, liked)) = target {
+            crate::song_menu::set_like(&c, &id, liked);
+        }
+    });
     let c = ctx.clone();
     data.on_cover_needed(move |i| with_liked(|l| l.need_cover(&c.covers, i.max(0) as usize)));
     let c = ctx.clone();
@@ -72,6 +81,29 @@ fn with_liked(f: impl FnOnce(&mut TrackList)) {
     });
 }
 
+/// Drops decoded row covers held by Liked songs when leaving Library or switching off its tab.
+pub fn release_covers() {
+    with_liked(|l| l.release_covers());
+}
+
+/// Drops off-GPU decoded row covers while the window is hidden (`memory::let_go_of_kept`).
+pub fn release_off_gpu_covers() {
+    with_liked(|l| l.release_off_gpu_covers());
+}
+
+/// Reloads row covers released during hide when the window shows again.
+pub fn restore_covers(covers: &crate::covers::Covers) {
+    with_liked(|l| l.restore_covers(covers));
+}
+
+/// Updates `liked` on `rows` matching `id` without cloning non-matching `TrackRow`s.
+pub fn set_liked(rows: &slint::ModelRc<crate::ui::TrackRow>, id: &str, liked: bool) {
+    LIKED.with(|l| match l.try_borrow() {
+        Ok(guard) => content::set_liked_with_list(guard.as_ref(), rows, id, liked),
+        Err(_) => content::set_liked(rows, id, liked),
+    });
+}
+
 fn generation() -> u64 {
     GENERATION.with(Cell::get)
 }
@@ -90,10 +122,14 @@ pub fn open(ctx: &Rc<Ctx>, tab: LibraryTab) {
     let data = ui.global::<LibraryData>();
     data.set_tab(tab.index());
     data.set_error("".into());
-    // Another grid tab's cards go; Liked's rows stay for when it's shown again.
-    if tab != LibraryTab::Liked && !showing(tab) {
-        CARDS.with(|c| *c.borrow_mut() = None);
-        data.set_cards(Default::default());
+    // Another grid tab's cards go; Liked's rows stay for when it's shown again, but its decoded
+    // row covers are let go while another tab is active.
+    if tab != LibraryTab::Liked {
+        release_covers();
+        if !showing(tab) {
+            CARDS.with(|c| *c.borrow_mut() = None);
+            data.set_cards(Default::default());
+        }
     }
     data.set_loading(true);
     let started = Instant::now();

@@ -51,7 +51,17 @@ pub fn init(ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     data.on_play(move |i| with_songs(|l| l.play_one(&c, i.max(0) as usize)));
     let c = ctx.clone();
-    data.on_like(move |i| with_songs(|l| l.toggle_like(&c, i.max(0) as usize)));
+    data.on_like(move |i| {
+        let target = STATE.with(|s| {
+            s.borrow()
+                .songs
+                .as_ref()
+                .and_then(|list| list.toggle_like_target(i.max(0) as usize))
+        });
+        if let Some((id, liked)) = target {
+            crate::song_menu::set_like(&c, &id, liked);
+        }
+    });
     let c = ctx.clone();
     data.on_play_card(move |it| content::play_card(&c, &it));
     let c = ctx.clone();
@@ -67,6 +77,29 @@ fn with_songs(f: impl FnOnce(&mut TrackList)) {
         if let Some(list) = s.borrow_mut().songs.as_mut() {
             f(list);
         }
+    });
+}
+
+/// Drops decoded row covers held by Search's songs list when leaving the page.
+pub fn release_covers() {
+    with_songs(|l| l.release_covers());
+}
+
+/// Drops off-GPU decoded row covers while the window is hidden (`memory::let_go_of_kept`).
+pub fn release_off_gpu_covers() {
+    with_songs(|l| l.release_off_gpu_covers());
+}
+
+/// Reloads row covers released during hide when the window shows again.
+pub fn restore_covers(covers: &crate::covers::Covers) {
+    with_songs(|l| l.restore_covers(covers));
+}
+
+/// Updates `liked` on `rows` matching `id` without cloning non-matching `TrackRow`s.
+pub fn set_liked(rows: &slint::ModelRc<crate::ui::TrackRow>, id: &str, liked: bool) {
+    STATE.with(|s| match s.try_borrow() {
+        Ok(guard) => content::set_liked_with_list(guard.songs.as_ref(), rows, id, liked),
+        Err(_) => content::set_liked(rows, id, liked),
     });
 }
 

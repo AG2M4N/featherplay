@@ -18,9 +18,9 @@ use slint::{Image, Model, ModelRc, SharedString, VecModel};
 use crate::app::Ctx;
 use crate::controller::{Action, PlayerState, PlayingFrom, QueueAction};
 use crate::covers::Covers;
-use crate::pages::{ahead, playlist};
+use crate::pages::{ahead, artist, history, library, playlist, search, stats};
 use crate::song_menu;
-use crate::ui::{CardItem, ItemKind, TrackRow};
+use crate::ui::{CardItem, ItemKind, PageKind, TrackRow};
 use crate::ui_bridge::{model, to_rows, to_rows_after};
 
 /// Row covers, in logical pixels.
@@ -39,6 +39,11 @@ pub struct TrackList {
     /// album, a radio).
     pub from: PlayingFrom,
     asked: Vec<bool>,
+    /// Row indices whose off-GPU covers were dropped by `release_off_gpu_covers` (or deferred
+    /// while hidden) so `restore_covers` reloads them when the window shows again.
+    released_for_hide: Vec<usize>,
+    /// Bumped when `release_covers` drops row covers, so late decodes don't repopulate hidden rows.
+    cover_generation: Rc<Cell<u64>>,
     playing: Option<Playing>,
     /// While the list's songs are still arriving (a long playlist's later pages): where a
     /// play from it is noted, so the songs to come join its queue.
@@ -134,6 +139,8 @@ impl TrackList {
         let (rows, model) = model(to_rows(&tracks));
         let mut list = TrackList {
             asked: vec![false; tracks.len()],
+            released_for_hide: Vec::new(),
+            cover_generation: Rc::new(Cell::new(0)),
             tracks,
             rows,
             from: PlayingFrom::default(),
@@ -184,6 +191,7 @@ impl TrackList {
             self.rows.remove(self.rows.row_count() - 1);
         }
         let made = std::mem::replace(&mut self.asked, asked);
+        self.released_for_hide.clear();
         self.tracks = tracks;
         self.entries.clear();
         self.playing = None;
@@ -255,6 +263,7 @@ impl TrackList {
         let window: Vec<usize> = order[lo..hi].iter().map(|&was| was - lo).collect();
         permute(&mut self.tracks[lo..hi], &window);
         permute(&mut self.asked[lo..hi], &window);
+        self.released_for_hide.clear();
         let mut rows: Vec<Option<TrackRow>> = (lo..hi).map(|i| self.rows.row_data(i)).collect();
         for (k, &was) in window.iter().enumerate() {
             if k != was
@@ -284,6 +293,86 @@ impl TrackList {
         }
     }
 
+    /// Drops every decoded row cover and resets `asked` so rows reload their covers when shown
+    /// again. Skips rows that were never asked for.
+    pub fn release_covers(&mut self) {
+        self.cover_generation
+            .set(self.cover_generation.get().wrapping_add(1));
+        self.released_for_hide.clear();
+        for (i, asked) in self.asked.iter_mut().enumerate() {
+            if !*asked {
+                continue;
+            }
+            *asked = false;
+            if let Some(mut row) = self.rows.row_data(i)
+                && row.cover.size().width > 0
+            {
+                row.cover = Image::default();
+                self.rows.set_row_data(i, row);
+            }
+        }
+    }
+
+    /// Drops decoded row covers that aren't kept on the GPU, remembering which rows were released
+    /// so `restore_covers` reloads them when the window shows again (Slint `ListView` rows only
+    /// emit `cover-needed` once in `init`, and short lists use `fill_covers`). Visible GPU-drawn
+    /// rows keep their covers across `let_go` so the first restored frame never flashes blank.
+    pub fn release_off_gpu_covers(&mut self) {
+        self.cover_generation
+            .set(self.cover_generation.get().wrapping_add(1));
+        self.released_for_hide.clear();
+        for (i, asked) in self.asked.iter_mut().enumerate() {
+            if !*asked {
+                continue;
+            }
+            if let Some(mut row) = self.rows.row_data(i)
+                && row.cover.size().width > 0
+            {
+                if i_slint_renderer_skia::is_cover_on_gpu(&row.cover) {
+                    continue;
+                }
+                row.cover = Image::default();
+                self.rows.set_row_data(i, row);
+            }
+            *asked = false;
+            self.released_for_hide.push(i);
+        }
+    }
+
+    /// Reloads row covers released by `release_off_gpu_covers` (or deferred while hidden) when
+    /// the window shows again.
+    pub fn restore_covers(&mut self, covers: &Covers) {
+        if crate::memory::is_hidden() {
+            return;
+        }
+        let indices = std::mem::take(&mut self.released_for_hide);
+        for i in indices {
+            self.need_cover(covers, i);
+        }
+    }
+
+    /// Whether `model` is backed by this `TrackList`'s `VecModel`.
+    pub fn owns_model(&self, model: &ModelRc<TrackRow>) -> bool {
+        model
+            .as_any()
+            .downcast_ref::<VecModel<TrackRow>>()
+            .is_some_and(|m| std::ptr::eq(m, &*self.rows))
+    }
+
+    /// Sets `liked` on every row matching `id`, scanning `self.tracks` by reference so
+    /// non-matching rows never clone a `TrackRow`.
+    pub fn set_liked(&self, id: &str, liked: bool) {
+        for (i, t) in self.tracks.iter().enumerate() {
+            if t.id.0 == id
+                && let Some(mut row) = self.rows.row_data(i)
+                && row.liked != liked
+            {
+                row.liked = liked;
+                self.rows.set_row_data(i, row);
+            }
+        }
+    }
+
     /// Loads row `i`'s cover once (long lists ask as rows appear).
     pub fn need_cover(&mut self, covers: &Covers, i: usize) {
         let Some(asked) = self.asked.get_mut(i) else {
@@ -292,13 +381,24 @@ impl TrackList {
         if *asked {
             return;
         }
+        if crate::memory::is_hidden() {
+            if !self.released_for_hide.contains(&i) {
+                self.released_for_hide.push(i);
+            }
+            return;
+        }
         *asked = true;
         let Some(url) = self.tracks[i].thumbnail.as_deref() else {
             return;
         };
         let weak = Rc::downgrade(&self.rows);
         let id = self.tracks[i].id.0.clone();
+        let generation = self.cover_generation.clone();
+        let expected = generation.get();
         covers.load(url, ROW_COVER, move |img| {
+            if generation.get() != expected {
+                return;
+            }
             let Some(rows) = weak.upgrade() else { return };
             // The row is still the one the cover was asked for.
             if let Some(mut row) = rows.row_data(i)
@@ -391,12 +491,86 @@ impl TrackList {
         });
     }
 
+    /// The track id and next liked state for row `i`, so callers can release any `RefCell`
+    /// borrow before invoking `song_menu::set_like` (which re-enters `set_liked` across pages).
+    pub fn toggle_like_target(&self, i: usize) -> Option<(TrackId, bool)> {
+        let row = self.rows.row_data(i)?;
+        Some((TrackId(row.id.to_string()), !row.liked))
+    }
+
     /// Flips the like of row `i` (the heart in the row).
     pub fn toggle_like(&self, ctx: &Ctx, i: usize) {
-        let Some(row) = self.rows.row_data(i) else {
-            return;
-        };
-        song_menu::set_like(ctx, &TrackId(row.id.to_string()), !row.liked);
+        if let Some((id, liked)) = self.toggle_like_target(i) {
+            song_menu::set_like(ctx, &id, liked);
+        }
+    }
+}
+
+/// Releases decoded row covers held by every page's `TrackList` other than `shown`, so long
+/// scrolled track lists don't retain decoded images after leaving their page.
+pub fn release_other_pages(shown: Option<PageKind>) {
+    if shown != Some(PageKind::Playlist) {
+        playlist::release_covers();
+    }
+    if shown != Some(PageKind::Library) {
+        library::release_covers();
+    }
+    if shown != Some(PageKind::History) {
+        history::release_covers();
+    }
+    if shown != Some(PageKind::Search) {
+        search::release_covers();
+    }
+    if shown != Some(PageKind::Artist) {
+        artist::release_covers();
+    }
+    if shown != Some(PageKind::Stats) {
+        stats::release_covers();
+    }
+}
+
+/// Drops off-GPU decoded row covers held by `shown`'s `TrackList` when the window has been
+/// hidden past `KEEP_FOR_RESTORE` (`memory::let_go_of_kept`). Visible GPU-drawn rows keep their
+/// covers so the first restored frame never flashes blank.
+pub fn release_active_page_off_gpu(shown: PageKind) {
+    match shown {
+        PageKind::Playlist => playlist::release_off_gpu_covers(),
+        PageKind::Library => library::release_off_gpu_covers(),
+        PageKind::History => history::release_off_gpu_covers(),
+        PageKind::Search => search::release_off_gpu_covers(),
+        PageKind::Artist => artist::release_off_gpu_covers(),
+        PageKind::Stats => stats::release_off_gpu_covers(),
+        _ => {}
+    }
+}
+
+/// Reloads row covers released from `shown`'s `TrackList` when the window shows again.
+pub fn restore_active_page_covers(ctx: &Ctx, shown: PageKind) {
+    match shown {
+        PageKind::Playlist => playlist::restore_covers(&ctx.covers),
+        PageKind::Library => library::restore_covers(&ctx.covers),
+        PageKind::History => history::restore_covers(&ctx.covers),
+        PageKind::Search => search::restore_covers(&ctx.covers),
+        PageKind::Artist => artist::restore_covers(&ctx.covers),
+        PageKind::Stats => stats::restore_covers(&ctx.covers),
+        _ => {}
+    }
+}
+
+/// Updates `liked` on `rows` matching `id`, scanning `list.tracks` by reference when `list`
+/// owns `rows` (avoiding per-row `TrackRow` clones), or falling back to scanning `rows`.
+pub fn set_liked_with_list(
+    list: Option<&TrackList>,
+    rows: &ModelRc<TrackRow>,
+    id: &str,
+    liked: bool,
+) {
+    if let Some(list) = list
+        && list.owns_model(rows)
+    {
+        list.set_liked(id, liked);
+    } else {
+        set_liked(rows, id, liked);
     }
 }
 
@@ -754,6 +928,8 @@ mod tests {
         let (rows, model) = model(to_rows(&old));
         let mut list = TrackList {
             asked: vec![true, true],
+            released_for_hide: Vec::new(),
+            cover_generation: Rc::new(Cell::new(0)),
             tracks: old,
             rows,
             from: PlayingFrom::default(),
@@ -801,6 +977,8 @@ mod tests {
         let (rows, model) = model(to_rows(&old));
         let mut list = TrackList {
             asked: vec![true, false],
+            released_for_hide: Vec::new(),
+            cover_generation: Rc::new(Cell::new(0)),
             tracks: old,
             rows,
             from: PlayingFrom::default(),
@@ -844,6 +1022,8 @@ mod tests {
         let (rows, model) = model(to_rows(&tracks));
         let mut list = TrackList {
             asked: vec![false; 2],
+            released_for_hide: Vec::new(),
+            cover_generation: Rc::new(Cell::new(0)),
             tracks,
             rows,
             from: PlayingFrom::default(),
@@ -921,5 +1101,71 @@ mod tests {
             let want: Vec<String> = order.iter().map(|i| i.to_string()).collect();
             assert_eq!(list, want, "{order:?}");
         }
+    }
+
+    #[test]
+    fn release_covers_clears_loaded_rows_and_resets_asked() {
+        let tracks = vec![track("a", &[], 1), track("b", &[], 1), track("c", &[], 1)];
+        let (rows, model) = model(to_rows(&tracks));
+        let mut list = TrackList {
+            asked: vec![true, false, true],
+            released_for_hide: Vec::new(),
+            cover_generation: Rc::new(Cell::new(0)),
+            tracks,
+            rows,
+            from: PlayingFrom::default(),
+            playing: None,
+            arriving: None,
+            entries: Vec::new(),
+            editable: false,
+        };
+        let cover = slint::Image::from_rgba8(slint::SharedPixelBuffer::new(2, 2));
+        let mut row0 = list.rows.row_data(0).unwrap();
+        row0.cover = cover;
+        list.rows.set_row_data(0, row0);
+
+        list.release_covers();
+
+        assert_eq!(list.asked, [false, false, false]);
+        assert_eq!(list.cover_generation.get(), 1);
+        assert_eq!(model.row_data(0).unwrap().cover.size().width, 0);
+        assert_eq!(model.row_data(1).unwrap().cover.size().width, 0);
+        assert_eq!(model.row_data(2).unwrap().cover.size().width, 0);
+    }
+
+    #[test]
+    fn release_off_gpu_covers_records_released_rows_and_set_liked_updates_matches() {
+        let tracks = vec![track("a", &[], 1), track("b", &[], 1), track("a", &[], 1)];
+        let (rows, model) = model(to_rows(&tracks));
+        let mut list = TrackList {
+            asked: vec![true, false, true],
+            released_for_hide: Vec::new(),
+            cover_generation: Rc::new(Cell::new(0)),
+            tracks,
+            rows,
+            from: PlayingFrom::default(),
+            playing: None,
+            arriving: None,
+            entries: Vec::new(),
+            editable: false,
+        };
+        let cover = slint::Image::from_rgba8(slint::SharedPixelBuffer::new(2, 2));
+        for i in [0, 2] {
+            let mut row = list.rows.row_data(i).unwrap();
+            row.cover = cover.clone();
+            list.rows.set_row_data(i, row);
+        }
+
+        list.release_off_gpu_covers();
+        assert_eq!(list.asked, [false, false, false]);
+        assert_eq!(list.released_for_hide, [0, 2]);
+        assert_eq!(model.row_data(0).unwrap().cover.size().width, 0);
+        assert_eq!(model.row_data(2).unwrap().cover.size().width, 0);
+
+        assert!(list.owns_model(&model));
+        list.set_liked("a", true);
+        assert!(model.row_data(0).unwrap().liked);
+        assert!(!model.row_data(1).unwrap().liked);
+        assert!(model.row_data(2).unwrap().liked);
     }
 }

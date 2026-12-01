@@ -9,7 +9,7 @@ use std::time::Instant;
 use featherplay_controller::stats::CountOf;
 use featherplay_core::model::{AlbumId, Track};
 use featherplay_core::tr;
-use slint::{ComponentHandle, Model};
+use slint::ComponentHandle;
 
 use crate::app::Ctx;
 use crate::controller::PlayerState;
@@ -17,8 +17,10 @@ use crate::follow;
 use crate::pages::ahead;
 use crate::pages::content::{self, HEADER_COVER, TrackList};
 use crate::router::Page;
-use crate::ui::AlbumData;
+use crate::ui::{AlbumData, PageKind};
 use crate::ui_bridge::{artist_names, shown};
+
+const COVER_SLOT: &str = "album cover";
 
 thread_local! {
     static LIST: RefCell<Option<TrackList>> = const { RefCell::new(None) };
@@ -33,7 +35,16 @@ pub fn init(ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     data.on_shuffle(move || with_list(|l| l.shuffle(&c)));
     let c = ctx.clone();
-    data.on_like(move |i| with_list(|l| l.toggle_like(&c, i.max(0) as usize)));
+    data.on_like(move |i| {
+        let target = LIST.with(|l| {
+            l.borrow()
+                .as_ref()
+                .and_then(|list| list.toggle_like_target(i.max(0) as usize))
+        });
+        if let Some((id, liked)) = target {
+            crate::song_menu::set_like(&c, &id, liked);
+        }
+    });
     let c = ctx.clone();
     data.on_retry(move || {
         // While the stored session can't connect, this load waits for a reconnect.
@@ -53,6 +64,23 @@ pub fn tracks() -> Vec<Track> {
             .map(|list| list.tracks.clone())
             .unwrap_or_default()
     })
+}
+
+/// Whether `id` is among the shown album's tracks (for injecting `AlbumData.cover` into `SongMenu`).
+pub fn has_track(id: &str) -> bool {
+    LIST.with(|l| {
+        l.borrow()
+            .as_ref()
+            .is_some_and(|list| list.tracks.iter().any(|t| t.id.0 == id))
+    })
+}
+
+/// Updates `liked` on `rows` matching `id` without cloning non-matching `TrackRow`s.
+pub fn set_liked(rows: &slint::ModelRc<crate::ui::TrackRow>, id: &str, liked: bool) {
+    LIST.with(|l| match l.try_borrow() {
+        Ok(guard) => content::set_liked_with_list(guard.as_ref(), rows, id, liked),
+        Err(_) => content::set_liked(rows, id, liked),
+    });
 }
 
 fn with_list(f: impl FnOnce(&mut TrackList)) {
@@ -81,6 +109,8 @@ pub fn open(ctx: &Rc<Ctx>, id: &AlbumId) {
     data.set_kind("".into());
     data.set_meta("".into());
     data.set_cover(Default::default());
+    ctx.covers
+        .single(PageKind::Album, COVER_SLOT, "", HEADER_COVER, |_| {});
     data.set_wash_dark(Default::default());
     data.set_wash_light(Default::default());
     data.set_compilation(false);
@@ -154,34 +184,29 @@ pub fn open(ctx: &Rc<Ctx>, id: &AlbumId) {
                 let weak = ui.as_weak();
                 let wanted = data.get_id();
                 let (c, cover) = (ctx.clone(), url.clone());
-                ctx.covers.load(url, HEADER_COVER, move |img| {
-                    let Some(ui) = weak.upgrade() else { return };
-                    let data = ui.global::<AlbumData>();
-                    if data.get_id() != wanted {
-                        return;
-                    }
-                    // The rows show no covers, but the song menu shows the album's.
-                    let rows = data.get_tracks();
-                    for i in 0..rows.row_count() {
-                        if let Some(mut row) = rows.row_data(i) {
-                            row.cover = img.clone();
-                            rows.set_row_data(i, row);
-                        }
-                    }
-                    let wash_weak = ui.as_weak();
-                    let wash_wanted = wanted.clone();
-                    follow::washes(&c, &cover, &img, move |w| {
-                        let Some(ui) = wash_weak.upgrade() else {
-                            return;
-                        };
+                ctx.covers
+                    .single(PageKind::Album, COVER_SLOT, url, HEADER_COVER, move |img| {
+                        let Some(ui) = weak.upgrade() else { return };
                         let data = ui.global::<AlbumData>();
-                        if data.get_id() == wash_wanted {
-                            data.set_wash_dark(w.dark);
-                            data.set_wash_light(w.light);
+                        if data.get_id() != wanted {
+                            return;
                         }
+                        if img.size().width > 0 {
+                            let wash_weak = ui.as_weak();
+                            let wash_wanted = wanted.clone();
+                            follow::washes(&c, &cover, &img, move |w| {
+                                let Some(ui) = wash_weak.upgrade() else {
+                                    return;
+                                };
+                                let data = ui.global::<AlbumData>();
+                                if data.get_id() == wash_wanted {
+                                    data.set_wash_dark(w.dark);
+                                    data.set_wash_light(w.light);
+                                }
+                            });
+                        }
+                        data.set_cover(img);
                     });
-                    data.set_cover(img);
-                });
             }
         },
     );

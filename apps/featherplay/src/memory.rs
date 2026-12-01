@@ -40,6 +40,9 @@ const EVERY: Duration = Duration::from_secs(60);
 /// How long a hidden window keeps what a quick restore draws with: the shown page's covers and
 /// its GPU surface.
 pub const KEEP_FOR_RESTORE: Duration = Duration::from_secs(30);
+/// Delay after dropping the GPU surface before running a follow-up heap compaction: the D3D12
+/// driver releases its private heaps asynchronously ~7-10 s after device teardown.
+const COMPACT_AFTER_GPU_DROP: Duration = Duration::from_secs(12);
 
 thread_local! {
     /// The window shows nothing (minimised or in the tray).
@@ -50,6 +53,8 @@ thread_local! {
     static LOG_TIMER: Timer = Timer::default();
     /// Lets go of what's kept for a quick restore `KEEP_FOR_RESTORE` after the window was hidden.
     static KEEP_TIMER: Timer = Timer::default();
+    /// Compacts process heaps once D3D12's asynchronous teardown finishes after `let_go_of_kept`.
+    static COMPACT_TIMER: Timer = Timer::default();
     /// The GPU surface and its device went while the window was hidden (`let_go_of_kept`),
     /// and the way back hasn't started making the device again yet (`restoring`).
     static DEVICE_GONE: Cell<bool> = const { Cell::new(false) };
@@ -70,10 +75,13 @@ pub fn hidden(ctx: &Ctx, hidden: bool) {
     crate::prepare::hidden(ctx, hidden);
     if hidden {
         gpu_went(false);
+        COMPACT_TIMER.with(Timer::stop);
+        crate::bar::stop_timer_if_hidden();
         let before = private_bytes();
         ctx.covers.show(None);
         crate::pages::ahead::clear();
         if let Some(ui) = ctx.window() {
+            crate::pages::now_playing::release_backdrop(&ui);
             release_drawing(ui.window());
         }
         KEEP_TIMER.with(|t| t.start(TimerMode::SingleShot, KEEP_FOR_RESTORE, let_go_of_kept));
@@ -86,17 +94,27 @@ pub fn hidden(ctx: &Ctx, hidden: bool) {
     } else {
         restoring();
         KEEP_TIMER.with(Timer::stop);
+        COMPACT_TIMER.with(Timer::stop);
         // The covers the page kept draw in the first frame; those it let go of (cards never
         // drawn) are decoded after it, not beside the GPU's start and that frame.
-        ctx.covers
-            .later(|| ctx.covers.show(Some(ctx.current_page().kind())));
+        ctx.covers.later(|| {
+            let page = ctx.current_page().kind();
+            ctx.covers.show(Some(page));
+            crate::pages::content::restore_active_page_covers(ctx, page);
+            crate::queue_panel::restore_covers(ctx);
+            crate::sidebar::restore_covers(ctx);
+            crate::pages::now_playing::restore_related_covers(ctx);
+            crate::pages::explore::restore_covers(ctx);
+        });
         if let Some(ui) = ctx.window() {
             resume_drawing(ui.window());
         }
-        // The bar's clock stopped while nothing showed the time, and Home's band didn't
-        // follow the player.
+        // The bar's clock stopped while nothing showed the time, cover extraction waited while
+        // hidden, and Home's band didn't follow the player.
         if let Some(ctx) = Ctx::get() {
+            crate::pages::now_playing::restore_backdrop(&ctx);
             crate::bar::showing(&ctx);
+            crate::follow::showing(&ctx);
             crate::pages::home::shown_again(&ctx);
         }
     }
@@ -122,12 +140,31 @@ fn let_go_of_kept() {
     }
     let Some(ctx) = Ctx::get() else { return };
     let before = private_bytes();
+    let page = ctx.current_page().kind();
     ctx.covers.let_go();
+    crate::pages::content::release_other_pages(Some(page));
+    crate::pages::content::release_active_page_off_gpu(page);
+    crate::queue_panel::release_covers(&ctx);
+    crate::sidebar::release_covers(&ctx);
+    crate::pages::now_playing::release_memory(&ctx);
+    crate::pages::explore::release_memory(&ctx);
+    ctx.send(crate::controller::Action::TrimMemory);
     if crate::app::gpu_may_draw()
         && let Some(ui) = ctx.window()
     {
+        i_slint_renderer_skia::drop_gpu_on_next_zero_resize();
         release_drawing(ui.window());
+        i_slint_renderer_skia::discard_prepared_gpu();
         gpu_went(true);
+        // D3D12 releases its driver heaps asynchronously ~7-10 s after device drop; run a
+        // follow-up heap compaction once that settles if the window is still hidden.
+        COMPACT_TIMER.with(|t| {
+            t.start(TimerMode::SingleShot, COMPACT_AFTER_GPU_DROP, || {
+                if is_hidden() {
+                    compact_heaps();
+                }
+            });
+        });
     }
     compact_heaps();
     log!(
@@ -141,6 +178,12 @@ fn let_go_of_kept() {
 fn gpu_went(went: bool) {
     DEVICE_GONE.set(went);
     GROUND_DUE.set(went);
+}
+
+/// Called when a live GPU surface has been created (`app::drawn_with`): clears `DEVICE_GONE` so a
+/// later `restoring()` cannot spawn an orphaned background `prepare_gpu()` beside the live device.
+pub fn gpu_rebuilt() {
+    DEVICE_GONE.set(false);
 }
 
 /// Whether the GPU device went and isn't being made again yet; asked once.
@@ -158,6 +201,9 @@ fn ground_due() -> bool {
 /// gets on with the restore; the surface `resume_drawing` makes takes it.
 pub fn restoring() {
     if device_due() {
+        i_slint_renderer_skia::warm_visual_effects(
+            crate::pages::settings::frosted_glass() || crate::pages::settings::lyrics_effects(),
+        );
         i_slint_renderer_skia::prepare_gpu();
     }
 }
@@ -264,5 +310,10 @@ mod tests {
         gpu_went(false);
         assert!(!device_due());
         assert!(!ground_due());
+        // If a live GPU surface was already rebuilt before `restoring()`, `device_due()` is cleared.
+        gpu_went(true);
+        gpu_rebuilt();
+        assert!(!device_due());
+        assert!(ground_due());
     }
 }

@@ -57,6 +57,8 @@ const PARALLEL_DECODES: usize = 4;
 static DECODING: Semaphore = Semaphore::const_new(PARALLEL_DECODES);
 /// A cover bigger than this is refused.
 const MAX_BYTES: usize = 8 * 1024 * 1024;
+/// Minimum age before a disk cache hit reopens the file to refresh its modified time.
+const MTIME_REFRESH_INTERVAL: Duration = Duration::from_secs(12 * 60 * 60);
 /// Sizes requested from the image CDN; the smallest one that covers the display is used.
 const BUCKETS: [u32; 4] = [120, 226, 544, 1200];
 /// Card covers handed over each tick of the pacer, and the tick: a frame at 240 Hz.
@@ -130,12 +132,16 @@ enum Holder {
         width: u32,
         height: u32,
     },
-    /// One cover in a property (`slot` names it; a new one replaces the last).
+    /// One cover in a property (`slot` names it; a new one replaces the last). `current` tracks
+    /// the image currently held in that property so visible GPU-backed single covers survive
+    /// `show(None)` / `let_go` just like `Cards` covers, while off-page and off-screen singles
+    /// are still released.
     Single {
         slot: &'static str,
         url: String,
         size: Single,
         set: Rc<dyn Fn(Image)>,
+        current: Rc<RefCell<Option<Image>>>,
     },
 }
 
@@ -230,12 +236,13 @@ impl Covers {
     /// again.
     pub fn show(&self, page: Option<PageKind>) {
         let before = self.0.shown.replace(page);
-        if page.is_some() {
-            self.0.bare.set(false);
+        let was_bare = if page.is_some() {
+            self.0.bare.replace(false)
         } else {
             let keep = before.map(|p| self.keys_of(p)).unwrap_or_default();
             self.0.memory.borrow_mut().retain(&keep);
-        }
+            false
+        };
         if before == page {
             return;
         }
@@ -248,10 +255,18 @@ impl Covers {
             held.retain(|h| h.what.alive());
             held.iter().map(|h| (h.page, h.what.clone())).collect()
         };
+        // After a >30 s hide (`was_bare`), a GPU window kept its visible on-screen covers and only
+        // refills clipped off-screen cards: deliver them directly as they decode without arming
+        // the 4 ms pacer timer.
+        let direct_offscreen = was_bare
+            && page.is_some_and(|p| {
+                held.iter()
+                    .any(|(owner, what)| *owner == p && what.has_kept_cover())
+            });
         let kept = if page.is_none() { before } else { None };
         for (owner, what) in held {
             if Some(owner) == page {
-                what.refill(self, owner, false);
+                what.refill(self, owner, false, direct_offscreen);
             } else if Some(owner) == kept && !what.is_banner() {
                 what.release(&self.0, |cover, key| {
                     i_slint_renderer_skia::is_cover_on_gpu(cover)
@@ -302,6 +317,18 @@ impl Covers {
         self.cards_sized(page, model, urls, px, px);
     }
 
+    /// As `cards`, for a sparse list of `(row_index, url)` pairs (e.g. newly scrolled-into-view
+    /// cards): inspects only those rows instead of scanning the entire model.
+    pub fn cards_indices(
+        &self,
+        page: PageKind,
+        model: &Rc<VecModel<CardItem>>,
+        items: Vec<(usize, String)>,
+        px: u32,
+    ) {
+        self.cards_indices_sized(page, model, items, px, px);
+    }
+
     /// As `cards`, 16:9 at `width` logical pixels wide (centre-cropped, so a 4:3 video
     /// thumbnail loses its letterbox): video tiles.
     pub fn cards_wide(
@@ -322,16 +349,34 @@ impl Covers {
         width: u32,
         height: u32,
     ) {
-        let mut asked: HashMap<SharedString, String> = HashMap::new();
-        for (i, url) in urls.into_iter().enumerate() {
-            if let (Some(url), Some(row)) = (url, model.row_data(i)) {
-                asked.insert(row.id, url);
+        let items: Vec<(usize, String)> = urls
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, url)| Some((i, url?)))
+            .collect();
+        self.cards_indices_sized(page, model, items, width, height);
+    }
+
+    fn cards_indices_sized(
+        &self,
+        page: PageKind,
+        model: &Rc<VecModel<CardItem>>,
+        items: Vec<(usize, String)>,
+        width: u32,
+        height: u32,
+    ) {
+        let mut asked: HashMap<SharedString, String> = HashMap::with_capacity(items.len());
+        let mut rows_to_load: Vec<(usize, CardItem, String)> = Vec::with_capacity(items.len());
+        for (i, url) in items {
+            if let Some(row) = model.row_data(i) {
+                asked.insert(row.id.clone(), url.clone());
+                rows_to_load.push((i, row, url));
             }
         }
         if asked.is_empty() {
             return;
         }
-        let what = {
+        {
             let mut held = self.0.held.borrow_mut();
             held.retain(|h| h.what.alive());
             // More cards for a model already held (a list updated in place) join its entry.
@@ -343,26 +388,72 @@ impl Covers {
                 Some(Held {
                     what: Holder::Cards { urls, .. },
                     ..
-                }) => urls.extend(asked.clone()),
+                }) => urls.extend(asked),
                 _ => held.push(Held {
                     page,
                     what: Holder::Cards {
                         model: Rc::downgrade(model),
-                        urls: asked.clone(),
+                        urls: asked,
                         width,
                         height,
                     },
                 }),
             }
-            Holder::Cards {
-                model: Rc::downgrade(model),
-                urls: asked,
-                width,
-                height,
+        }
+        if self.0.shown.get() == Some(page) {
+            let weak_model = Rc::downgrade(model);
+            for (i, row, url) in rows_to_load {
+                if row.cover.size().width > 0 {
+                    continue;
+                }
+                self.load_card_row(page, &weak_model, i, row.id, &url, width, height, false);
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn load_card_row(
+        &self,
+        page: PageKind,
+        model: &Weak<VecModel<CardItem>>,
+        row_index: usize,
+        id: SharedString,
+        url: &str,
+        width: u32,
+        height: u32,
+        direct: bool,
+    ) {
+        let weak = model.clone();
+        let owner = Rc::downgrade(&self.0);
+        let (size, key) = ((width, height), self.key(url, width, height));
+        let apply = move |img| {
+            let Some(rows) = weak.upgrade() else { return };
+            let Some(inner) = owner.upgrade() else { return };
+            if inner.shown.get() != Some(page) {
+                return;
+            }
+            // Resized or rescaled since: the cards wait for their covers at the new size.
+            if !inner.holds(weak.as_ptr(), size) || inner.key(&key.0, size.0, size.1) != key {
+                inner.memory.borrow_mut().remove(&key);
+                return;
+            }
+            // The row is still the card the cover was asked for.
+            if let Some(mut row) = rows.row_data(row_index)
+                && row.id == id
+            {
+                row.cover = img;
+                rows.set_row_data(row_index, row);
             }
         };
-        if self.0.shown.get() == Some(page) {
-            what.refill(self, page, false);
+        if direct {
+            self.load_sized(url, width, height, move |img| {
+                apply(img);
+                #[cfg(feature = "perf-harness")]
+                crate::perf::mark(crate::perf::Mark::CoverShown);
+            });
+        } else {
+            let done = self.paced(apply);
+            self.load_sized(url, width, height, done);
         }
     }
 
@@ -402,7 +493,7 @@ impl Covers {
             }
         }
         if self.0.shown.get() == Some(page) {
-            what.refill(self, page, true);
+            what.refill(self, page, true, false);
         }
     }
 
@@ -451,12 +542,13 @@ impl Covers {
             url: url.to_string(),
             size,
             set,
+            current: Rc::new(RefCell::new(None)),
         };
         let replaced = {
             let mut held = self.0.held.borrow_mut();
-            let at = held
-                .iter()
-                .position(|h| matches!(&h.what, Holder::Single { slot: s, .. } if *s == slot));
+            let at = held.iter().position(|h| {
+                h.page == page && matches!(&h.what, Holder::Single { slot: s, .. } if *s == slot)
+            });
             let old = at.map(|i| held.remove(i));
             held.push(Held {
                 page,
@@ -481,7 +573,7 @@ impl Covers {
             self.0.memory.borrow_mut().remove(&key);
         }
         if self.0.shown.get() == Some(page) {
-            what.refill(self, page, false);
+            what.refill(self, page, false, false);
         }
     }
 
@@ -505,11 +597,9 @@ impl Covers {
             .map(|h| h.what.clone())
             .collect();
         for what in held {
-            if !matches!(what, Holder::Single { .. }) {
-                what.release(&self.0, |cover, _| {
-                    i_slint_renderer_skia::is_cover_on_gpu(cover)
-                });
-            }
+            what.release(&self.0, |cover, _| {
+                i_slint_renderer_skia::is_cover_on_gpu(cover)
+            });
         }
     }
 
@@ -548,7 +638,7 @@ impl Covers {
             .map(|h| h.what.clone())
             .collect();
         for what in held {
-            what.refill(self, page, true);
+            what.refill(self, page, true, false);
         }
     }
 
@@ -810,8 +900,23 @@ impl Holder {
         )
     }
 
-    /// Lets the covers go, but the cards' that `keep` says, given a cover and its key (a
-    /// single cover always goes): the cards keep their places, empty.
+    /// Whether this holder already keeps at least one cover (e.g. visible GPU-drawn covers kept
+    /// across `let_go`).
+    fn has_kept_cover(&self) -> bool {
+        match self {
+            Holder::Cards { model, .. } => model.upgrade().is_some_and(|rows| {
+                (0..rows.row_count())
+                    .any(|i| rows.row_data(i).is_some_and(|r| r.cover.size().width > 0))
+            }),
+            Holder::Single { current, .. } => current
+                .borrow()
+                .as_ref()
+                .is_some_and(|img| img.size().width > 0),
+        }
+    }
+
+    /// Lets the covers go, except those `keep` says to keep (given the cover and its key): cards
+    /// keep their places empty, and single covers are cleared when not kept.
     fn release(&self, inner: &Inner, keep: impl Fn(&Image, &Key) -> bool) {
         match self {
             Holder::Cards {
@@ -832,14 +937,31 @@ impl Holder {
                     }
                 }
             }
-            Holder::Single { set, .. } => set(Image::default()),
+            Holder::Single {
+                url,
+                size,
+                set,
+                current,
+                ..
+            } => {
+                let should_keep = current.borrow().as_ref().is_some_and(|img| {
+                    img.size().width > 0 && keep(img, &inner.single_key(url, *size))
+                });
+                if !should_keep {
+                    *current.borrow_mut() = None;
+                    set(Image::default());
+                }
+            }
         }
     }
 
     /// Asks again for the covers `release` let go (or that were never loaded), or with
-    /// `again` for every card's (`Covers::resize_cards`); an answer that comes after the page
-    /// has gone again, or for a size the cards no longer show at, is dropped.
-    fn refill(&self, covers: &Covers, page: PageKind, again: bool) {
+    /// `again` for every cover (`Covers::resize_cards`, `Covers::ask_again`); an answer that
+    /// comes after the page has gone again, or for a size the covers no longer show at, is
+    /// dropped. When `direct` is true (off-screen refill after a GPU restore whose visible covers
+    /// are already shown), covers are applied directly as they decode instead of going through
+    /// the 4 ms pacer.
+    fn refill(&self, covers: &Covers, page: PageKind, again: bool, direct: bool) {
         let owner = Rc::downgrade(&covers.0);
         let showing = move || {
             owner
@@ -864,46 +986,35 @@ impl Holder {
                     if row.cover.size().width > 0 && !again {
                         continue;
                     }
-                    let weak = model.clone();
-                    let id = row.id.clone();
-                    let showing = showing.clone();
-                    let owner = Rc::downgrade(&covers.0);
-                    let (size, key) = ((*width, *height), covers.key(url, *width, *height));
-                    let done = covers.paced(move |img| {
-                        let Some(rows) = weak.upgrade() else { return };
-                        if !showing() {
-                            return;
-                        }
-                        // Resized or rescaled since: the cards wait for their covers at the new
-                        // size.
-                        if let Some(inner) = owner.upgrade()
-                            && (!inner.holds(weak.as_ptr(), size)
-                                || inner.key(&key.0, size.0, size.1) != key)
-                        {
-                            inner.memory.borrow_mut().remove(&key);
-                            return;
-                        }
-                        // The row is still the card the cover was asked for.
-                        if let Some(mut row) = rows.row_data(i)
-                            && row.id == id
-                        {
-                            row.cover = img;
-                            rows.set_row_data(i, row);
-                        }
-                    });
-                    covers.load_sized(url, *width, *height, done);
+                    covers.load_card_row(page, model, i, row.id, url, *width, *height, direct);
                 }
             }
-            Holder::Single { url, size, set, .. } => {
+            Holder::Single {
+                url,
+                size,
+                set,
+                current,
+                ..
+            } => {
+                if !again
+                    && current
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|img| img.size().width > 0)
+                {
+                    return;
+                }
                 let set = set.clone();
+                let current_slot = current.clone();
                 let (owner, key) = (Rc::downgrade(&covers.0), covers.single_key(url, *size));
                 let size = *size;
                 covers.load_single(url, size, move |img| {
                     // Rescaled since: the one at the new scale is on its way.
-                    let current = owner
+                    let current_scale = owner
                         .upgrade()
                         .is_some_and(|i| i.single_key(&key.0, size) == key);
-                    if showing() && current {
+                    if showing() && current_scale {
+                        *current_slot.borrow_mut() = Some(img.clone());
                         set(img);
                     }
                 });
@@ -936,33 +1047,50 @@ async fn fetch(
     height: u32,
     shape: Shape,
 ) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
-    let bytes = match &fixtures {
-        Some(f) => {
-            let path = f
-                .cover_file(&url)
-                .ok_or("not among the design covers")?
-                .to_path_buf();
-            off_thread(move || std::fs::read(path))
-                .await?
-                .map_err(|e| e.to_string())?
-        }
-        None => {
-            disk.get(&sized_url(&url, bucket(width.max(height))))
-                .await?
-        }
-    };
-    off_thread(move || {
-        #[cfg(feature = "perf-harness")]
-        let started = std::time::Instant::now();
-        let decoded = match shape {
-            Shape::Centre => decode(&bytes, width, height),
-            Shape::Banner(ground) => decode_banner(&bytes, width, height, ground),
+    if let Some(f) = fixtures {
+        let path = f
+            .cover_file(&url)
+            .ok_or("not among the design covers")?
+            .to_path_buf();
+        return off_thread(move || {
+            let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+            decode_timed(&bytes, width, height, shape)
+        })
+        .await?;
+    }
+    let sized = sized_url(&url, bucket(width.max(height)));
+    let name = file_name(&sized);
+    let cache = disk.clone();
+    let key = name.clone();
+    let hit = off_thread(move || {
+        let Some(bytes) = cache.read(&key) else {
+            return Ok(None);
         };
-        #[cfg(feature = "perf-harness")]
-        crate::perf::decoded(started.elapsed().as_secs_f64() * 1000.0);
-        decoded
+        decode_timed(&bytes, width, height, shape).map(Some)
     })
-    .await?
+    .await??;
+    if let Some(decoded) = hit {
+        return Ok(decoded);
+    }
+    let bytes = disk.download(&name, &sized).await?;
+    off_thread(move || decode_timed(&bytes, width, height, shape)).await?
+}
+
+fn decode_timed(
+    bytes: &[u8],
+    width: u32,
+    height: u32,
+    shape: Shape,
+) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+    #[cfg(feature = "perf-harness")]
+    let started = std::time::Instant::now();
+    let decoded = match shape {
+        Shape::Centre => decode(bytes, width, height),
+        Shape::Banner(ground) => decode_banner(bytes, width, height, ground),
+    };
+    #[cfg(feature = "perf-harness")]
+    crate::perf::decoded(started.elapsed().as_secs_f64() * 1000.0);
+    decoded
 }
 
 /// `work` on tokio's blocking pool, at most `PARALLEL_DECODES` at once.
@@ -1050,10 +1178,15 @@ fn decode_banner(
     let g = [(ground >> 16) & 0xFF, (ground >> 8) & 0xFF, ground & 0xFF].map(|c| c as f32);
     for (y, row) in pixels.chunks_exact_mut(width as usize * 4).enumerate() {
         let a = banner_fade((y as f32 + 0.5) / height as f32);
+        let inv = 1.0 - a;
+        let lut: [[u8; 256]; 3] = std::array::from_fn(|ch| {
+            let ga = g[ch] * a;
+            std::array::from_fn(|v| (v as f32 * inv + ga).round() as u8)
+        });
         for px in row.as_chunks_mut::<4>().0 {
-            for (c, g) in px[..3].iter_mut().zip(g) {
-                *c = (f32::from(*c) * (1.0 - a) + g * a).round() as u8;
-            }
+            px[0] = lut[0][px[0] as usize];
+            px[1] = lut[1][px[1] as usize];
+            px[2] = lut[2][px[2] as usize];
             px[3] = 255;
         }
     }
@@ -1220,13 +1353,74 @@ impl Memory {
     }
 }
 
+type DownloadResult = Result<Arc<[u8]>, String>;
+type InFlightReceiver = tokio::sync::watch::Receiver<Option<DownloadResult>>;
+
 /// Downloaded files, named by the SHA-256 of their URL. A hit refreshes the file's
-/// modified time, which is the LRU order.
+/// modified time (throttled to `MTIME_REFRESH_INTERVAL`), which is the LRU order.
 struct DiskCache {
     dir: PathBuf,
-    client: reqwest::Client,
+    client: featherplay_proxy::Fresh,
     permits: Semaphore,
+    /// Serialises background disk writes and the first lazy `scan()` off the `DECODING` pool.
+    write_gate: Semaphore,
+    /// Covers currently being downloaded over HTTP, keyed by cache filename, so concurrent
+    /// requests mapping to the same CDN bucket share a single network download.
+    in_flight: Mutex<HashMap<String, InFlightReceiver>>,
+    /// Covers queued or currently being persisted, by file name, to deduplicate concurrent writes
+    /// and serve immediate reads before the atomic rename completes.
+    writing: Mutex<HashMap<String, Arc<[u8]>>>,
     index: Mutex<Option<Index>>,
+}
+
+/// Removes an in-flight key from `DiskCache::in_flight` when its download finishes, cancels,
+/// or panics.
+struct InFlightDownload {
+    disk: Arc<DiskCache>,
+    name: String,
+}
+
+impl Drop for InFlightDownload {
+    fn drop(&mut self) {
+        self.disk
+            .in_flight
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&self.name);
+    }
+}
+
+/// Bytes returned by `DiskCache::read`: either read from disk or shared from an in-flight write.
+enum CachedBytes {
+    Owned(Vec<u8>),
+    Shared(Arc<[u8]>),
+}
+
+impl std::ops::Deref for CachedBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            CachedBytes::Owned(v) => v,
+            CachedBytes::Shared(a) => a,
+        }
+    }
+}
+
+/// Removes an in-flight key from `DiskCache::writing` when its persistence task finishes or cancels.
+struct InFlightWrite {
+    disk: Arc<DiskCache>,
+    name: String,
+}
+
+impl Drop for InFlightWrite {
+    fn drop(&mut self) {
+        self.disk
+            .writing
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&self.name);
+    }
 }
 
 #[derive(Default)]
@@ -1239,53 +1433,128 @@ impl DiskCache {
     fn new(dir: PathBuf) -> DiskCache {
         DiskCache {
             dir,
-            client: featherplay_proxy::client()
-                .timeout(std::time::Duration::from_secs(20))
-                .build()
-                .unwrap_or_else(|e| {
-                    log!("covers: no HTTP client ({e}); covers come from the disk only");
-                    featherplay_proxy::offline()
-                }),
+            client: featherplay_proxy::Fresh::or_offline(|| {
+                featherplay_proxy::client()
+                    .timeout(std::time::Duration::from_secs(20))
+                    .pool_max_idle_per_host(4)
+                    .pool_idle_timeout(Duration::from_secs(30))
+                    .build()
+            }),
             permits: Semaphore::new(PARALLEL_FETCHES),
+            write_gate: Semaphore::new(1),
+            in_flight: Mutex::new(HashMap::new()),
+            writing: Mutex::new(HashMap::new()),
             index: Mutex::new(None),
         }
     }
 
-    /// From disk, or downloaded once and stored.
-    async fn get(self: &Arc<Self>, url: &str) -> Result<Vec<u8>, String> {
-        let name = file_name(url);
-        let this = self.clone();
-        let n = name.clone();
-        let hit = off_thread(move || this.read(&n)).await?;
-        if let Some(bytes) = hit {
-            return Ok(bytes);
+    /// Downloads `url` under `name`, deduplicating concurrent requests for the same cache key
+    /// and persisting the bytes once on success.
+    async fn download(self: &Arc<Self>, name: &str, url: &str) -> DownloadResult {
+        self.download_with(name, || self.fetch_bytes(url)).await
+    }
+
+    /// Deduplicates an in-flight download for `name` across concurrent callers. If the leader
+    /// is cancelled or panics before sending a result, its drop guard removes the entry and
+    /// waiting followers loop to retry cleanly.
+    async fn download_with<F, Fut>(self: &Arc<Self>, name: &str, mut run: F) -> DownloadResult
+    where
+        F: FnMut() -> Fut,
+        Fut: std::future::Future<Output = DownloadResult>,
+    {
+        loop {
+            let role = {
+                let mut in_flight = self.in_flight.lock().unwrap_or_else(|p| p.into_inner());
+                if let Some(rx) = in_flight.get(name) {
+                    Err(rx.clone())
+                } else if let Some(bytes) = self
+                    .writing
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .get(name)
+                    .cloned()
+                {
+                    return Ok(bytes);
+                } else {
+                    let (tx, rx) = tokio::sync::watch::channel(None);
+                    in_flight.insert(name.to_owned(), rx);
+                    Ok(tx)
+                }
+            };
+            match role {
+                Ok(tx) => {
+                    let guard = InFlightDownload {
+                        disk: self.clone(),
+                        name: name.to_owned(),
+                    };
+                    let result = run().await;
+                    if let Ok(ref bytes) = result {
+                        self.persist(name.to_owned(), bytes.clone());
+                    }
+                    drop(guard);
+                    let _ = tx.send(Some(result.clone()));
+                    return result;
+                }
+                Err(mut rx) => {
+                    if let Ok(val) = rx.wait_for(Option::is_some).await
+                        && let Some(result) = val.clone()
+                    {
+                        return result;
+                    }
+                }
+            }
         }
-        let bytes = {
-            let _permit = self.permits.acquire().await.map_err(|e| e.to_string())?;
-            let resp = self
-                .client
-                .get(url)
-                .send()
-                .await
-                .map_err(|e| format!("fetch: {}", e.without_url()))?;
-            if !resp.status().is_success() {
-                return Err(format!("fetch: HTTP {}", resp.status().as_u16()));
+    }
+
+    /// Performs a single HTTP download of `url`, bounded by `PARALLEL_FETCHES` and `MAX_BYTES`.
+    async fn fetch_bytes(&self, url: &str) -> DownloadResult {
+        let _permit = self.permits.acquire().await.map_err(|e| e.to_string())?;
+        let resp = self
+            .client
+            .client()
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| format!("fetch: {}", e.without_url()))?;
+        if !resp.status().is_success() {
+            return Err(format!("fetch: HTTP {}", resp.status().as_u16()));
+        }
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("fetch: {}", e.without_url()))?;
+        if bytes.len() > MAX_BYTES {
+            return Err(format!("{} bytes, too big", bytes.len()));
+        }
+        Ok(Arc::from(bytes.as_ref()))
+    }
+
+    /// Persists `bytes` under `name` in the background, off the `DECODING` pool and deduplicated
+    /// per hash key.
+    fn persist(self: &Arc<Self>, name: String, bytes: Arc<[u8]>) {
+        {
+            let mut writing = self.writing.lock().unwrap_or_else(|p| p.into_inner());
+            if writing.contains_key(&name) {
+                return;
             }
-            let bytes = resp
-                .bytes()
-                .await
-                .map_err(|e| format!("fetch: {}", e.without_url()))?;
-            if bytes.len() > MAX_BYTES {
-                return Err(format!("{} bytes, too big", bytes.len()));
-            }
-            bytes
+            writing.insert(name.clone(), bytes.clone());
+        }
+        let guard = InFlightWrite {
+            disk: self.clone(),
+            name: name.clone(),
         };
-        // The response's buffer is shared with the write, not copied for it, and handed back
-        // as it is once the write lets go of it.
         let this = self.clone();
-        let stored = bytes.clone();
-        off_thread(move || this.write(&name, &stored)).await?;
-        Ok(Vec::from(bytes))
+        featherplay_controller::task::spawn_detached(async move {
+            let _guard = guard;
+            let Ok(_permit) = this.write_gate.acquire().await else {
+                return;
+            };
+            let disk = this.clone();
+            let _ = featherplay_controller::task::blocking(move || {
+                disk.write(&name, &bytes);
+            })
+            .await;
+        });
     }
 
     /// The index, `None` until it's scanned. A panic while it was held may have left its
@@ -1299,30 +1568,48 @@ impl DiskCache {
         })
     }
 
-    /// A hit, its modified time refreshed through the handle it was read with. The index is
-    /// brought up to date only if it has been scanned: a scan reads that time from the disk, so
-    /// a session whose covers all come from the disk never scans the folder (6,000 files at
-    /// the cap) nor keeps its index.
-    fn read(&self, name: &str) -> Option<Vec<u8>> {
+    /// A hit, read read-only; its modified time is refreshed only when older than
+    /// `MTIME_REFRESH_INTERVAL`, avoiding a write-open on every hit. The index is brought up to
+    /// date only if it has been scanned: a scan reads that time from the disk, so a session whose
+    /// covers all come from the disk never scans the folder (6,000 files at the cap) nor keeps its
+    /// index.
+    fn read(&self, name: &str) -> Option<CachedBytes> {
         use std::io::Read;
 
+        if let Some(bytes) = self
+            .writing
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(name)
+            .cloned()
+        {
+            return Some(CachedBytes::Shared(bytes));
+        }
         let path = self.dir.join(name);
+        let mut f = std::fs::File::open(&path).ok()?;
+        let meta = f.metadata().ok();
+        let cap = meta
+            .as_ref()
+            .and_then(|m| usize::try_from(m.len()).ok())
+            .map_or(0, |n| n.min(MAX_BYTES + 1));
+        let mut bytes = Vec::with_capacity(cap);
+        f.read_to_end(&mut bytes).ok()?;
+        drop(f);
+
         let now = SystemTime::now();
-        let bytes = match std::fs::File::options().read(true).write(true).open(&path) {
-            Ok(mut f) => {
-                let mut bytes = Vec::new();
-                f.read_to_end(&mut bytes).ok()?;
-                let _ = f.set_modified(now);
-                bytes
-            }
-            Err(_) => std::fs::read(&path).ok()?,
-        };
-        if let Some(index) = self.index().as_mut()
+        let stale = meta.and_then(|m| m.modified().ok()).is_some_and(|t| {
+            now.duration_since(t)
+                .is_ok_and(|age| age >= MTIME_REFRESH_INTERVAL)
+        });
+        if stale
+            && let Ok(wf) = std::fs::File::options().write(true).open(&path)
+            && wf.set_modified(now).is_ok()
+            && let Some(index) = self.index().as_mut()
             && let Some(entry) = index.files.get_mut(name)
         {
             entry.1 = now;
         }
-        Some(bytes)
+        Some(CachedBytes::Owned(bytes))
     }
 
     fn write(&self, name: &str, bytes: &[u8]) {
@@ -1335,6 +1622,13 @@ impl DiskCache {
         if std::fs::write(&tmp, bytes).is_err() || std::fs::rename(&tmp, &path).is_err() {
             let _ = std::fs::remove_file(&tmp);
             return;
+        }
+        if self.index().is_none() {
+            let scanned = self.scan();
+            let mut index = self.index();
+            if index.is_none() {
+                *index = Some(scanned);
+            }
         }
         let mut index = self.index();
         let index = index.get_or_insert_with(|| self.scan());
@@ -1409,3 +1703,242 @@ fn file_name(url: &str) -> String {
 mod resize;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod disk_tests {
+    use super::*;
+
+    /// Fresh hits open read-only and leave mtime untouched; hits older than 12 hours refresh mtime.
+    #[test]
+    fn read_throttles_mtime_refresh_to_twelve_hours() {
+        let Some(dir) = crate::testing::scratch("covers-mtime-throttle") else {
+            return;
+        };
+        let fresh_path = dir.join("fresh.img");
+        let stale_path = dir.join("stale.img");
+        std::fs::write(&fresh_path, b"fresh").unwrap();
+        std::fs::write(&stale_path, b"stale").unwrap();
+
+        let now = SystemTime::now();
+        let fresh_time = now - Duration::from_secs(60 * 60);
+        let stale_time = now - (MTIME_REFRESH_INTERVAL + Duration::from_secs(60 * 60));
+        std::fs::File::options()
+            .write(true)
+            .open(&fresh_path)
+            .unwrap()
+            .set_modified(fresh_time)
+            .unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&stale_path)
+            .unwrap()
+            .set_modified(stale_time)
+            .unwrap();
+        let fresh_before = std::fs::metadata(&fresh_path).unwrap().modified().unwrap();
+        let stale_before = std::fs::metadata(&stale_path).unwrap().modified().unwrap();
+
+        let orig_perms = std::fs::metadata(&fresh_path).unwrap().permissions();
+        let mut perms = orig_perms.clone();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&fresh_path, perms).unwrap();
+
+        let cache = DiskCache::new(dir.clone());
+        let fresh_read = cache.read("fresh.img");
+        let stale_read = cache.read("stale.img");
+
+        let fresh_after = std::fs::metadata(&fresh_path).unwrap().modified().unwrap();
+        let stale_after = std::fs::metadata(&stale_path).unwrap().modified().unwrap();
+
+        let _ = std::fs::set_permissions(&fresh_path, orig_perms);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(fresh_read.as_deref(), Some(&b"fresh"[..]));
+        assert_eq!(stale_read.as_deref(), Some(&b"stale"[..]));
+        assert_eq!(fresh_after, fresh_before, "fresh hit must not bump mtime");
+        assert!(stale_after > stale_before, "stale hit must bump mtime");
+    }
+
+    /// Background persistence deduplicates in-flight keys, serves reads immediately before rename,
+    /// and atomically writes the file and updates the index once released.
+    #[tokio::test]
+    async fn persist_deduplicates_serves_in_flight_and_writes_atomically() {
+        let Some(dir) = crate::testing::scratch("covers-async-persist") else {
+            return;
+        };
+        let cache = Arc::new(DiskCache::new(dir.clone()));
+
+        let hold = cache.write_gate.acquire().await.unwrap();
+        cache.persist("dup.img".into(), Arc::from(&b"first"[..]));
+        cache.persist("dup.img".into(), Arc::from(&b"second"[..]));
+
+        assert_eq!(
+            cache.read("dup.img").as_deref(),
+            Some(&b"first"[..]),
+            "in-flight write is immediately readable and deduplicated"
+        );
+        assert!(
+            !dir.join("dup.img").exists(),
+            "write waits on background gate off the decode path"
+        );
+
+        drop(hold);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while !cache.writing.lock().unwrap().is_empty() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "background persist timed out"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+
+        let on_disk = std::fs::read(dir.join("dup.img")).unwrap();
+        let part_exists = dir.join("dup.img.part").exists();
+        let indexed = cache.index.lock().unwrap().as_ref().map(|i| i.total);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(on_disk, b"first");
+        assert!(!part_exists, "atomic rename leaves no .part file");
+        assert_eq!(indexed, Some(5));
+    }
+
+    /// Concurrent requests mapping to the same cache filename share one HTTP download, and a
+    /// cancelled leader cleans up its in-flight slot so a waiting follower retries and succeeds.
+    #[tokio::test]
+    async fn download_deduplicates_concurrent_requests_and_recovers_from_cancel() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let Some(dir) = crate::testing::scratch("covers-inflight-dedup") else {
+            return;
+        };
+        let cache = Arc::new(DiskCache::new(dir.clone()));
+
+        // 1. Three concurrent requests share a single fetch.
+        let calls = Arc::new(AtomicUsize::new(0));
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let started = Arc::new(tokio::sync::Notify::new());
+
+        let mut handles = Vec::new();
+        for _ in 0..3 {
+            let cache = cache.clone();
+            let calls = calls.clone();
+            let gate = gate.clone();
+            let started = started.clone();
+            handles.push(tokio::spawn(async move {
+                cache
+                    .download_with("shared.img", || {
+                        let calls = calls.clone();
+                        let gate = gate.clone();
+                        let started = started.clone();
+                        async move {
+                            calls.fetch_add(1, Ordering::SeqCst);
+                            started.notify_one();
+                            gate.notified().await;
+                            Ok(Arc::from(&b"cover-bytes"[..]))
+                        }
+                    })
+                    .await
+            }));
+        }
+
+        started.notified().await;
+        // Let the other two tasks attach as followers before releasing the leader.
+        tokio::task::yield_now().await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "only one leader fetches");
+        gate.notify_waiters();
+
+        for h in handles {
+            let bytes = h.await.unwrap().unwrap();
+            assert_eq!(bytes.as_ref(), b"cover-bytes");
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(cache.in_flight.lock().unwrap().is_empty());
+
+        // 2. If the leader is cancelled mid-flight, its Drop guard clears the slot and the
+        // follower retries cleanly.
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let leader_started = Arc::new(tokio::sync::Notify::new());
+
+        let c1 = cache.clone();
+        let a1 = attempts.clone();
+        let s1 = leader_started.clone();
+        let leader = tokio::spawn(async move {
+            c1.download_with("cancel.img", || {
+                let a1 = a1.clone();
+                let s1 = s1.clone();
+                async move {
+                    a1.fetch_add(1, Ordering::SeqCst);
+                    s1.notify_one();
+                    std::future::pending::<DownloadResult>().await
+                }
+            })
+            .await
+        });
+
+        leader_started.notified().await;
+
+        let c2 = cache.clone();
+        let a2 = attempts.clone();
+        let follower = tokio::spawn(async move {
+            c2.download_with("cancel.img", || {
+                let a2 = a2.clone();
+                async move {
+                    a2.fetch_add(1, Ordering::SeqCst);
+                    Ok(Arc::from(&b"recovered"[..]))
+                }
+            })
+            .await
+        });
+
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert_eq!(attempts.load(Ordering::SeqCst), 1);
+
+        leader.abort();
+        let _ = leader.await;
+
+        let recovered = follower.await.unwrap().unwrap();
+        assert_eq!(recovered.as_ref(), b"recovered");
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+        assert!(cache.in_flight.lock().unwrap().is_empty());
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while !cache.writing.lock().unwrap().is_empty() {
+            assert!(tokio::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `decode_banner`'s per-row RGB LUT matches direct per-pixel rounding bit-for-bit across all
+    /// 256 channel values.
+    #[test]
+    fn decode_banner_lut_matches_per_pixel_rounding() {
+        let (w, h) = (256u32, 17u32);
+        let img = image::RgbImage::from_fn(w, h, |x, y| {
+            image::Rgb([x as u8, ((x + y * 13) % 256) as u8, (255 - x) as u8])
+        });
+        let mut png = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut png, image::ImageFormat::Png)
+            .expect("png");
+        let png = png.into_inner();
+        let ground = 0x18_24_3C;
+        let g = [(ground >> 16) & 0xFF, (ground >> 8) & 0xFF, ground & 0xFF].map(|c| c as f32);
+
+        let decoded = decode_banner(&png, w, h, ground).expect("banner");
+        let mut expected = fit_banner(&img, w, h).expect("fit");
+        for (y, row) in expected
+            .make_mut_bytes()
+            .chunks_exact_mut(w as usize * 4)
+            .enumerate()
+        {
+            let a = banner_fade((y as f32 + 0.5) / h as f32);
+            for px in row.as_chunks_mut::<4>().0 {
+                for (c, g) in px[..3].iter_mut().zip(g) {
+                    *c = (f32::from(*c) * (1.0 - a) + g * a).round() as u8;
+                }
+                px[3] = 255;
+            }
+        }
+        assert_eq!(decoded.as_bytes(), expected.as_bytes());
+    }
+}
