@@ -19,7 +19,6 @@ use std::fmt;
 use std::ops::Range;
 use std::time::Duration;
 
-use reqwest::redirect::{Attempt, Policy};
 use serde_json::Value;
 
 const BASE: &str = "https://translate.googleapis.com/translate_a";
@@ -95,7 +94,6 @@ impl std::error::Error for Error {}
 /// The Google Translate client. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct Client {
-    http: reqwest::Client,
     base: String,
 }
 
@@ -107,23 +105,8 @@ impl Client {
     /// A client pointed at another endpoint, for tests. `base` stands for the `translate_a`
     /// directory: requests go to `{base}/t` and `{base}/single`.
     pub fn with_base(base: &str) -> Result<Client, Error> {
-        let base_url = reqwest::Url::parse(base).map_err(Error::network)?;
-        let allowed_host = base_url.host_str().map(str::to_owned);
-        let redirects = Policy::custom(move |attempt: Attempt<'_>| {
-            if attempt.url().host_str() == allowed_host.as_deref() && attempt.previous().len() < 3 {
-                attempt.follow()
-            } else {
-                attempt.error("translation redirect to another host refused")
-            }
-        });
-        let http = featherplay_proxy::client()
-            .user_agent(USER_AGENT)
-            .timeout(TIMEOUT)
-            .redirect(redirects)
-            .build()
-            .map_err(Error::network)?;
+        reqwest::Url::parse(base).map_err(Error::network)?;
         Ok(Client {
-            http,
             base: base.trim_end_matches('/').to_owned(),
         })
     }
@@ -204,9 +187,10 @@ impl Client {
         params: &[(&str, &str)],
         form: &[(&str, &str)],
     ) -> Result<String, Error> {
-        let mut response = self
-            .http
+        let mut response = featherplay_proxy::shared_api_client()
             .post(format!("{}/{path}", self.base))
+            .header(reqwest::header::USER_AGENT, USER_AGENT)
+            .timeout(TIMEOUT)
             .query(params)
             .form(form)
             .send()

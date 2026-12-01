@@ -418,9 +418,14 @@ pub fn set(on: bool) {
     }
 }
 
-/// How many times the setting changed this session.
+/// How many times the route changed this session (DoH or custom proxy).
 pub(crate) fn route() -> u64 {
     ROUTE.load(Ordering::Relaxed)
+}
+
+/// Marks a route change so every `crate::Fresh` client rebuilds on its next use.
+pub(crate) fn bump_route() {
+    ROUTE.fetch_add(1, Ordering::Relaxed);
 }
 
 /// A stream URL was resolved: by yt-dlp (`yt_dlp`), its host is looked up by the system

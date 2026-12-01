@@ -2,6 +2,7 @@
 //! featherplay, with a timeout, no cookies and redirects only within the server's own domain;
 //! and one `GET` with a cap on the body, a 404 being no answer.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::{StatusCode, Url, redirect};
@@ -63,36 +64,43 @@ macro_rules! server_error {
 }
 pub(crate) use server_error;
 
-/// A client for the server at `domain` (and its subdomains): its TLS and proxy are
-/// `featherplay_proxy`'s, as for every client; at most two redirects, over HTTPS, within
-/// `domain`.
-pub(crate) fn client(domain: &'static str, timeout: Duration) -> Result<reqwest::Client, String> {
-    featherplay_proxy::client()
-        .user_agent(USER_AGENT)
-        .timeout(timeout)
-        .redirect(redirect::Policy::custom(move |attempt| {
-            let url = attempt.url();
-            let host = url.host_str().unwrap_or_default();
-            let within = host == domain
-                || host
-                    .strip_suffix(domain)
-                    .is_some_and(|sub| sub.ends_with('.'));
-            if attempt.previous().len() >= 2 {
-                attempt.error("too many redirects")
-            } else if url.scheme() != "https" || !within {
-                attempt.error(format!("redirect away from {domain} refused"))
-            } else {
-                attempt.follow()
-            }
-        }))
-        .build()
-        .map_err(|e| e.to_string())
+/// A route-tracking client for the server at `domain` (and its subdomains): its TLS and
+/// proxy are `featherplay_proxy`'s, as for every client; at most two redirects, over HTTPS,
+/// within `domain`, rebuilt automatically when the route or proxy changes.
+pub(crate) fn client(
+    domain: &'static str,
+    timeout: Duration,
+) -> Result<Arc<featherplay_proxy::Fresh>, String> {
+    featherplay_proxy::Fresh::new(move || {
+        featherplay_proxy::client()
+            .user_agent(USER_AGENT)
+            .timeout(timeout)
+            .pool_max_idle_per_host(0)
+            .redirect(redirect::Policy::custom(move |attempt| {
+                let url = attempt.url();
+                let host = url.host_str().unwrap_or_default();
+                let within = host == domain
+                    || host
+                        .strip_suffix(domain)
+                        .is_some_and(|sub| sub.ends_with('.'));
+                if attempt.previous().len() >= 2 {
+                    attempt.error("too many redirects")
+                } else if url.scheme() != "https" || !within {
+                    attempt.error(format!("redirect away from {domain} refused"))
+                } else {
+                    attempt.follow()
+                }
+            }))
+            .build()
+    })
+    .map(Arc::new)
+    .map_err(|e| e.to_string())
 }
 
 /// The body of `GET {base}{path}?{params}`, or `None` on a 404; no more than `max_body` bytes,
 /// read no further than that when the server doesn't say its length.
 pub(crate) async fn get(
-    client: &reqwest::Client,
+    client: &featherplay_proxy::Fresh,
     base: &str,
     path: &str,
     params: &[(&str, &str)],
@@ -101,7 +109,7 @@ pub(crate) async fn get(
     let url = Url::parse_with_params(&format!("{base}{path}"), params)
         .map_err(|e| Failed::Network(e.to_string()))?;
     let net = |e: reqwest::Error| Failed::Network(e.without_url().to_string());
-    let mut response = client.get(url).send().await.map_err(net)?;
+    let mut response = client.client().get(url).send().await.map_err(net)?;
     match response.status() {
         StatusCode::NOT_FOUND => return Ok(None),
         s if !s.is_success() => return Err(Failed::Network(format!("status {s}"))),

@@ -71,13 +71,11 @@ impl ListenBrainzError {
 
 /// A ListenBrainz client for one user token. No `Debug`: it holds the token.
 pub struct ListenBrainz {
-    http: reqwest::Client,
     root: String,
     token: String,
+    timeout: Duration,
 }
 
-/// A connection to ListenBrainz opens in well under a second; after 5 s it isn't coming.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// A call is a few KB each way (a batch of 50 listens at most), so 20 s is room for a
 /// slow link; past it the connection is likely dead, and the listen stays queued.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -101,27 +99,27 @@ impl ListenBrainz {
         root: &str,
         timeout: Duration,
     ) -> Result<ListenBrainz, ListenBrainzError> {
-        let http = featherplay_proxy::client()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(timeout)
-            .user_agent(USER_AGENT)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
         let mut root = root.to_string();
         if !root.ends_with('/') {
             root.push('/');
         }
         Ok(ListenBrainz {
-            http,
             root,
             token: token.trim().to_string(),
+            timeout,
         })
+    }
+
+    fn get(&self, url: String) -> reqwest::RequestBuilder {
+        featherplay_proxy::shared_api_client()
+            .get(url)
+            .header(reqwest::header::USER_AGENT, USER_AGENT)
+            .timeout(self.timeout)
     }
 
     /// `GET validate-token`: the user name the token belongs to.
     pub async fn validate_token(&self) -> Result<String, ListenBrainzError> {
         let response = self
-            .http
             .get(format!("{}validate-token", self.root))
             .header("Authorization", self.auth())
             .send()
@@ -155,7 +153,7 @@ impl ListenBrainz {
         if let Some(ts) = max_ts {
             url.push_str(&format!("&max_ts={ts}"));
         }
-        let response = self.http.get(url).send().await?;
+        let response = self.get(url).send().await?;
         let header = |name: &str| {
             response
                 .headers()
@@ -195,7 +193,7 @@ impl ListenBrainz {
     /// `GET user/{user}/listen-count`: how many listens `user` has.
     pub async fn listen_count(&self, user: &str) -> Result<u32, ListenBrainzError> {
         let url = format!("{}user/{}/listen-count", self.root, percent(user));
-        let reply = read(self.http.get(url).send().await?).await?;
+        let reply = read(self.get(url).send().await?).await?;
         reply
             .pointer("/payload/count")
             .and_then(Value::as_u64)
@@ -228,9 +226,10 @@ impl ListenBrainz {
     }
 
     async fn post(&self, body: &Value) -> Result<(), ListenBrainzError> {
-        let response = self
-            .http
+        let response = featherplay_proxy::shared_api_client()
             .post(format!("{}submit-listens", self.root))
+            .header(reqwest::header::USER_AGENT, USER_AGENT)
+            .timeout(self.timeout)
             .header("Authorization", self.auth())
             .header("Content-Type", "application/json")
             .body(body.to_string())

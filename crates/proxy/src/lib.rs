@@ -28,7 +28,8 @@ mod roots;
 mod winhttp;
 
 use std::fmt;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
+use std::time::Duration;
 
 use hyper_util::client::proxy::matcher::{Intercept, Matcher};
 use reqwest::Url;
@@ -40,30 +41,70 @@ pub use roots::offline;
 /// diagnostics are the ones for this host.
 pub const YOUTUBE: &str = "https://music.youtube.com/";
 
-/// A proxy's address. Never its user name or password: those stay with reqwest's own
-/// matcher, and `secret` only says there are some.
+const SUPPORTED_SCHEMES: [&str; 6] = ["http", "https", "socks4", "socks4a", "socks5", "socks5h"];
+
+fn default_socks_port(scheme: &str) -> Option<u16> {
+    matches!(scheme, "socks4" | "socks4a" | "socks5" | "socks5h").then_some(1080)
+}
+
+/// Validates a normalized host from `Url::host_str()` (bracketed IPv6, IPv4, or Punycode/DNS
+/// hostname) so characters like `;`, `,`, `=`, or quotes cannot slip into `--proxy-server`.
+fn is_valid_host(host: &str) -> bool {
+    if host.starts_with('[') && host.ends_with(']') {
+        return host[1..host.len() - 1]
+            .parse::<std::net::Ipv6Addr>()
+            .is_ok();
+    }
+    !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+}
+
+/// Whether a schemeless authority (`[user:pass@]host:port[/]`) explicitly ends with `:port`.
+/// Needed because `Url::parse("http://host:80")` normalizes the default port `80` to `None`.
+fn has_explicit_port(authority: &str) -> bool {
+    let authority = authority.strip_suffix('/').unwrap_or(authority);
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, right)| right);
+    let port = if let Some((_, after_bracket)) = host_port.rsplit_once(']') {
+        after_bracket.strip_prefix(':')
+    } else {
+        host_port.rsplit_once(':').map(|(_, port)| port)
+    };
+    port.is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// A proxy's address. Never its user name or password: those stay inside this crate or with
+/// reqwest's own matcher, and `secret` only says there are some.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Proxy {
     url: Url,
     secret: bool,
 }
 
+/// A validated user-configured proxy. `public` has credentials stripped; `raw` keeps them
+/// only for building reqwest clients and child-process environment variables.
+#[derive(Clone, PartialEq, Eq)]
+struct CustomProxy {
+    public: Proxy,
+    raw: Url,
+}
+
+impl fmt::Debug for CustomProxy {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "CustomProxy({})", self.public)
+    }
+}
+
 impl Proxy {
-    /// `host:port` (HTTP, as Windows writes a proxy) or an `http://` or `https://` URL as a
-    /// proxy. `None` for anything else, and for an address with a user name or password.
+    /// `host:port` (HTTP, as Windows writes a proxy) or an `http://`, `https://`, `socks4://`,
+    /// `socks4a://`, `socks5://`, or `socks5h://` URL as a proxy. `None` for anything else,
+    /// and for an address with a user name or password.
     pub fn parse(value: &str) -> Option<Proxy> {
-        let value = value.trim();
-        let full = if value.contains("://") {
-            value.to_string()
-        } else {
-            format!("http://{value}")
-        };
-        let url = Url::parse(&full).ok()?;
-        let usable = matches!(url.scheme(), "http" | "https")
-            && url.host_str().is_some_and(|h| !h.is_empty())
-            && url.username().is_empty()
-            && url.password().is_none();
-        usable.then_some(Proxy { url, secret: false })
+        let custom = parse_custom(value).ok()??;
+        (!custom.public.secret).then_some(custom.public)
     }
 
     /// The proxy reqwest's matcher picked, without its credentials.
@@ -74,12 +115,150 @@ impl Proxy {
         })
     }
 
+    /// The proxy's scheme (`http`, `https`, `socks4`, `socks4a`, `socks5`, `socks5h`).
+    pub fn scheme(&self) -> &str {
+        self.url.scheme()
+    }
+
+    /// The proxy's host (IPv6 addresses include brackets as `Url::host_str` formats them).
+    pub fn host(&self) -> Option<&str> {
+        self.url.host_str()
+    }
+
+    /// The proxy's port, falling back to the scheme's default (80, 443, or 1080).
+    pub fn port(&self) -> Option<u16> {
+        self.url
+            .port_or_known_default()
+            .or_else(|| default_socks_port(self.url.scheme()))
+    }
+
+    /// Whether credentials are present on this proxy.
+    pub fn has_auth(&self) -> bool {
+        self.secret
+    }
+
     /// The URL for yt-dlp's `--proxy`, unless the proxy takes a user name or password: a
-    /// command line is visible to other programs, so then yt-dlp is left to read the same
-    /// setting itself (it reads the environment and Windows' proxy, as Python does).
+    /// command line is visible to other programs, so credentials are never passed there.
     pub fn argument(&self) -> Option<&str> {
         (!self.secret).then(|| self.url.as_str())
     }
+
+    /// The `--proxy-server=` value for Chromium and WebView2, or `None` when credentials are
+    /// present. Maps `socks5h` -> `socks5` and `socks4a` -> `socks4`.
+    pub fn browser_arg(&self) -> Option<String> {
+        if self.secret {
+            return None;
+        }
+        let scheme = match self.url.scheme() {
+            "socks5h" => "socks5",
+            "socks4a" => "socks4",
+            other => other,
+        };
+        let host = self.host()?;
+        let port = self.port()?;
+        Some(format!("{scheme}://{host}:{port}"))
+    }
+}
+
+/// Parses a user-entered proxy setting: blank returns `Ok(None)`, a valid proxy returns
+/// `Ok(Some(_))`, and anything malformed returns an error message.
+fn parse_custom(value: &str) -> Result<Option<CustomProxy>, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+    {
+        return Err("Proxy address cannot contain spaces or control characters.".into());
+    }
+    let (scheme, rest, had_scheme) = match trimmed.split_once("://") {
+        Some((raw_scheme, rest)) => {
+            let scheme = raw_scheme.to_ascii_lowercase();
+            if !SUPPORTED_SCHEMES.contains(&scheme.as_str()) {
+                return Err(
+                    "Use http://, https://, socks4://, socks4a://, socks5://, or socks5h://."
+                        .into(),
+                );
+            }
+            (scheme, rest, true)
+        }
+        None => ("http".to_string(), trimmed, false),
+    };
+    if rest.is_empty() {
+        return Err("Enter a proxy host and port, e.g. socks5://127.0.0.1:1080.".into());
+    }
+    // Validate the authority strictly with `http://` (a special scheme in `url`), so SOCKS
+    // URLs reject opaque-host garbage like spaces, semicolons, or malformed domains.
+    let http_check = Url::parse(&format!("http://{rest}")).map_err(|_| {
+        "Enter a valid proxy address, e.g. http://127.0.0.1:8080 or socks5://127.0.0.1:1080."
+            .to_string()
+    })?;
+    if http_check.cannot_be_a_base()
+        || !matches!(http_check.path(), "" | "/")
+        || http_check.query().is_some()
+        || http_check.fragment().is_some()
+    {
+        return Err("Proxy address cannot include a path, query, or fragment.".into());
+    }
+    let Some(host) = http_check.host_str().filter(|h| !h.is_empty()) else {
+        return Err("Proxy address must include a host.".into());
+    };
+    if host.starts_with('-') || !is_valid_host(host) {
+        return Err("Proxy host contains invalid characters.".into());
+    }
+    if http_check.port() == Some(0) {
+        return Err("Proxy port must be between 1 and 65535.".into());
+    }
+    if !had_scheme && http_check.port().is_none() && !has_explicit_port(rest) {
+        return Err(
+            "Include a port or scheme, e.g. 127.0.0.1:8080 or socks5://127.0.0.1:1080.".into(),
+        );
+    }
+
+    let secret = !http_check.username().is_empty() || http_check.password().is_some();
+    let is_socks = default_socks_port(&scheme).is_some();
+    let rest_no_slash = rest.strip_suffix('/').unwrap_or(rest);
+    let mut raw = if is_socks {
+        let mut u = Url::parse(&format!("{scheme}://{rest_no_slash}")).map_err(|_| {
+            "Enter a valid proxy address, e.g. socks5://127.0.0.1:1080.".to_string()
+        })?;
+        if u.port().is_none() {
+            let _ = u.set_port(Some(1080));
+        }
+        u
+    } else {
+        let mut u = http_check.clone();
+        u.set_scheme(&scheme)
+            .map_err(|_| "Invalid proxy scheme.".to_string())?;
+        u
+    };
+    if !is_socks {
+        raw.set_path("/");
+    }
+
+    let public_url = if is_socks {
+        let port = raw.port().unwrap_or(1080);
+        Url::parse(&format!("{scheme}://{host}:{port}"))
+            .map_err(|_| "Invalid proxy address.".to_string())?
+    } else {
+        let mut u = raw.clone();
+        u.set_username("")
+            .map_err(|_| "Invalid proxy address.".to_string())?;
+        u.set_password(None)
+            .map_err(|_| "Invalid proxy address.".to_string())?;
+        u
+    };
+    debug_assert!(public_url.username().is_empty() && public_url.password().is_none());
+
+    Ok(Some(CustomProxy {
+        public: Proxy {
+            url: public_url,
+            secret,
+        },
+        raw,
+    }))
 }
 
 /// `scheme://host:port`.
@@ -87,7 +266,7 @@ impl fmt::Display for Proxy {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let u = &self.url;
         write!(f, "{}://{}", u.scheme(), u.host_str().unwrap_or_default())?;
-        match u.port_or_known_default() {
+        match self.port() {
             Some(port) => write!(f, ":{port}"),
             None => Ok(()),
         }
@@ -119,6 +298,100 @@ impl fmt::Display for Origin {
 /// The app's lookups, through WinHTTP. Nothing runs until a request asks.
 static LOOKUPS: LazyLock<Arc<Lookups>> = LazyLock::new(|| Lookups::new(winhttp::WinHttp));
 
+/// User-configured custom proxy override (Settings → Playback → Proxy).
+static CUSTOM: RwLock<Option<CustomProxy>> = RwLock::new(None);
+
+fn custom_proxy() -> Option<CustomProxy> {
+    CUSTOM
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+/// Validates a custom proxy setting without modifying active state.
+/// Blank returns `Ok(None)`; a valid proxy returns `Ok(Some(redacted))`.
+pub fn validate_custom(value: &str) -> Result<Option<Proxy>, String> {
+    Ok(parse_custom(value)?.map(|c| c.public))
+}
+
+/// Sets or clears the active custom proxy override.
+///
+/// Blank clears the override (restoring environment / system proxy / PAC fallback).
+/// A non-empty invalid value returns `Err` without mutating active state.
+/// When the active proxy changes, bumps the route counter so every [`Fresh`] client
+/// rebuilds on its next use.
+pub fn set_custom(value: &str) -> Result<Option<Proxy>, String> {
+    let next = parse_custom(value)?;
+    let public = next.as_ref().map(|c| c.public.clone());
+    let changed = {
+        let mut guard = CUSTOM.write().unwrap_or_else(PoisonError::into_inner);
+        if *guard == next {
+            false
+        } else {
+            *guard = next;
+            true
+        }
+    };
+    if changed {
+        doh::bump_route();
+        match &public {
+            Some(proxy) => log::info!("proxy: {}", describe_custom(proxy)),
+            None => log::info!("proxy: custom proxy cleared"),
+        }
+    }
+    Ok(public)
+}
+
+/// The active custom proxy (redacted), if one is set.
+pub fn custom() -> Option<Proxy> {
+    custom_proxy().map(|c| c.public)
+}
+
+/// The Chromium / WebView2 `--proxy-server=` argument for the active custom proxy,
+/// or `None` when none is set or when it carries credentials.
+pub fn custom_browser_arg() -> Option<String> {
+    custom_proxy().and_then(|c| c.public.browser_arg())
+}
+
+/// Passes an authenticated custom proxy to a child process via `HTTPS_PROXY`/`HTTP_PROXY`/
+/// `ALL_PROXY` environment variables so credentials never appear on the child's command line.
+/// Does nothing when no custom proxy is set or when the custom proxy has no credentials.
+pub fn apply_custom_env(cmd: &mut std::process::Command) {
+    if let Some(custom) = custom_proxy()
+        && custom.public.secret
+    {
+        let raw = custom.raw.as_str();
+        cmd.env("HTTPS_PROXY", raw)
+            .env("HTTP_PROXY", raw)
+            .env("ALL_PROXY", raw);
+    }
+}
+
+/// How many times the active network route changed this session (DoH or custom proxy).
+pub fn route() -> u64 {
+    doh::route()
+}
+
+/// Cached system proxy matcher, keyed by `doh::route()` so route changes (custom proxy
+/// updates, DoH switches) invalidate it without re-querying the Windows Registry on every
+/// `client()` call.
+static SYSTEM_MATCHER: Mutex<Option<(u64, Arc<Matcher>)>> = Mutex::new(None);
+
+fn system_matcher() -> Arc<Matcher> {
+    let current = doh::route();
+    let mut cache = SYSTEM_MATCHER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some((route, matcher)) = cache.as_ref()
+        && *route == current
+    {
+        return matcher.clone();
+    }
+    let matcher = Arc::new(Matcher::from_system());
+    *cache = Some((current, matcher.clone()));
+    matcher
+}
+
 /// A client builder that follows the proxy settings; every HTTP client starts from it.
 /// It costs what `reqwest::Client::builder()` costs: nothing is looked up here (but for
 /// the first one off Windows, which reads whether the system has certificates: `roots`).
@@ -126,15 +399,48 @@ static LOOKUPS: LazyLock<Arc<Lookups>> = LazyLock::new(|| Lookups::new(winhttp::
 /// unless "Look up YouTube directly" is on.
 pub fn client() -> reqwest::ClientBuilder {
     let builder = roots::builder().dns_resolver(doh::resolver());
+    if let Some(custom) = custom_proxy() {
+        match reqwest::Proxy::all(custom.raw.as_str()) {
+            Ok(proxy) => return builder.proxy(proxy),
+            Err(e) => {
+                log::warn!(
+                    "proxy: couldn't apply custom proxy {}: {}",
+                    custom.public,
+                    e.without_url()
+                );
+            }
+        }
+    }
     if environment_names_a_proxy() {
         // reqwest's own matcher reads it, credentials and `NO_PROXY` included.
         return builder;
     }
-    let fixed = Matcher::from_system();
+    let fixed = system_matcher();
     if has_credentials(&fixed) {
         return builder;
     }
     following(builder, LOOKUPS.clone(), fixed)
+}
+
+/// A shared HTTP client for infrequent JSON APIs (SponsorBlock, Last.fm, ListenBrainz,
+/// lyrics enrichment). Keeps at most one idle connection per host for 15 s, never follows
+/// redirects (safe for requests carrying API keys, signatures or tokens), uses a 5 s connect
+/// timeout, and rebuilds automatically whenever the active route or custom proxy changes.
+/// Callers should set their own `User-Agent` header and per-request `.timeout(...)`.
+pub fn shared_api_client() -> reqwest::Client {
+    static CLIENT: OnceLock<Fresh> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            Fresh::or_offline(|| {
+                client()
+                    .connect_timeout(Duration::from_secs(5))
+                    .redirect(reqwest::redirect::Policy::none())
+                    .pool_max_idle_per_host(1)
+                    .pool_idle_timeout(Duration::from_secs(15))
+                    .build()
+            })
+        })
+        .client()
 }
 
 /// A client of `client` that's made again once "Look up YouTube directly" changes
@@ -188,12 +494,19 @@ impl Fresh {
     }
 }
 
+impl fmt::Debug for Fresh {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Fresh")
+    }
+}
+
 /// `builder` with every request asking `choose` for its proxy.
 fn following(
     builder: reqwest::ClientBuilder,
     lookups: Arc<Lookups>,
-    fixed: Matcher,
+    fixed: impl Into<Arc<Matcher>>,
 ) -> reqwest::ClientBuilder {
+    let fixed = fixed.into();
     builder.proxy(reqwest::Proxy::custom(move |url| {
         choose(&lookups, &fixed, url).map(|proxy| proxy.url)
     }))
@@ -203,7 +516,10 @@ fn following(
 /// waits: before a script or auto-detection has answered, it's the one without them.
 pub fn for_url(url: &str) -> Option<Proxy> {
     let url = Url::parse(url).ok()?;
-    let fixed = Matcher::from_system();
+    if let Some(custom) = custom_proxy() {
+        return Some(custom.public);
+    }
+    let fixed = system_matcher();
     if environment_names_a_proxy() || has_credentials(&fixed) {
         fixed_for(&fixed, &url)
     } else {
@@ -214,10 +530,13 @@ pub fn for_url(url: &str) -> Option<Proxy> {
 /// For the log and Copy diagnostics: the proxy for YouTube Music and where it came from,
 /// as `describe` writes it.
 pub fn summary() -> String {
+    if let Some(custom) = custom_proxy() {
+        return describe_custom(&custom.public);
+    }
     let Ok(url) = Url::parse(YOUTUBE) else {
         return "none".into();
     };
-    let system = Matcher::from_system();
+    let system = system_matcher();
     let fixed = fixed_for(&system, &url).map(|proxy| {
         let from_environment = fixed_for(&Matcher::from_env(), &url).as_ref() == Some(&proxy);
         let origin = if from_environment {
@@ -234,6 +553,15 @@ pub fn summary() -> String {
         LOOKUPS.status(&url)
     };
     describe(fixed.as_ref(), &status)
+}
+
+/// `socks5://127.0.0.1:1080 (setting)` or `http://proxy.example:8080 (setting, auth)`.
+fn describe_custom(proxy: &Proxy) -> String {
+    if proxy.secret {
+        format!("{proxy} (setting, auth)")
+    } else {
+        format!("{proxy} (setting)")
+    }
 }
 
 /// A proxy variable for HTTPS requests is set. It wins over Windows' settings, and reqwest's
@@ -627,5 +955,411 @@ mod tests {
         lookups.settle();
         assert_eq!(get().await, "proxy");
         assert!(through_proxy.try_recv().is_ok());
+    }
+
+    static CUSTOM_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    struct CustomReset;
+    impl Drop for CustomReset {
+        fn drop(&mut self) {
+            let _ = set_custom("");
+        }
+    }
+
+    #[test]
+    fn custom_proxy_parses_http_https_socks_and_host_port() {
+        let cases = [
+            (
+                "127.0.0.1:8080",
+                "http://127.0.0.1:8080",
+                Some("http://127.0.0.1:8080/"),
+            ),
+            (
+                "http://proxy.example:3128",
+                "http://proxy.example:3128",
+                Some("http://proxy.example:3128/"),
+            ),
+            (
+                "http://proxy.example:3128/",
+                "http://proxy.example:3128",
+                Some("http://proxy.example:3128/"),
+            ),
+            (
+                "http://proxy.example",
+                "http://proxy.example:80",
+                Some("http://proxy.example/"),
+            ),
+            (
+                "https://tls.example:8443",
+                "https://tls.example:8443",
+                Some("https://tls.example:8443/"),
+            ),
+            (
+                "https://tls.example",
+                "https://tls.example:443",
+                Some("https://tls.example/"),
+            ),
+            (
+                "socks4://127.0.0.1:1080",
+                "socks4://127.0.0.1:1080",
+                Some("socks4://127.0.0.1:1080"),
+            ),
+            (
+                "socks4a://127.0.0.1:1080",
+                "socks4a://127.0.0.1:1080",
+                Some("socks4a://127.0.0.1:1080"),
+            ),
+            (
+                "socks5://127.0.0.1:1080",
+                "socks5://127.0.0.1:1080",
+                Some("socks5://127.0.0.1:1080"),
+            ),
+            (
+                "socks5h://127.0.0.1:1080",
+                "socks5h://127.0.0.1:1080",
+                Some("socks5h://127.0.0.1:1080"),
+            ),
+            (
+                "SOCKS5://[::1]:1080",
+                "socks5://[::1]:1080",
+                Some("socks5://[::1]:1080"),
+            ),
+            (
+                "socks5://proxy.example",
+                "socks5://proxy.example:1080",
+                Some("socks5://proxy.example:1080"),
+            ),
+        ];
+        for (input, display, arg) in cases {
+            let p = validate_custom(input)
+                .unwrap_or_else(|e| panic!("{input:?} rejected: {e}"))
+                .expect("non-empty proxy");
+            assert_eq!(p.to_string(), display, "{input:?}");
+            assert_eq!(p.argument(), arg, "{input:?}");
+            assert!(!p.has_auth(), "{input:?}");
+            assert_eq!(Proxy::parse(input), Some(p), "Proxy::parse({input:?})");
+        }
+        assert_eq!(validate_custom(""), Ok(None));
+        assert_eq!(validate_custom("   "), Ok(None));
+    }
+
+    #[test]
+    fn custom_proxy_rejects_invalid_inputs() {
+        for bad in [
+            "ftp://proxy.example:21",
+            "ws://proxy.example:8080",
+            "file:///etc/passwd",
+            "just-a-word",
+            "127.0.0.1",
+            "http://127.0.0.1:0",
+            "127.0.0.1:0",
+            "socks5://127.0.0.1:0",
+            "http://",
+            "socks5://",
+            "http://user:pass@",
+            "socks5://--flag=1:1080",
+            "http://127.0.0.1:8080/path",
+            "http://127.0.0.1:8080?q=1",
+            "http://127.0.0.1:8080#frag",
+            "socks5://127.0.0.1:1080/path",
+            "http://127.0.0.1:8080 --evil",
+            "http://127.0.0.1:8080\r\nfoo",
+            "http://127.0.0.1\\evil:8080",
+            "socks5://bad;host:1080",
+            "http://127.0.0.1:99999",
+        ] {
+            assert!(validate_custom(bad).is_err(), "{bad:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn custom_proxy_redacts_credentials_everywhere() {
+        let _lock = CUSTOM_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let _reset = CustomReset;
+
+        for (input, want_display, want_summary) in [
+            (
+                "http://ada:s3cret@proxy.example:8080",
+                "http://proxy.example:8080",
+                "http://proxy.example:8080 (setting, auth)",
+            ),
+            (
+                "socks5://ada:s3cret@127.0.0.1:1080",
+                "socks5://127.0.0.1:1080",
+                "socks5://127.0.0.1:1080 (setting, auth)",
+            ),
+            (
+                "socks5h://ada:s3cret@[::1]:1080",
+                "socks5h://[::1]:1080",
+                "socks5h://[::1]:1080 (setting, auth)",
+            ),
+            (
+                "ada:s3cret@proxy.example:3128",
+                "http://proxy.example:3128",
+                "http://proxy.example:3128 (setting, auth)",
+            ),
+        ] {
+            let p = set_custom(input).unwrap().expect("custom proxy");
+            assert!(p.has_auth());
+            assert_eq!(p.to_string(), want_display);
+            assert_eq!(format!("{p:?}"), format!("Proxy({want_display})"));
+            assert_eq!(p.argument(), None);
+            assert_eq!(p.browser_arg(), None);
+            assert_eq!(custom_browser_arg(), None);
+            let s = summary();
+            assert_eq!(s, want_summary);
+            assert!(!s.contains("ada") && !s.contains("s3cret"), "{s}");
+        }
+    }
+
+    #[test]
+    fn browser_arg_maps_socks_remote_dns_schemes() {
+        assert_eq!(
+            validate_custom("socks5h://127.0.0.1:1080")
+                .unwrap()
+                .unwrap()
+                .browser_arg(),
+            Some("socks5://127.0.0.1:1080".into())
+        );
+        assert_eq!(
+            validate_custom("socks4a://127.0.0.1:1080")
+                .unwrap()
+                .unwrap()
+                .browser_arg(),
+            Some("socks4://127.0.0.1:1080".into())
+        );
+        assert_eq!(
+            validate_custom("socks5://[::1]:1080")
+                .unwrap()
+                .unwrap()
+                .browser_arg(),
+            Some("socks5://[::1]:1080".into())
+        );
+        assert_eq!(
+            validate_custom("http://127.0.0.1:8080")
+                .unwrap()
+                .unwrap()
+                .browser_arg(),
+            Some("http://127.0.0.1:8080".into())
+        );
+    }
+
+    #[test]
+    fn set_custom_overrides_route_and_clears_cleanly() {
+        let _lock = CUSTOM_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let _reset = CustomReset;
+
+        let _ = set_custom("");
+        let r0 = route();
+        let p = set_custom("socks5://127.0.0.1:1080").unwrap().unwrap();
+        let r1 = route();
+        assert_eq!(r1, r0 + 1);
+        assert_eq!(for_url(YOUTUBE), Some(p.clone()));
+        assert_eq!(summary(), "socks5://127.0.0.1:1080 (setting)");
+        assert_eq!(
+            custom_browser_arg().as_deref(),
+            Some("socks5://127.0.0.1:1080")
+        );
+
+        // Setting the same proxy again does not bump the route.
+        assert_eq!(
+            set_custom("socks5://127.0.0.1:1080").unwrap(),
+            Some(p.clone())
+        );
+        assert_eq!(route(), r1);
+
+        // An invalid value fails without mutating active state or bumping route.
+        assert!(set_custom("ftp://bad:21").is_err());
+        assert_eq!(custom(), Some(p));
+        assert_eq!(route(), r1);
+
+        // Blank clears and bumps route.
+        assert_eq!(set_custom("   ").unwrap(), None);
+        assert_eq!(custom(), None);
+        assert_eq!(route(), r1 + 1);
+    }
+
+    #[tokio::test]
+    #[allow(
+        clippy::await_holding_lock,
+        reason = "serializes tests mutating the process-global CUSTOM proxy"
+    )]
+    async fn fresh_client_follows_live_custom_proxy_changes() {
+        let _lock = CUSTOM_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let _reset = CustomReset;
+
+        let (origin, _) = serve("direct");
+        let (proxy_addr, through_proxy) = serve("via-proxy");
+        let fresh = Fresh::new(move || {
+            client()
+                .resolve("music.example", origin)
+                .timeout(Duration::from_secs(5))
+                .build()
+        })
+        .unwrap();
+        let address = format!("http://music.example:{}/hello", origin.port());
+
+        set_custom(&format!("http://{proxy_addr}")).unwrap();
+        let via_proxy = fresh
+            .client()
+            .get(&address)
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert_eq!(via_proxy, "via-proxy");
+        assert_eq!(
+            through_proxy.try_recv(),
+            Ok(format!("GET {address} HTTP/1.1"))
+        );
+
+        // Clearing custom proxy immediately rebuilds on the next request.
+        set_custom("").unwrap();
+        let direct = fresh
+            .client()
+            .get(&address)
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert_eq!(direct, "direct");
+    }
+
+    #[test]
+    fn system_matcher_caches_per_route_and_invalidates_on_route_bump() {
+        let _lock = CUSTOM_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let _reset = CustomReset;
+
+        let a = system_matcher();
+        let b = system_matcher();
+        assert!(Arc::ptr_eq(&a, &b), "same route generation reuses matcher");
+        doh::bump_route();
+        let c = system_matcher();
+        assert!(
+            !Arc::ptr_eq(&a, &c),
+            "route bump invalidates cached matcher"
+        );
+    }
+
+    #[tokio::test]
+    #[allow(
+        clippy::await_holding_lock,
+        reason = "serializes tests mutating the process-global CUSTOM proxy"
+    )]
+    async fn shared_api_client_follows_live_custom_proxy_changes() {
+        let _lock = CUSTOM_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let _reset = CustomReset;
+
+        let (proxy_addr, through_proxy) = serve("via-shared");
+        set_custom(&format!("http://{proxy_addr}")).unwrap();
+        let url = "http://api.example/v1/test";
+        let reply = shared_api_client()
+            .get(url)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert_eq!(reply, "via-shared");
+        assert_eq!(through_proxy.try_recv(), Ok(format!("GET {url} HTTP/1.1")));
+    }
+
+    mod prop_tests {
+        use proptest::prelude::*;
+
+        use super::*;
+
+        fn scheme_strategy() -> impl Strategy<Value = &'static str> {
+            prop::sample::select(SUPPORTED_SCHEMES.to_vec())
+        }
+
+        fn host_strategy() -> impl Strategy<Value = String> {
+            prop_oneof![
+                any::<std::net::Ipv4Addr>().prop_map(|ip| ip.to_string()),
+                "[a-z][a-z0-9]{0,8}\\.[a-z]{2,4}",
+            ]
+        }
+
+        proptest! {
+            #[test]
+            fn authenticated_custom_proxy_never_leaks_credentials(
+                scheme in scheme_strategy(),
+                user in "u_[a-zA-Z0-9]{4,10}",
+                pass in "p_[a-zA-Z0-9]{4,10}",
+                host in host_strategy(),
+                port in 1u16..=65535u16,
+            ) {
+                let raw = format!("{scheme}://{user}:{pass}@{host}:{port}");
+                let proxy = validate_custom(&raw).unwrap().unwrap();
+                prop_assert!(proxy.has_auth());
+                let disp = proxy.to_string();
+                let dbg = format!("{proxy:?}");
+                let sum = describe_custom(&proxy);
+                for text in [&disp, &dbg, &sum] {
+                    prop_assert!(!text.contains(&user), "leaked user in {text}");
+                    prop_assert!(!text.contains(&pass), "leaked pass in {text}");
+                }
+                prop_assert_eq!(proxy.argument(), None);
+                prop_assert_eq!(proxy.browser_arg(), None);
+            }
+
+            #[test]
+            fn unauthenticated_proxy_display_roundtrips_idempotently(
+                scheme in scheme_strategy(),
+                host in host_strategy(),
+                port in 1u16..=65535u16,
+            ) {
+                let raw = format!("{scheme}://{host}:{port}");
+                let first = validate_custom(&raw).unwrap().unwrap();
+                let displayed = first.to_string();
+                let second = validate_custom(&displayed).unwrap().unwrap();
+                prop_assert_eq!(&first, &second);
+                prop_assert_eq!(second.to_string(), displayed);
+                let browser = first.browser_arg().expect("browser arg");
+                prop_assert!(!browser.chars().any(|c| c.is_whitespace() || c.is_control()));
+                match scheme {
+                    "socks5h" => prop_assert!(browser.starts_with("socks5://")),
+                    "socks4a" => prop_assert!(browser.starts_with("socks4://")),
+                    other => {
+                        let prefix = format!("{other}://");
+                        prop_assert!(browser.starts_with(&prefix));
+                    }
+                }
+            }
+
+            #[test]
+            fn arbitrary_inputs_never_panic_or_allow_injection(input in "\\PC{0,64}") {
+                if let Ok(Some(proxy)) = validate_custom(&input) {
+                    let disp = proxy.to_string();
+                    prop_assert!(!disp.chars().any(|c| c.is_whitespace() || c.is_control()));
+                    prop_assert!(!disp.contains('?') && !disp.contains('#'));
+                    if let Some(host) = proxy.host() {
+                        prop_assert!(!host.starts_with('-'));
+                    }
+                    if let Some(arg) = proxy.argument() {
+                        prop_assert!(!arg.chars().any(|c| c.is_whitespace() || c.is_control()));
+                    }
+                    if let Some(arg) = proxy.browser_arg() {
+                        prop_assert!(!arg.chars().any(|c| c.is_whitespace() || c.is_control()));
+                    }
+                }
+            }
+        }
     }
 }

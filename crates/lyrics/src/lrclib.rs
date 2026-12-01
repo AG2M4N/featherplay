@@ -306,7 +306,7 @@ impl fmt::Display for Lookup {
 /// The LRCLIB client. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct LrcLib {
-    client: reqwest::Client,
+    client: std::sync::Arc<featherplay_proxy::Fresh>,
     base: String,
 }
 

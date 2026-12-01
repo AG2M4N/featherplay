@@ -39,11 +39,13 @@ rodio = { version = "=0.23.0", default-features = false }
 # `system-proxy`: every client goes through Windows' manual proxy when one is set, as it does
 # through `HTTPS_PROXY`/`HTTP_PROXY` (hyper-util reads both). A proxy script and
 # auto-detection are `crates/proxy`'s, whose builder every client starts from.
+# `socks`: supports SOCKS4/4a/5/5h custom proxies (via hyper-util's built-in SOCKS connectors,
+# no extra crates).
 # The TLS is `crates/proxy`'s too (every crate with a client depends on it, so the feature
 # reaches them all): native-tls on Windows, which is SChannel; elsewhere rustls, built into
 # the binary, so it links no libssl (Fedora 45 moved to OpenSSL 4, and a binary linked to
 # OpenSSL 3 doesn't start there).
-reqwest = { version = "=0.13.5", default-features = false, features = ["system-proxy"] }
+reqwest = { version = "=0.13.5", default-features = false, features = ["system-proxy", "socks"] }
 # Not Windows: whether the system has any CA certificates, as rustls-platform-verifier reads
 # them, and Mozilla's roots for when it has none (`crates/proxy`'s `roots`).
 rustls-native-certs = "=0.8.5"
@@ -158,8 +160,8 @@ getrandom = "=0.4.3"
 # parser slint-build uses; in the tree already.
 rspolib = "=0.1.2"
 
-# Slint's skia renderer with featherplay's changes: the software surface's speed and memory,
-# no SVG renderer, no calls into Skia's GPU backend (we render with skia-software only).
+# Slint's skia renderer with featherplay's changes: the software and GPU (wgpu/D3D12) surfaces'
+# speed and memory, no SVG renderer, and no GPU calls in builds without the `gpu` feature.
 # See vendor/i-slint-renderer-skia/VENDORED.md.
 [patch.crates-io]
 i-slint-renderer-skia = { path = "vendor/i-slint-renderer-skia" }

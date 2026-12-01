@@ -195,7 +195,7 @@ pub fn parse_lyrics(format: &str, body: &str) -> Option<Vec<WordLine>> {
 /// The Lyrictified client. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct Lyrictified {
-    client: reqwest::Client,
+    client: std::sync::Arc<featherplay_proxy::Fresh>,
     base: String,
 }
 

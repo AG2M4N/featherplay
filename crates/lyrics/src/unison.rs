@@ -165,7 +165,7 @@ fn video_id(id: &str) -> bool {
 /// The Unison client. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct Unison {
-    client: reqwest::Client,
+    client: std::sync::Arc<featherplay_proxy::Fresh>,
     base: String,
 }
 

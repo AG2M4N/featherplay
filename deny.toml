@@ -84,7 +84,7 @@ wildcards = "deny"
 allow-wildcard-paths = true
 
 [sources]
-# Only crates.io. The one patched crate is a path dependency in `vendor/`, which this check
+# Only crates.io. The patched crates are path dependencies in `vendor/`, which this check
 # doesn't cover; there are no git dependencies.
 unknown-registry = "deny"
 unknown-git = "deny"
