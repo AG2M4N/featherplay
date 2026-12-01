@@ -1,4 +1,4 @@
-//! Now playing and a page, with Up next open on both, at 4K 150 % (`support::playing_4k`):
+//! Now playing and a page, with Up next open on both, at 1600 × 1000:
 //! the frame's panel morphs between the side panel and Now playing's card over several
 //! frames, both ways (leaving by Escape, as a click on Back does), its rows moved, never made
 //! again, and laid out again at most once; it hands over to the card's own rows (or takes
@@ -13,10 +13,12 @@ use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::support::label::{self, ItemRc, LogicalRect};
-use crate::support::{Frame1, idle, pixels, playing_4k, show, step};
+use crate::support::{Frame1, idle, pixels, scene_at, show, step};
 
+const W: u32 = 1600;
+const H: u32 = 1000;
 /// The window, physical pixels.
-const WINDOW: f64 = 3840.0 * 2160.0;
+const WINDOW: f64 = (W * H) as f64;
 
 /// Up next's first row, as a screen reader finds it: the last one shown, the frame's panel's
 /// while it's there (it lies over Now playing's card).
@@ -109,7 +111,8 @@ fn after(frames: &[Frame1]) -> f64 {
 
 #[test]
 fn up_next_morphs_between_the_side_panel_and_now_playings_card() {
-    let scene = playing_4k();
+    let scene = scene_at(W, H, 1.0, "home", true);
+    idle(&scene, 100);
     let ui = &scene.ui;
     let side = ui.global::<Theme>().get_nowplaying_side_w();
     show(&scene, "now-playing");
@@ -135,15 +138,15 @@ fn up_next_morphs_between_the_side_panel_and_now_playings_card() {
         "Escape didn't leave Now playing"
     );
     assert!(
-        widths.iter().all(|w| *w == widths[0]) && widths[0] < 2560.0 - side,
+        widths.iter().all(|w| *w == widths[0]) && widths[0] < W as f32 - side,
         "Home was laid out at {widths:?}, not once beside the panel"
     );
     morphs(&rows, "leaving Now playing");
-    let worst = |f: &[Frame1]| f[..60].iter().map(|f| f.cpu).fold(0.0, f64::max);
+    let worst = |f: &[Frame1]| f[..60].iter().map(Frame1::cpu).fold(0.0, f64::max);
     println!(
         "leaving Now playing: worst frame {:.2} ms (first {:.2})",
         worst(&frames),
-        frames[0].cpu
+        frames[0].cpu()
     );
     // 240 Hz frames: 22 is ~92 ms.
     assert!(
@@ -158,8 +161,11 @@ fn up_next_morphs_between_the_side_panel_and_now_playings_card() {
     idle(&scene, 20);
 
     // And to Now playing again: the panel becomes the card, then the page's own is there.
-    // The stage fades in from the first frame: its cover's middle, (1080, 600) logical px,
-    // comes in over several frames.
+    // The stage fades in from the first frame: its cover's middle comes in over several frames.
+    let (cx, cy) = (
+        ((W as f32 - side) / 2.0) as usize,
+        (H as f32 * 0.4) as usize,
+    );
     let mut cover = Vec::new();
     let (frames, rows) = change(
         &scene,
@@ -167,7 +173,7 @@ fn up_next_morphs_between_the_side_panel_and_now_playings_card() {
         || scene.open("now-playing").expect("now playing"),
         |_| {
             let shot = offscreen::shown(w).expect("shown");
-            let p = shot.as_slice()[900 * 3840 + 1620];
+            let p = shot.as_slice()[cy * W as usize + cx];
             cover.push([p.r, p.g, p.b]);
         },
     );
@@ -193,7 +199,7 @@ fn up_next_morphs_between_the_side_panel_and_now_playings_card() {
     println!(
         "opening Now playing: worst frame {:.2} ms (first {:.2})",
         worst(&frames),
-        frames[0].cpu
+        frames[0].cpu()
     );
     assert!(
         after(&frames) < 5.0,

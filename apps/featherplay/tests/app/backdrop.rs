@@ -17,7 +17,7 @@ use i_slint_core::accessibility::AccessibilityAction;
 use i_slint_core::items::AccessibleRole;
 use slint::ComponentHandle;
 
-use crate::support::label;
+use crate::support::{self, label};
 
 /// The window's Win32 side on Windows 11 22H2 with Transparency effects on: what it's asked,
 /// in order.
@@ -103,14 +103,7 @@ fn background_is_offered_only_with_a_window_of_its_own_and_a_pick_is_saved() {
     scene.open("settings").expect("settings");
     scene.settle();
     // The Window section's rows are made a tick each after the page's first frame.
-    let made = || {
-        for _ in 0..8 {
-            scene.ui.window().take_snapshot().expect("snapshot");
-            std::thread::sleep(std::time::Duration::from_millis(2));
-            scene.settle_once();
-        }
-    };
-    made();
+    support::settle_settings(&scene);
     let data = scene.ui.global::<SettingsData>();
     let theme = scene.ui.global::<Theme>();
     assert!(!data.get_offer_backdrop());
@@ -119,7 +112,7 @@ fn background_is_offered_only_with_a_window_of_its_own_and_a_pick_is_saved() {
 
     // Offered (the real window on Windows 11 22H2 and later): Mica is picked and kept.
     data.set_offer_backdrop(true);
-    made();
+    support::settle_settings(&scene);
     assert!(!label::any_where(&scene, |_, l| l == "Background").is_empty());
     pick(&scene, "Mica");
     assert_eq!(data.get_backdrop(), 1);
@@ -211,4 +204,105 @@ fn up_next_and_the_bars_strip_are_the_frame_and_the_bar_floats_as_a_layer() {
     assert!(bar > 30 && bar < 255, "the bar's layer: {bar}");
     // Its corner: 8 px, so the pixel just inside the corner of its box is outside it.
     assert!(alpha(10, 969) < 40, "the bar's corner");
+}
+
+/// Switching between Solid, Mica and Mica Alt commits the new setting before `backdrop::apply`
+/// runs, so open popups (the mini player, quick search, sign-in) read the new material instead
+/// of falling back on the stale one.
+#[test]
+fn switching_background_saves_before_applying_so_popups_see_the_new_material() {
+    struct CheckingDwm(RefCell<Vec<(Option<Material>, Backdrop)>>);
+
+    impl NativeWindow for CheckingDwm {
+        fn minimise(&self) {}
+        fn is_minimised(&self) -> bool {
+            false
+        }
+        fn bring_forward(&self) {}
+        fn animations_enabled(&self) -> bool {
+            true
+        }
+        fn opaque(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn title_bar(
+            &self,
+            _: bool,
+            _: Option<(slint::Color, slint::Color)>,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+        fn backdrop_conditions(&self) -> (bool, bool, bool) {
+            (true, true, false)
+        }
+        fn backdrop(&self, material: Option<Material>) -> Result<(), String> {
+            self.0
+                .borrow_mut()
+                .push((material, featherplay::pages::settings::backdrop()));
+            Ok(())
+        }
+    }
+
+    let scene = Scene::new(1280, 800, true, false).expect("scene");
+    let dwm = Rc::new(CheckingDwm(RefCell::new(Vec::new())));
+    scene.ctx.set_native(dwm.clone());
+    scene.open("settings").expect("settings");
+    scene.settle();
+    support::settle_settings(&scene);
+    scene.ui.global::<SettingsData>().set_offer_backdrop(true);
+    support::settle_settings(&scene);
+
+    pick(&scene, "Mica");
+    assert_eq!(scene.ui.global::<Theme>().get_backdrop(), 1);
+    pick(&scene, "Mica Alt");
+    assert_eq!(scene.ui.global::<Theme>().get_backdrop(), 2);
+    pick(&scene, "Solid");
+    assert_eq!(scene.ui.global::<Theme>().get_backdrop(), 0);
+
+    assert_eq!(
+        *dwm.0.borrow(),
+        [
+            (Some(Material::Mica), Backdrop::Mica),
+            (Some(Material::MicaAlt), Backdrop::MicaAlt),
+            (None, Backdrop::Solid),
+        ]
+    );
+}
+
+/// Dark and Light combine cleanly with Solid, Mica and Mica Alt whether Frosted glass is on or
+/// off: the frame stays raw on Mica/Mica Alt and opaque on Solid, and the frosted bar layer
+/// stays translucent across both themes.
+#[test]
+fn frosted_glass_combines_cleanly_with_dark_light_solid_mica_and_mica_alt() {
+    let scene = Scene::new(1280, 800, true, false).expect("scene");
+    scene.play(true).expect("play");
+    scene.open("home").expect("home");
+    let theme = scene.ui.global::<Theme>();
+
+    for dark in [true, false] {
+        scene.theme(dark);
+        for frosted in [false, true] {
+            theme.set_frosted(frosted);
+            for backdrop in [0, 1, 2] {
+                theme.set_backdrop(backdrop);
+                scene.settle();
+                assert_eq!(theme.get_dark(), dark);
+                assert_eq!(theme.get_frosted(), frosted);
+                assert_eq!(theme.get_see_through(), backdrop > 0);
+                let shot = scene.ui.window().take_snapshot().expect("snapshot");
+                let w = shot.width();
+                let a = |x: u32, y: u32| shot.as_slice()[(y * w + x) as usize].a;
+                let tag = format!("dark={dark} frosted={frosted} backdrop={backdrop}");
+                if backdrop == 0 {
+                    assert_eq!(a(200, 640), 255, "sidebar on {tag}");
+                    assert_eq!(a(250, 30), 255, "top bar on {tag}");
+                } else {
+                    assert_eq!(a(200, 640), 0, "raw sidebar on {tag}");
+                    assert_eq!(a(250, 30), 0, "raw top bar on {tag}");
+                    let bar = a(400, 740);
+                    assert!(bar > 20 && bar < 255, "translucent bar ({bar}) on {tag}");
+                }
+            }
+        }
+    }
 }

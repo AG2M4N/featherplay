@@ -389,11 +389,11 @@ fn the_strips_slide_animates_the_strip_and_not_the_main_window() {
     lyrics_data.invoke_seek_line(lyrics_data.get_current() + 1);
     scene.run_queued();
     assert_eq!(both(16), (true, false), "the slide: strip, main window");
-    // What the winit backend can't go by: Slint's own flag is shared by every window (if this
-    // fails, Slint tells windows apart now, and the patch may go).
+    // With `visible: root.step < 1` (not `if`), `root.step` is only read inside the strip's
+    // tracked paint pass, so it doesn't trip Slint's shared animation flag for the main window.
     assert!(
-        main.has_active_animations(),
-        "Slint's flag tells the windows apart"
+        !main.has_active_animations(),
+        "the strip's slide marked the main window animated"
     );
     assert_eq!(both(80), (true, false), "mid-slide: strip, main window");
     assert_eq!(both(400), (false, false), "after the slide");

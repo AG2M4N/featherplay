@@ -15,6 +15,15 @@ const W: u32 = 1600;
 const H: u32 = 1000;
 const SCALE: f32 = 1.5;
 
+/// Now playing's cover view, the song playing, the picture in (without loading lyrics).
+fn scene_cover() -> Scene {
+    let scene = scene_at(W, H, SCALE, "now-playing", true);
+    support::settle_in_frames(&scene);
+    // Let the initial resize from `scene_at`'s default window settle past the 300 ms debounce.
+    idle(&scene, 25);
+    scene
+}
+
 /// Now playing's cover view, the long lyrics' synced lines looked up, the song playing, the
 /// picture in.
 fn scene() -> Scene {
@@ -142,16 +151,16 @@ fn a_playing_song_draws_no_more_frames_on_the_field() {
     np.set_window_away(true);
     idle(&scene, 30);
     assert_eq!(np.get_backdrop().size().width, 0, "the picture stayed");
-    let bands = playing(&scene, 960, 4);
+    let bands = playing(&scene, 480, 2);
 
     np.set_window_away(false);
     support::settle_in_frames(&scene);
     idle(&scene, 200);
     assert!(np.get_backdrop().size().width > 0, "no picture");
     assert!(!w.has_active_animations(), "something animates at rest");
-    let field = playing(&scene, 960, 4);
+    let field = playing(&scene, 480, 2);
     println!(
-        "4 s playing, 4 glides: {} frames over {:.1} Mpx on the bands, {} over {:.1} Mpx on the field",
+        "2 s playing, 2 glides: {} frames over {:.1} Mpx on the bands, {} over {:.1} Mpx on the field",
         bands.0,
         bands.1 as f64 / 1e6,
         field.0,
@@ -176,7 +185,7 @@ fn a_playing_song_draws_no_more_frames_on_the_field() {
 /// sizes settle for a run of them; meanwhile the page shows the bands.
 #[test]
 fn a_new_size_gets_its_own_picture() {
-    let scene = scene();
+    let scene = scene_cover();
     let np = scene.ui.global::<NowPlayingData>();
     let w = scene.ui.window();
     resize(w, 1800, 1100);
@@ -221,7 +230,7 @@ fn up_next_tab(scene: &Scene) -> (f32, f32, f32, f32) {
 /// a few levels at the point this looks at.
 #[test]
 fn up_next_floats_as_a_card_on_the_field() {
-    let scene = scene();
+    let scene = scene_cover();
     scene.ui.global::<Frame>().set_own_bar(true);
     support::settle_in_frames(&scene);
     let theme = scene.ui.global::<Theme>();

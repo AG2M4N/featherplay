@@ -299,3 +299,52 @@ fn on_a_backdrop_the_gpu_shows_no_old_frame() {
         "back on the GPU over the processor's frame",
     );
 }
+
+#[cfg(feature = "gpu")]
+#[test]
+fn on_a_backdrop_flip_sequential_age_2_alternating_frames_show_no_ghost() {
+    use std::sync::atomic::Ordering;
+    i_slint_renderer_skia::wgpu_30_surface::set_flip_sequential(Some(true));
+    if !offscreen::draw_on_gpu() {
+        eprintln!("skipped: no GPU adapter");
+        return;
+    }
+    crate::support::fixture_covers();
+    i_slint_renderer_skia::keep_covers_once(true);
+    let scene = scene();
+    let w = scene.ui.window();
+    let under = std::rc::Rc::new(Bitmap::default());
+    scene.ctx.set_native(under.clone());
+    featherplay::backdrop::show(&scene.ui, 1);
+    after(&scene, Some(&under), "Mica flip-seq initial");
+
+    let last_age =
+        || i_slint_renderer_skia::wgpu_30_surface::GPU_LAST_BUFFER_AGE.load(Ordering::Relaxed);
+
+    // Alternate disjoint hovers across age-2 frames on translucent Mica ground, checking both
+    // backbuffers against whole-frame snapshots after every single frame.
+    for (i, &(x, y)) in [
+        (400.0, 420.0),
+        (1050.0, 620.0),
+        (650.0, 420.0),
+        (1250.0, 620.0),
+    ]
+    .iter()
+    .enumerate()
+    {
+        point(&scene, LogicalPosition::new(x, y));
+        frames(w, 1, |_| {});
+        assert_eq!(last_age(), 2, "Mica alternating frame {i} age");
+        shows_the_scene(w, Some(&under), &format!("Mica age-2 alternating {i}"));
+    }
+
+    // Switch Mica -> Mica Alt -> Solid -> Mica, checking every frame across both buffers.
+    for (b, label) in [(2, "Mica Alt"), (0, "Solid"), (1, "Mica")] {
+        featherplay::backdrop::show(&scene.ui, b);
+        scene.settle();
+        for step in 0..4 {
+            frames(w, 1, |_| {});
+            shows_the_scene(w, Some(&under), &format!("{label} flip-seq step {step}"));
+        }
+    }
+}

@@ -13,7 +13,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use featherplay::controller::{AccountAction, Action, Change};
 use featherplay::offscreen;
@@ -313,15 +313,17 @@ fn a_sign_in_window_with_no_handle_says_so_plainly_with_try_again_and_the_log_fo
 
     // The offscreen platform never makes the window: the page waits for its handle, then
     // gives up, and its frame closes.
-    let end = Instant::now() + Duration::from_secs(5);
-    while data.get_busy() && Instant::now() < end {
-        slint::platform::update_timers_and_animations();
-        std::thread::sleep(Duration::from_millis(10));
+    offscreen::freeze_clock();
+    for _ in 0..250 {
+        if !data.get_busy() {
+            break;
+        }
+        offscreen::advance(Duration::from_millis(10));
+        scene.run_queued();
     }
     let after = "sign-in window closed a minute ago: private ";
-    offscreen::freeze_clock();
     scene.settle();
-    assert!(!data.get_busy(), "still waiting after 5 s");
+    assert!(!data.get_busy(), "still waiting after 2.5 s");
     assert!(label::shows(&scene, "The sign-in window didn't open"));
     assert!(label::shows(&scene, "Try again, or use another way below."));
     assert!(

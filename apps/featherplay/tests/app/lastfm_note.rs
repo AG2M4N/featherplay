@@ -5,8 +5,6 @@
 //! offers Connect with the built-in key, above ListenBrainz, and says "Not sending" only
 //! once a key was refused. Each test is its own run (nextest).
 
-use std::time::Duration;
-
 use featherplay::app;
 use featherplay::controller::{AccountAction, AccountEvent, Action, LastfmStatus, UiEvent};
 use featherplay::router::Page;
@@ -14,7 +12,7 @@ use featherplay::snapshot::Scene;
 use featherplay::ui::{Frame, LastfmNote, LastfmState, SettingsData, SettingsDialog};
 use slint::ComponentHandle;
 
-use crate::support::{click, label};
+use crate::support::{self, click, label};
 
 const TITLE: &str = "Last.fm isn't taking scrobbles";
 
@@ -115,13 +113,7 @@ fn settings() -> Scene {
         .global::<SettingsData>()
         .set_lastfm_builtin_key(true);
     scene.settle();
-    // The sections below the fold are made one per frame after the page's first.
-    for _ in 0..4 {
-        scene.ui.window().take_snapshot().expect("snapshot");
-        std::thread::sleep(Duration::from_millis(2));
-        scene.settle_once();
-    }
-    scene.settle();
+    support::settle_settings(&scene);
     scene
 }
 

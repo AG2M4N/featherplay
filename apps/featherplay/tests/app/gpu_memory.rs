@@ -71,6 +71,8 @@ fn frames_of_several_rectangles_draw_without_a_stencil_the_size_of_the_window() 
 
 #[test]
 fn a_window_that_shows_nothing_lets_go_of_its_kept_frame_and_spare_textures() {
+    // Exercises the `FEATHERPLAY_GPU_KEPT_FRAME` fallback path.
+    i_slint_renderer_skia::wgpu_30_surface::set_flip_sequential(Some(false));
     let Some(scene) = scene() else { return };
     let w = scene.ui.window();
     // A page and back: Skia keeps the layers they drew with for reuse.
@@ -135,6 +137,8 @@ fn after_a_run_of_resizes_skias_heaps_go_with_its_spare_textures() {
 
 #[test]
 fn an_idle_window_lets_go_of_its_kept_frame() {
+    // Exercises the `FEATHERPLAY_GPU_KEPT_FRAME` fallback path.
+    i_slint_renderer_skia::wgpu_30_surface::set_flip_sequential(Some(false));
     let Some(scene) = scene() else { return };
     let w = scene.ui.window();
     scene.sound(false).expect("paused");
@@ -149,4 +153,150 @@ fn an_idle_window_lets_go_of_its_kept_frame() {
         shown - idle >= WINDOW_MB,
         "idle: {shown:.0} MB to {idle:.0}, under the kept frame's {WINDOW_MB:.1} MB"
     );
+}
+
+#[test]
+fn flip_sequential_has_no_kept_frame_and_frees_skia_cache_on_hide() {
+    i_slint_renderer_skia::wgpu_30_surface::set_flip_sequential(Some(true));
+    let Some(scene) = scene() else { return };
+    let w = scene.ui.window();
+    scene.open("playlist").expect("playlist");
+    scene.settle();
+    frames(w, 30, |_| {});
+    scene.open("home").expect("home");
+    scene.settle();
+    frames(w, 30, |_| {});
+    let shown_mb = private_mb();
+    let cache_before = offscreen::gpu_cache_bytes(w).expect("on the GPU");
+
+    // Idle for 6 s: no KeptFrame exists to evict.
+    let idle_before = i_slint_renderer_skia::wgpu_30_surface::GPU_KEPT_IDLE.load(Ordering::Relaxed);
+    for _ in 0..12 {
+        offscreen::advance(Duration::from_millis(500));
+    }
+    assert_eq!(
+        i_slint_renderer_skia::wgpu_30_surface::GPU_KEPT_IDLE.load(Ordering::Relaxed),
+        idle_before,
+        "FLIP_SEQUENTIAL must not allocate or evict a KeptFrame"
+    );
+
+    // Hiding still releases Skia's unused GPU resources (layers, glyph atlas, uploads).
+    w.set_minimized(true);
+    memory::hidden(&scene.ctx, true);
+    scene.settle();
+    let cache_after = offscreen::gpu_cache_bytes(w).expect("on the GPU");
+    let hidden_mb = falls_to(shown_mb - 4.0);
+    memory::hidden(&scene.ctx, false);
+    w.set_minimized(false);
+    println!(
+        "FLIP_SEQUENTIAL 2560x1600: shown {shown_mb:.1} MB, hidden {hidden_mb:.1} MB, Skia cache {:.1} MB -> {:.1} MB",
+        cache_before as f64 / 1048576.0,
+        cache_after as f64 / 1048576.0
+    );
+    assert!(
+        cache_after < cache_before,
+        "hiding did not release Skia GPU cache ({cache_before} -> {cache_after})"
+    );
+}
+
+#[test]
+fn forced_zero_resize_drops_gpu_surface_unconditionally_and_remakes_cleanly() {
+    i_slint_renderer_skia::wgpu_30_surface::set_flip_sequential(Some(true));
+    let Some(scene) = scene() else { return };
+    let w = scene.ui.window();
+    assert!(
+        offscreen::gpu_cache_bytes(w).is_some(),
+        "expected active GPU surface before forced zero resize"
+    );
+
+    // Even without a prior parking zero-resize, `drop_gpu_on_next_zero_resize()` forces the
+    // GPU surface (swapchain + DirectContext + wgpu device) to drop unconditionally.
+    i_slint_renderer_skia::drop_gpu_on_next_zero_resize();
+    memory::hidden(&scene.ctx, true);
+    scene.settle();
+    assert!(
+        offscreen::gpu_cache_bytes(w).is_none(),
+        "GPU surface was not dropped after drop_gpu_on_next_zero_resize"
+    );
+
+    // Showing again remakes the GPU surface and renders cleanly.
+    memory::hidden(&scene.ctx, false);
+    frames(w, 4, |_| {});
+    assert!(
+        offscreen::gpu_cache_bytes(w).is_some(),
+        "GPU surface was not recreated on restore"
+    );
+}
+
+/// Repeated hide (> 30 s) + restore cycles must tear down the GPU device completely every time
+/// and never leave an orphaned `PREPARED` / `WARMED` D3D12 device pinning ~160–240 MB — even if
+/// a resize recreates the surface before `memory::hidden(false)` runs or a stray `prepare_gpu()`
+/// is queued before hiding.
+#[test]
+fn repeated_hide_restore_cycles_never_orphan_prepared_gpu_device() {
+    use featherplay::memory::KEEP_FOR_RESTORE;
+
+    i_slint_renderer_skia::wgpu_30_surface::set_flip_sequential(Some(true));
+    let Some(scene) = scene() else { return };
+    let w = scene.ui.window();
+
+    let wait_for_unload = |cycle: usize, floor_mb: f64| -> f64 {
+        let since = Instant::now();
+        loop {
+            featherplay_platform::memory::compact_heaps();
+            let mb = private_mb();
+            if mb <= floor_mb || since.elapsed() > Duration::from_secs(18) {
+                println!("cycle {cycle}: unloaded private = {mb:.1} MB");
+                return mb;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    };
+
+    for cycle in 1..=3 {
+        // On cycle 3, queue a stray background `prepare_gpu()` right before hiding to verify
+        // teardown discards any unconsumed prepared/warmed GPU device cleanly.
+        if cycle == 3 {
+            i_slint_renderer_skia::prepare_gpu();
+        }
+        w.set_minimized(true);
+        memory::hidden(&scene.ctx, true);
+        scene.settle();
+        let before = private_mb();
+        offscreen::advance(KEEP_FOR_RESTORE + Duration::from_secs(1));
+        let after = private_mb();
+        assert!(
+            offscreen::gpu_cache_bytes(w).is_none(),
+            "cycle {cycle}: GPU surface did not drop after KEEP_FOR_RESTORE"
+        );
+        assert!(
+            after - before < 20.0,
+            "cycle {cycle}: let_go_of_kept jumped {:+.1} MB ({before:.1} -> {after:.1}); orphaned GPU device?",
+            after - before
+        );
+        let unloaded = wait_for_unload(cycle, 90.0);
+        assert!(
+            unloaded <= 90.0,
+            "cycle {cycle}: unloaded private memory stayed at {unloaded:.1} MB (expected <= 90 MB)"
+        );
+
+        w.set_minimized(false);
+        if cycle == 2 {
+            // Simulate a window-system resize recreating the GPU surface before
+            // `memory::hidden(false)` runs; `gpu_rebuilt()` + `discard_prepared()` must ensure
+            // no duplicate D3D12 device is spawned or retained.
+            let adapter = i_slint_core::window::WindowInner::from_pub(w).window_adapter();
+            adapter.renderer().resize(w.size()).expect("resize");
+            memory::gpu_rebuilt();
+            memory::hidden(&scene.ctx, false);
+        } else {
+            memory::restored(&scene.ctx);
+            memory::hidden(&scene.ctx, false);
+        }
+        frames(w, 8, |_| {});
+        assert!(
+            offscreen::gpu_cache_bytes(w).is_some(),
+            "cycle {cycle}: GPU surface did not recreate on restore"
+        );
+    }
 }

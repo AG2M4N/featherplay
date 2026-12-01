@@ -146,6 +146,108 @@ fn a_restore_after_the_gpu_went_shows_every_cover_in_its_first_frame() {
     }
 }
 
+/// After hiding past `KEEP_FOR_RESTORE` (> 30 s) and restoring on a paused Home screen, off-screen
+/// cover refills finish cleanly without leaving any active animations or armed timers behind, and
+/// subsequent idle frames skip GPU draw/flush/present completely (0 GPU pixels, 0 GPU presents).
+#[test]
+fn a_restore_after_the_gpu_went_settles_to_zero_idle_gpu_work() {
+    let Some(scene) = home(1600, 1000, 1.0, false) else {
+        return;
+    };
+    scene.sound(false).expect("paused");
+    let w = scene.ui.window();
+    // Finish any initial cover fades before hiding so every visible cover (including Shortcuts)
+    // has been drawn on the GPU and kept across `KEEP_FOR_RESTORE`, matching a settled window.
+    let empty = HashSet::new();
+    for _ in 0..80 {
+        let _ = step(&scene, &empty);
+        if !w.has_active_animations()
+            && slint::platform::duration_until_next_timer_update().is_none()
+        {
+            break;
+        }
+    }
+    let (cards, first) = hide_and_restore(&scene);
+    assert_eq!(
+        first.blank, 0,
+        "first restored frame showed {} blank visible covers",
+        first.blank
+    );
+
+    crate::support::settle_in_frames(&scene);
+    for _ in 0..30 {
+        let _ = step(&scene, &cards);
+    }
+
+    assert!(
+        !w.has_active_animations(),
+        "restored paused window still has active animations"
+    );
+    assert!(
+        slint::platform::duration_until_next_timer_update().is_none(),
+        "restored paused window still has an armed timer: {:?}",
+        slint::platform::duration_until_next_timer_update()
+    );
+
+    let drawn_before =
+        i_slint_renderer_skia::wgpu_30_surface::GPU_DRAWN_PIXELS.load(Ordering::Relaxed);
+    let presents_before =
+        i_slint_renderer_skia::wgpu_30_surface::GPU_PRESENTS.load(Ordering::Relaxed);
+    for i in 0..20 {
+        let s = step(&scene, &cards);
+        assert_eq!(
+            s.damaged, 0,
+            "idle post-restore frame {i} drew {} px",
+            s.damaged
+        );
+    }
+    let drawn_after =
+        i_slint_renderer_skia::wgpu_30_surface::GPU_DRAWN_PIXELS.load(Ordering::Relaxed);
+    let presents_after =
+        i_slint_renderer_skia::wgpu_30_surface::GPU_PRESENTS.load(Ordering::Relaxed);
+    assert_eq!(
+        drawn_after,
+        drawn_before,
+        "idle post-restore frames drew {} GPU pixels",
+        drawn_after - drawn_before
+    );
+    assert_eq!(
+        presents_after,
+        presents_before,
+        "idle post-restore frames performed {} GPU presents",
+        presents_after - presents_before
+    );
+
+    // Also verify Frame 1 immediately after a fresh 2-buffer swapchain's Frame 0 skips the
+    // redundant 100% repaint on backbuffer #1 (`age == 0`, valid front already on backbuffer #0)
+    // when nothing changed on Frame 1.
+    let adapter = i_slint_core::window::WindowInner::from_pub(w).window_adapter();
+    adapter
+        .renderer()
+        .resize(slint::PhysicalSize::new(0, 0))
+        .expect("park");
+    adapter
+        .renderer()
+        .resize(w.size())
+        .expect("recreate surface");
+    featherplay::repaint::all(w);
+    let f0 = step(&scene, &cards);
+    assert!(f0.damaged > 0, "frame 0 on fresh swapchain must draw");
+    let presents_after_f0 =
+        i_slint_renderer_skia::wgpu_30_surface::GPU_PRESENTS.load(Ordering::Relaxed);
+    let f1 = step(&scene, &cards);
+    assert_eq!(
+        f1.damaged, 0,
+        "frame 1 on fresh swapchain redundantly drew {} px",
+        f1.damaged
+    );
+    assert_eq!(
+        i_slint_renderer_skia::wgpu_30_surface::GPU_PRESENTS.load(Ordering::Relaxed),
+        presents_after_f0,
+        "frame 1 on fresh swapchain redundantly presented to GPU"
+    );
+}
+
 #[test]
 #[ignore = "a measurement"]
 fn timeline() {

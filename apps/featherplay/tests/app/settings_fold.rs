@@ -5,8 +5,6 @@
 //! clip, so a frame of a scroll skips them. On the offscreen platform with the fixtures; no
 //! window is shown.
 
-use std::time::Duration;
-
 use featherplay::snapshot::Scene;
 use featherplay::ui::{SettingsData, Theme};
 use i_slint_core::accessibility::AccessibleStringProperty;
@@ -15,7 +13,7 @@ use i_slint_core::items::{AccessibleRole, Clip, Flickable};
 use slint::ComponentHandle;
 use slint::platform::WindowEvent;
 
-use crate::support::label;
+use crate::support::{self, label};
 
 /// `Rows.lyrics-least-y`: where Lyrics starts at the least, down the view.
 const LEAST: f32 = 1500.0;
@@ -36,12 +34,7 @@ fn first_frame(width: u32, height: u32) -> Scene {
 
 /// The frames after the first, a tick each: every section is made by the end.
 fn later_frames(scene: &Scene) {
-    for _ in 0..8 {
-        scene.ui.window().take_snapshot().expect("snapshot");
-        std::thread::sleep(Duration::from_millis(2));
-        scene.settle_once();
-    }
-    scene.settle();
+    support::settle_settings(scene);
 }
 
 /// Whether a row labelled `row` is made, in view or not.

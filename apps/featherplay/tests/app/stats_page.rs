@@ -181,3 +181,78 @@ fn nothing_played_offers_the_listenbrainz_listens() {
         "Bring in past listens from ListenBrainz"
     ));
 }
+
+/// Disabling "Listening stats" hides the Stats entry in the sidebar, moves Liked songs up
+/// cleanly with no gap, drops Stats from Back history, and suppresses song-menu play counts.
+#[test]
+fn disabling_listening_stats_hides_the_sidebar_entry_and_play_counts() {
+    use featherplay::ui::{Nav, PageKind, SettingKey, TrackRow};
+
+    let dir = stats::dir(&Paths::resolve());
+    stats::append(&dir, &play("vid1", 60)).expect("a play");
+    let scene = Scene::new(1100, 900, true, false).expect("scene");
+    scene.play(false).expect("player");
+    scene.settle();
+
+    assert!(label::shows(&scene, "Stats"), "Stats shows by default");
+    let liked_before = label::rect(&label::find(&scene, "Liked songs").expect("Liked songs"))
+        .origin
+        .y;
+
+    // Visit Stats, then open Settings and turn Listening stats off.
+    scene.open("stats").expect("stats");
+    scene.open("settings").expect("settings");
+    scene.settle();
+
+    scene
+        .ui
+        .global::<SettingsData>()
+        .invoke_toggled(SettingKey::KeepListeningStats, false);
+    scene.settle();
+
+    assert!(
+        !label::shows(&scene, "Stats"),
+        "Stats disappears from the sidebar when disabled"
+    );
+    let liked_after = label::rect(&label::find(&scene, "Liked songs").expect("Liked songs"))
+        .origin
+        .y;
+    assert!(
+        liked_before - liked_after >= 39.0,
+        "Liked songs shifts up cleanly (before={liked_before}, after={liked_after})"
+    );
+
+    // Back skips the removed Stats entry and lands on Home.
+    scene.ui.global::<Nav>().invoke_back();
+    scene.settle();
+    assert_eq!(scene.ui.global::<Nav>().get_page(), PageKind::Home);
+
+    // Song menu shows no play-count line while disabled.
+    scene.ui.global::<SongMenu>().invoke_show(
+        TrackRow {
+            id: "vid1".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            ..Default::default()
+        },
+        300.0,
+        300.0,
+        300.0,
+    );
+    scene.settle();
+    assert!(
+        scene.ui.global::<SongMenu>().get_stats_line().is_empty(),
+        "play counts stay hidden while disabled"
+    );
+
+    // Turning it back on restores the sidebar entry.
+    scene
+        .ui
+        .global::<SettingsData>()
+        .invoke_toggled(SettingKey::KeepListeningStats, true);
+    scene.settle();
+    assert!(
+        label::shows(&scene, "Stats"),
+        "Stats returns when re-enabled"
+    );
+}

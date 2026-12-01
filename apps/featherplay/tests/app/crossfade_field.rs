@@ -66,10 +66,9 @@ fn strips(scene: &Scene, bank: &Bank) {
 }
 
 fn cpu(f: &[crate::support::Frame1]) -> Vec<f64> {
-    f.iter().map(|f| f.cpu).collect()
+    f.iter().map(crate::support::Frame1::cpu).collect()
 }
 
-#[allow(clippy::print_stdout)]
 fn report(name: &str, v: &[f64]) {
     println!(
         "{name}: median {:.2} ms, p95 {:.2}, worst {:.2} ({} frames)",
@@ -82,7 +81,6 @@ fn report(name: &str, v: &[f64]) {
 
 #[test]
 #[ignore = "a measurement"]
-#[allow(clippy::print_stdout)]
 fn what_the_turn_costs_4k() {
     let scene = scene();
     let a = bank(&scene);
@@ -154,7 +152,7 @@ fn what_the_turn_costs_4k() {
                 made.iter()
                     .enumerate()
                     .filter(|(i, _)| i % 3 == 0)
-                    .map(|(_, f)| f.cpu),
+                    .map(|(_, f)| f.cpu()),
             );
             theme.set_follow_accent(from);
             put(&scene, &b);
@@ -174,7 +172,12 @@ fn what_the_turn_costs_4k() {
                         break;
                     }
                 }
-                toggle.extend(made.iter().skip(1).filter(|f| f.damaged > 0).map(|f| f.cpu));
+                toggle.extend(
+                    made.iter()
+                        .skip(1)
+                        .filter(|f| f.damaged > 0)
+                        .map(|f| f.cpu()),
+                );
                 for _ in 0..30 {
                     step(&scene);
                 }

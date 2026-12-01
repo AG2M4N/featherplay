@@ -9,7 +9,7 @@ use featherplay::ui::{Frame, Nav, PageKind, SettingKey, SettingsData};
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
 
-use crate::support::label;
+use crate::support::{self, label};
 
 fn key(scene: &Scene, text: impl Into<SharedString>) {
     let w = scene.ui.window();
@@ -77,11 +77,7 @@ fn the_own_title_bar_is_the_default_on_windows_and_windows_one_takes_its_buttons
     assert!(!data.get_system_title_bar());
     assert_eq!(frame.get_own_bar(), cfg!(windows));
     // The Window section's rows are made a tick each after the page's first frame.
-    for _ in 0..8 {
-        scene.ui.window().take_snapshot().expect("snapshot");
-        std::thread::sleep(std::time::Duration::from_millis(2));
-        scene.settle_once();
-    }
+    support::settle_settings(&scene);
     let row = !label::any_where(&scene, |_, l| l == "Title bar").is_empty();
     assert_eq!(row, cfg!(windows), "the Title bar row");
     if !cfg!(windows) {

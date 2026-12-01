@@ -14,7 +14,7 @@ use featherplay_platform::tray::TrayChoice;
 use slint::ComponentHandle;
 use slint::platform::WindowEvent;
 
-/// Moves the frozen clock on by `ms`, running the queued work and rendering every window
+/// Moves the frozen clock on by `ms`, running the queued work and presenting every window
 /// every 50 ms. The step's length doesn't matter to the checks: a timer or an animation that
 /// runs in the time asks for a frame or stays armed either way.
 fn run_for(scene: &Scene, windows: &[&slint::Window], ms: u64) {
@@ -23,7 +23,7 @@ fn run_for(scene: &Scene, windows: &[&slint::Window], ms: u64) {
         offscreen::advance(Duration::from_millis(STEP));
         scene.settle_once();
         for w in windows {
-            w.take_snapshot().expect("snapshot");
+            offscreen::present(w).expect("present");
         }
     }
 }
@@ -84,7 +84,7 @@ const PAGES: [&str; 10] = [
 /// One test: the platform can be installed once per process.
 #[test]
 fn paused_nothing_renders_and_no_timer_is_armed() {
-    let scene = Scene::new(1280, 800, false, false).expect("scene");
+    let scene = Scene::new(1280, 800, false, true).expect("scene");
     scene.ui.global::<Theme>().set_motion(true);
     scene.sound(false).expect("paused");
     scene.theme(true);
@@ -170,4 +170,28 @@ fn paused_nothing_renders_and_no_timer_is_armed() {
         1,
         "a closed popup's window lives on"
     );
+
+    // Hide and restore (both quick < KEEP_FOR_RESTORE and long > KEEP_FOR_RESTORE): once back on
+    // screen, paused Home settles cleanly to 0 redraws, no active animations, and no armed timers.
+    scene.open("home").expect("home");
+    scene.settle();
+    assert_idle(&scene, &[main], "home before hide/restore");
+
+    main.set_minimized(true);
+    featherplay::memory::hidden(&scene.ctx, true);
+    offscreen::advance(Duration::from_secs(5));
+    main.set_minimized(false);
+    featherplay::memory::hidden(&scene.ctx, false);
+    run_for(&scene, &[main], 100);
+    scene.settle();
+    assert_idle(&scene, &[main], "quick hide and restore");
+
+    main.set_minimized(true);
+    featherplay::memory::hidden(&scene.ctx, true);
+    offscreen::advance(featherplay::memory::KEEP_FOR_RESTORE + Duration::from_secs(1));
+    main.set_minimized(false);
+    featherplay::memory::hidden(&scene.ctx, false);
+    run_for(&scene, &[main], 100);
+    scene.settle();
+    assert_idle(&scene, &[main], "long hide (> 30 s) and restore");
 }

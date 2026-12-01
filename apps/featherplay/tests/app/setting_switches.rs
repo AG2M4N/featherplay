@@ -22,9 +22,25 @@ fn each_switch_starts_at_its_default_and_sets_its_setting() {
         fn() -> bool,
         &'static [bool],
     );
-    let cases: [Case; 6] = [
+    let cases: [Case; 8] = [
         (
-            "Keep listening stats",
+            "Frosted glass",
+            SettingKey::FrostedGlass,
+            true,
+            |d| d.get_frosted_glass(),
+            pages::settings::frosted_glass,
+            &[false, true],
+        ),
+        (
+            "Lyrics glow and depth",
+            SettingKey::LyricsEffects,
+            true,
+            |d| d.get_lyrics_effects(),
+            pages::settings::lyrics_effects,
+            &[false, true],
+        ),
+        (
+            "Listening stats",
             SettingKey::KeepListeningStats,
             true,
             |d| d.get_keep_listening_stats(),

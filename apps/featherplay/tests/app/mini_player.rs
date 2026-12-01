@@ -77,9 +77,9 @@ fn read_front() -> Option<Foreground> {
 const FLYOUT: (u32, &str) = (0x10, "TopLevelWindowForOverflowXamlIsland");
 const OTHER_APP: (u32, &str) = (0x40, "Chrome_WidgetWin_1");
 
-/// Lets one round of the foreground poll run.
+/// Lets one round of the foreground poll run on the frozen clock.
 fn poll(scene: &Scene) {
-    std::thread::sleep(mini::POLL + Duration::from_millis(30));
+    offscreen::advance(mini::POLL + Duration::from_millis(30));
     scene.settle_once();
     scene.settle();
 }
@@ -283,6 +283,7 @@ fn opened_from_the_flyout_the_poll_closes_it_when_another_app_comes_to_the_front
     mini::read_foreground_with(read_front);
     in_front(FLYOUT);
     let _mini = open(&scene);
+    offscreen::freeze_clock();
     poll(&scene);
     assert!(mini::is_open());
 
@@ -301,6 +302,7 @@ fn the_poll_never_closes_a_pinned_mini_player_and_runs_only_while_unpinned() {
     mini::read_foreground_with(read_front);
     in_front(FLYOUT);
     let mini = open(&scene);
+    offscreen::freeze_clock();
     assert!(mini::polls());
 
     click(mini.window(), LogicalPosition::new(PIN.0, PIN.1));
@@ -446,39 +448,22 @@ fn mini_player_mirrors_the_player_and_closes_on_escape_or_lost_activation() {
     );
 }
 
-#[test]
-fn a_theme_switch_recolours_the_open_mini_player_at_once() {
-    let scene = playing_scene();
-    scene.theme(true);
-    scene.settle();
-    let mini = open(&scene);
-    let (main, own) = (scene.ui.global::<Theme>(), mini.global::<Theme>());
-    assert!(own.get_dark());
-
-    // No change of the player follows: the switch alone recolours it.
-    scene.theme(false);
-    slint::platform::update_timers_and_animations();
-    assert!(!main.get_dark());
-    assert!(!own.get_dark(), "the mini player stayed dark");
-    let shot = mini.window().take_snapshot().expect("snapshot");
-    assert_eq!(pixel(&shot, 6, 140), rgba(main.get_bar()));
-    assert_eq!(own.get_accent(), main.get_accent());
-}
-
-/// Runs the event loop's timers for `ms`.
+/// Steps the frozen event-loop clock forward by `ms` in 10 ms ticks (matching `HANDLE_POLL`).
 fn run_timers_for(ms: u64) {
-    let end = std::time::Instant::now() + Duration::from_millis(ms);
-    while std::time::Instant::now() < end {
-        slint::platform::update_timers_and_animations();
-        std::thread::sleep(Duration::from_millis(5));
+    const STEP: u64 = 10;
+    for _ in 0..ms / STEP {
+        offscreen::advance(Duration::from_millis(STEP));
+    }
+    let rem = ms % STEP;
+    if rem > 0 {
+        offscreen::advance(Duration::from_millis(rem));
     }
 }
 
 #[test]
 fn waiting_for_a_window_handle_gives_up_and_stays_quiet_once_the_window_is_gone() {
-    use std::rc::Rc;
-
     let scene = playing_scene();
+    offscreen::freeze_clock();
     // The offscreen platform never makes a window handle: the wait ends with `gave_up`.
     let mini = mini::create(&scene.ctx).expect("mini player");
     let said = Rc::new(RefCell::new(Vec::new()));

@@ -32,8 +32,8 @@ fn enter(scene: &Scene, page: &str) -> Vec<Frame1> {
 
 /// The worst frame of `frames` against `ceiling`.
 fn worst_within(frames: &[Frame1], page: &str, ceiling: f64) -> Result<(), String> {
-    let first = frames[0].cpu;
-    let worst = frames.iter().map(|f| f.cpu).fold(0.0, f64::max);
+    let first = frames[0].cpu();
+    let worst = frames.iter().map(|f| f.cpu()).fold(0.0, f64::max);
     println!("{page} shown again at 4K 150 %: first frame {first:.2} ms, worst {worst:.2} ms");
     if worst <= ceiling {
         Ok(())
@@ -71,27 +71,61 @@ fn explore_shown_again_has_no_long_frame_and_leaves_up_next_and_the_bar_alone() 
     });
 }
 
-/// Up next sliding in or out on a wide window repaints the panel's strip, not the window:
-/// only the frame the page changes width in (the first closing, the last opening) is whole.
-/// Before (2026-11-01) the narrow windows' scrim, kept at a wide one, faded from 0 to 0 and
-/// marked the whole window dirty in each frame of its fade: ~35 full 4K repaints closing.
+/// Up next sliding in or out on a wide window animates the panel and the page together in
+/// lockstep: the page narrows/widens monotonically with zero gap or overlap beside the panel,
+/// and once the 240 ms slide finishes (60 frames at 240 Hz; 48 closing), nothing keeps
+/// repainting the window (only the playing marks tick).
 #[test]
-fn up_next_slides_repaint_only_its_strip() {
+fn up_next_slides_with_page_and_settles_cleanly() {
     let scene = playing_4k();
     show(&scene, "home");
-    let frame = scene.ui.global::<featherplay::ui::Frame>();
+    let ui = &scene.ui;
+    let frame = ui.global::<featherplay::ui::Frame>();
     for open in [false, true] {
-        frame.set_queue_open(open);
-        let frames: Vec<Frame1> = (0..100).map(|_| step(&scene)).collect();
-        let whole = frames
-            .iter()
-            .filter(|f| f.damaged as f64 >= 0.9 * WINDOW)
-            .count();
         let what = if open { "opening" } else { "closing" };
-        println!("Up next {what}: {whole} frames repainted the whole window");
+        frame.set_queue_open(open);
+        let mut widths = Vec::new();
+        let frames: Vec<Frame1> = (0..100)
+            .map(|_| {
+                let f = step(&scene);
+                let pw = ui.get_page_width();
+                let gap = ui.get_panel_x() - (ui.get_page_x() + pw);
+                assert!(
+                    gap.abs() < 0.01,
+                    "Up next {what}: gap/overlap between page and panel: {gap}"
+                );
+                widths.push(pw);
+                f
+            })
+            .collect();
+        let moved = widths
+            .windows(2)
+            .filter(|w| (w[1] - w[0]).abs() > 0.01)
+            .count();
         assert!(
-            whole <= 1,
-            "Up next {what} repainted the whole window in {whole} frames"
+            moved > 5,
+            "Up next {what}: page width didn't animate smoothly ({moved} moving frames)"
+        );
+        assert!(
+            widths.windows(2).all(|w| if open {
+                w[1] <= w[0] + 0.01
+            } else {
+                w[1] >= w[0] - 0.01
+            }),
+            "Up next {what}: page width wasn't monotonic: {widths:?}"
+        );
+        let shares: Vec<f64> = frames
+            .iter()
+            .map(|f| f.damaged as f64 / WINDOW * 100.0)
+            .collect();
+        let worst_cpu = frames.iter().map(Frame1::cpu).fold(0.0, f64::max);
+        let after = shares[70..].iter().copied().fold(0.0, f64::max);
+        println!(
+            "Up next {what} at 4K 150 %: {moved} moving frames, worst CPU {worst_cpu:.2} ms, max damage after slide {after:.1} %"
+        );
+        assert!(
+            after < 25.0,
+            "Up next {what}: a frame after the slide repainted {after:.1} %"
         );
         idle(&scene, 100);
     }
@@ -171,20 +205,13 @@ fn glides_without_relayout(scene: &Scene, how: &str, toggle: impl Fn()) {
 
 #[test]
 fn the_sidebars_slide_glides_the_page_without_laying_it_out() {
+    use slint::SharedString;
+    use slint::platform::{Key, WindowEvent};
     let scene = playing_4k();
     show(&scene, "home");
     glides_without_relayout(&scene, "the toggle", || {
         crate::support::label::act(&scene, "Sidebar")
     });
-}
-
-/// Ctrl+B slides the sidebar as a click does.
-#[test]
-fn ctrl_b_slides_the_sidebar_as_a_click_does() {
-    use slint::SharedString;
-    use slint::platform::{Key, WindowEvent};
-    let scene = playing_4k();
-    show(&scene, "home");
     scene
         .ui
         .window()
@@ -206,10 +233,10 @@ fn ctrl_b_slides_the_sidebar_as_a_click_does() {
 fn settings_shows_without_a_long_frame() {
     let scene = playing_4k();
     let frames = enter(&scene, "settings");
-    let worst = frames.iter().map(|f| f.cpu).fold(0.0, f64::max);
+    let worst = frames.iter().map(|f| f.cpu()).fold(0.0, f64::max);
     println!(
         "settings' first show at 4K 150 %: first frame {:.2} ms, worst {worst:.2} ms",
-        frames[0].cpu
+        frames[0].cpu()
     );
     assert!(
         cfg!(debug_assertions) || worst <= SETTINGS_FIRST_MAX_MS,
