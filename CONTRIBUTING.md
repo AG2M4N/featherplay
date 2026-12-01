@@ -28,7 +28,7 @@ A Cargo workspace. The app is `apps/featherplay`; the rest are libraries it uses
 | `crates/streams` | Stream URLs for tracks: one InnerTube request of its own, else the yt-dlp sidecar. Also downloads and checks the yt-dlp and Deno sidecars. |
 | `crates/audio` | The audio engine on its own thread: 1 MiB `Range` downloads into a temp file, AAC/MP4 decoding with Symphonia and Opus/WebM with opus-decoder, the sound processing (`dsp/`: equalizer, compressor, limiter; crossfade, speed and silence skipping beside it), output through rodio and cpal. |
 | `crates/store` | What's kept on disk and in the OS: paths, settings, the saved session, the lyrics chosen per song, secrets (Credential Manager on Windows, the Secret Service on Linux), the Library's cache and where songs are silent. |
-| `crates/proxy` | Which proxy a request goes through: the environment, else Windows' auto-detection, proxy script or manual proxy, looked up in the background (on Linux, the environment only). Every HTTP client is built from its `client()`, with its TLS. Also the check whether the DNS sends YouTube's hosts away from Google (`dns`), and the DNS over HTTPS lookup behind "Look up YouTube directly" (`doh`). |
+| `crates/proxy` | Which proxy a request goes through: a custom proxy from Settings (`http://`, `https://`, `socks4://`, `socks4a://`, `socks5://`, `socks5h://`), else the environment, else Windows' auto-detection, proxy script or manual proxy, looked up in the background (on Linux, custom proxy or the environment). Every HTTP client is built from its `client()` or `shared_api_client()`, with its TLS. Also the check whether the DNS sends YouTube's hosts away from Google (`dns`), and the DNS over HTTPS lookup behind "Look up YouTube directly" (`doh`). |
 | `crates/lyrics` | The LRC format, the LRCLIB lookup and its text search, the Lyrictified and Unison lookups and the TTML and enhanced LRC parsers they share (lyrics timed by the word), and the batched Google Translate client for optional translation and romanization. No disk cache, no retries. |
 | `crates/lastfm` | The Last.fm client: request signing, the desktop auth flow, scrobbling and the offline queue. |
 | `crates/listenbrainz` | The ListenBrainz client: `submit-listens` (now playing, single listens, the offline queue) and `validate-token`. |
@@ -69,7 +69,8 @@ packagers who provide their own helpers use it.
 The build keys are optional. Official builds compile in a Last.fm API key and secret and a
 Discord application ID from `LASTFM_API_KEY`, `LASTFM_API_SECRET` and `DISCORD_CLIENT_ID`.
 Without them everything builds and the tests pass; Last.fm then needs your own API key
-(Settings > Scrobbling > API settings), and Discord status is unavailable.
+(Settings > Scrobbling > API settings), and Discord status needs your own **Custom app ID**
+(Settings > Discord).
 
 The installer needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7 or later.
 `packaging/windows/build-installer.sh` builds the release exe and then
@@ -109,12 +110,12 @@ Linux or in WSL: a quick check before a push.
 
 ```
 RUSTFLAGS="--cfg ci" cargo nextest run --workspace
-RUSTFLAGS="--cfg ci" cargo test --workspace --doc
 cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy -p featherplay --features gpu --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-CI runs the same four, plus `cargo deny check bans licenses sources` against `deny.toml`.
+CI runs the same checks, plus `cargo deny check bans licenses sources` against `deny.toml`.
 The advisories (known vulnerabilities, unmaintained and yanked crates) change with the
 RustSec database, not with the code, so `.github/workflows/advisories.yml` checks them on
 the changes that touch a `Cargo.toml`, `Cargo.lock` or `deny.toml`, and every day, when a
@@ -133,13 +134,11 @@ an otherwise idle Windows machine; it is one of the release checks in `RELEASING
 
 The tests need [cargo-nextest](https://nexte.st), because it runs each test in its own
 process: Slint allows one platform per process, and most app tests install the offscreen
-one, so plain `cargo test` fails them. nextest skips doctests, hence the second line.
-`--cfg ci` skips the tests that open an audio device (`RELEASING.md` runs those by hand).
-Some tests write files under `FEATHERPLAY_HOME` and skip, saying so, when it isn't set. The
-tests in
-`apps/featherplay/tests/app/` don't use yours: each starts in a fresh, empty home of its own
-under `target/tmp`, so the settings of a home you ran the app in can't fail them. That home
-is removed when the test ends; a failed test's stays.
+one, so plain `cargo test` fails them. `--cfg ci` skips the tests that open an audio device
+(`RELEASING.md` runs those by hand). Tests that write files isolate themselves in a fresh,
+empty folder of their own under `target/tmp` (cleaned up on pass; a failed app test's stays),
+so they neither skip when `FEATHERPLAY_HOME` is unset nor read settings from a home you ran
+the app in.
 
 Each crate's integration tests are one program: `apps/featherplay/tests/app/` and
 `crates/*/tests/it/`. Add a new test file as a module of that program. The timing tests
@@ -179,9 +178,9 @@ that runs GNOME Keyring, each call to the keyring waits 25 s for an answer that 
 and one sign-in test takes over a minute. Linux has no Segoe UI Variable, so the pixel checks that measure text in the body
 font would fail: `FEATHERPLAY_PIXELS=unchecked` makes them save their images (to
 `FEATHERPLAY_TEST_SHOTS`) and skip those checks. The tests of Windows-only parts (the
-installer script, the single-instance mutex, the registry's browser policies, the tray's
-mini player placement, case-insensitive install folders, the exclusive open of temp files,
-thread cycle counts) are left out of the Linux build or ignored there, with the reason.
+single-instance mutex, the registry's browser policies, the tray's mini player placement,
+case-insensitive install folders, the exclusive open of temp files, thread cycle counts) are
+left out of the Linux build or ignored there, with the reason.
 
 ### Live tests
 

@@ -108,9 +108,9 @@ The Linux build's figures, measured in WSL, are in
   lyrics. Signed in: your library, likes and History, with what you played on other devices.
 - Home opens on the song you left off on, with Resume and what plays next, beside your
   Shortcuts, then your shelves and your mixes. The sidebar holds your liked songs, playlists,
-  albums and artists; pin any of them to the top.
-- Make playlists, rename and delete them. An artist's page has their singles and EPs, videos,
-  the albums they're featured on and similar artists, and Show all opens their whole
+  albums and artists; pin any of them to the top, or fold it to its icons (`Ctrl+B`).
+- Make playlists, rename, reorder and delete them. An artist's page has their singles and EPs,
+  videos, the albums they're featured on and similar artists, and Show all opens their whole
   discography.
 - Search (`Ctrl+K`) filters by songs, albums, artists and playlists, and opens any YouTube or
   YouTube Music link you paste.
@@ -127,9 +127,12 @@ The Linux build's figures, measured in WSL, are in
   reorders, removes and clears; Related shows songs like the one playing.
 - Synced lyrics, from LRCLIB or YouTube Music, follow the song in its cover's colour; click a
   line to jump there. With Lyrics timed by the word on (off by default), each word lights up as
-  it's sung where Lyrictified or Unison has the song timed that way. Set their size, move a
-  song's timing, find other lyrics when the match is wrong, or keep the line being sung in a
-  small strip above other apps.
+  it's sung where Lyrictified or Unison has the song timed that way. On Windows with the
+  graphics card, **Lyrics glow and depth** (on by default) adds a soft glow on the words being
+  sung and gently blurs surrounding lines until you hover or scroll, and long instrumental
+  breaks fade the lines out until vocals return. Set their size, move a song's timing, find
+  other lyrics when the match is wrong, or keep the line being sung in a small strip above
+  other apps.
 - In the full lyrics view, Translate adds an English line under each lyric and Romanize the
   line in Latin letters, for lyrics written in another script. Both are off until you turn
   them on, there or in Settings > Lyrics. Immersive mode fills the screen with the song and
@@ -164,18 +167,24 @@ All off until you turn them on, except Match song volumes.
 - The window opens where you left it, and narrows to 480 px, enough to sit beside other work.
   **Start when you sign in to Windows**, off by default, opens it paused, in the tray if you
   like.
-- `Space` plays and pauses, `Ctrl+K` searches, `Ctrl+L` shows or hides lyrics, and `Ctrl+/`
-  lists every key.
+- `Space` plays and pauses, `Ctrl+B` folds the sidebar, `Ctrl+K` searches, `Ctrl+L` shows or
+  hides lyrics, and `Ctrl+/` lists every key.
+- On Windows, featherplay draws with your graphics card by default for smooth scrolling and
+  animation, with **Processor** available in Settings > Window > Performance for less memory.
 - On Linux, media keys go through MPRIS, and the tray works where the desktop has one.
 
 <p align="center"><img width="340" src=".github/readme/tray.png" alt="The notification-area icon with its tooltip, the song and its position, and its right-click menu: Pause, Previous, Next, Like, Not for me, Show featherplay and Quit"></p>
 
 ### Keep track and share
 
+- **Stats**, under History, shows what you've played on this PC by week, month, year or all
+  time, with play counts on artist and album pages and an optional one-time import from
+  ListenBrainz. Everything stays on this PC; turn **Listening stats** off in Settings >
+  Scrobbling > Stats to hide it.
 - Scrobbling to Last.fm, ListenBrainz or both, with clean titles and artists. Plays that
   couldn't be sent go later.
-- Discord status shows what you're playing, once you turn it on, and Settings previews what
-  your friends see.
+- Discord status shows what you're playing, once you turn it on, with an optional **Custom app
+  ID**, and Settings previews what your friends see.
 - A [local API](#local-api) for Stream Deck plugins, stream overlays and scripts, and
   [Amuse](docs/local-api.md#amuse) support for the Amuse widget, both off until you turn them on.
 - The account menu switches between your Google accounts and their brand channels.
@@ -185,6 +194,9 @@ All off until you turn them on, except Match song volumes.
 ### Make it yours
 
 - Dark, light, or System to follow Windows; the whole window crossfades as it changes.
+- **Mica** and **Mica Alt** backgrounds on Windows 11 (22H2 and later), **Frosted glass** on
+  the player bar, menus, search and popups (on by default on Windows with the graphics card),
+  and an integrated or system title bar (Settings > Window).
 - The accent comes from the cover that's playing, or pick a fixed colour.
 
 <p align="center">
@@ -287,8 +299,8 @@ Most of Pear's plugins are settings in featherplay. Plugin by plugin, as of toda
 | Taskbar Media Control | **Built in** on Windows: Previous, Play/Pause and Next on the taskbar thumbnail. |
 | Shortcuts | **Built in.** Media keys and the system's media controls always; your own global hotkeys in Settings > Window (off by default; not on Wayland), and a shortcut for quick search from any app. |
 | SponsorBlock | **Built in**, on by default: skips non-music segments in music videos. |
-| Discord Rich Presence | **Built in**, off by default, with Pear's options: status text, time display, links, the Play song button, clear after a pause, reconnect automatically. |
-| Synced Lyrics | **Built in.** LRCLIB and YouTube Music's own timed lyrics, with plain lyrics as the fallback; click a line to jump to it. Three text sizes, the timing moved per song, other lyrics chosen from LRCLIB, and desktop lyrics in a strip above other apps; English translation and romanization of lyrics in another script, both off by default. A setting turns lyrics off completely. |
+| Discord Rich Presence | **Built in**, off by default, with Pear's options: status text, time display, links, the Play song button, clear after a pause, reconnect automatically, and an optional custom app ID. |
+| Synced Lyrics | **Built in.** LRCLIB and YouTube Music's own timed lyrics, plus optional word-timed lyrics (Lyrictified and Unison), with plain lyrics as the fallback; click a line to jump to it. Three text sizes, glow and depth on Windows GPU, the timing moved per song, other lyrics chosen from LRCLIB, and desktop lyrics in a strip above other apps; English translation and romanization of lyrics in another script, both off by default. A setting turns lyrics off completely. |
 | Notifications | **Built in.** Track-change notifications, off by default (Settings > Window). |
 | Custom Output Device | **Built in.** Pick the device in Settings > Sound; if it disappears, playback pauses and moves to the default one. |
 | Exponential Volume | **Built in.** The volume slider follows a perceptual curve. |
@@ -369,6 +381,11 @@ names the addresses outside Google's own ranges that YouTube's servers resolve t
   YouTube's servers only, falls back to your system's answer at once if that fails, and does
   nothing behind a proxy. Songs that need the yt-dlp helper still go by the system's DNS.
 
+If you use a VPN or proxy and YouTube asks to confirm you aren't a bot, featherplay falls back
+to your signed-in account automatically; if you're signed out or YouTube still blocks that
+network, it stops with a notice and you can sign in or set a different **Proxy** in Settings >
+Playback.
+
 [Troubleshooting](docs/troubleshooting.md) covers the rest: signing in that doesn't work,
 boxes instead of text or a tiny window on Linux, proxies, and what to put in a bug report.
 The [website's questions](https://featherplay.candygoogy.dev/#questions) answer what people
@@ -441,15 +458,17 @@ sudo apt-get install pkg-config clang libfontconfig1-dev libfreetype-dev libxkbc
 Then:
 
 ```
-cargo build --release -p featherplay
+cargo build --release -p featherplay --features gpu
 ```
 
-The program is `target/release/featherplay.exe` (on Linux, `target/release/featherplay`).
-Official builds also compile in a Last.fm API key and secret and a Discord application ID,
-from `LASTFM_API_KEY`, `LASTFM_API_SECRET` and `DISCORD_CLIENT_ID` in the environment.
-Without them, Last.fm still works with your own API key (Settings > Scrobbling > API
-settings), and Discord status is unavailable. [CONTRIBUTING.md](CONTRIBUTING.md) covers the
-tests, the installer and the rest of a developer's setup.
+`--features gpu` (Windows only) adds the GPU renderer the published exe uses; leave it off on
+Linux or for a software-only Windows build. The program is `target/release/featherplay.exe`
+(on Linux, `target/release/featherplay`). Official builds also compile in a Last.fm API key and
+secret and a Discord application ID, from `LASTFM_API_KEY`, `LASTFM_API_SECRET` and
+`DISCORD_CLIENT_ID` in the environment. Without them, Last.fm still works with your own API
+key (Settings > Scrobbling > API settings), and Discord status works with your own **Custom
+app ID** (Settings > Discord). [CONTRIBUTING.md](CONTRIBUTING.md) covers the tests, the
+installer and the rest of a developer's setup.
 
 For testers and packagers who supply their own yt-dlp and Deno, `FEATHERPLAY_SIDECARS_DIR`,
 in any build, names the folder featherplay takes them from instead of its `sidecars` folder

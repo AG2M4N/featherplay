@@ -48,7 +48,23 @@ and keys are masked in both, and neither names your account.
 
 ## Behind a proxy
 
-Behind a proxy, featherplay and its helpers go through the one Windows is set to use
-(Settings > Network > Proxy): the one "Automatically detect settings" finds, else the setup
-script's, else the proxy set by hand. `HTTPS_PROXY` comes before all three. On Linux,
-featherplay follows `HTTPS_PROXY` or `ALL_PROXY`.
+Set **Proxy** in Settings > Playback to route featherplay through an `http://`, `https://`,
+`socks4://`, `socks4a://`, `socks5://` or `socks5h://` proxy (or `host:port`, with optional
+`user:pass@`). It takes precedence over environment and system proxies, applies to all HTTP
+requests and yt-dlp (credentials go to yt-dlp through environment variables rather than
+command-line arguments), and disables **Look up YouTube directly** while set. Unauthenticated
+custom proxies also apply to the sign-in window and browser sign-in.
+
+When **Proxy** is blank, featherplay and its helpers go through `HTTPS_PROXY`, else on Windows
+the proxy Windows is set to use (Settings > Network > Proxy): the one "Automatically detect
+settings" finds, else the setup script's, else the proxy set by hand. On Linux, featherplay
+follows `HTTPS_PROXY` or `ALL_PROXY`.
+
+## "YouTube wants a sign-in" or "YouTube blocked this network"
+
+When YouTube flags a VPN or proxy IP with its bot check ("Sign in to confirm you're not a
+bot"), featherplay automatically falls back to a signed-in stream lookup if you are signed in.
+If you are signed out, playback stops with "YouTube wants a sign-in. Sign in or change
+VPN/proxy." If YouTube still blocks a signed-in lookup on that IP, playback stops with
+"YouTube blocked this network. Try another VPN or proxy." Sign in, switch VPN server, or set
+another **Proxy** in Settings > Playback.

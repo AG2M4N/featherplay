@@ -6,6 +6,75 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Frosted glass**: translucent blur across the player bar, menus, search suggestions,
+  dialogs, toasts, sheets, mini player and quick search on Windows when drawing with the
+  graphics card (on by default; turns itself off in a contrast theme). **Frosted glass** in
+  Settings › Window turns it off. The mini player, quick search and sign-in window also follow
+  your Mica, Mica Alt or Acrylic background live.
+- **Lyrics glow and depth**: a soft glow on the words being sung and a gentle depth-of-field
+  blur on the surrounding lines, clearing when you hover or scroll through the lyrics (on by
+  default on Windows with the graphics card). Turn it off in Settings › Lyrics or in the
+  lyrics' ⋯ menu. During long instrumental breaks (10 seconds or more), synced lyrics fade out
+  until you move the pointer or vocals return.
+- **Custom proxy** ([#25](https://github.com/candygoogy/featherplay/issues/25)): Settings ›
+  Playback › Proxy routes requests through an `http://`, `https://`, `socks4://`, `socks4a://`,
+  `socks5://` or `socks5h://` proxy (or `host:port`, with optional `user:pass@`), taking
+  precedence over your system or environment proxy. Credentials are redacted from logs and
+  passed to yt-dlp through environment variables rather than command-line arguments;
+  unauthenticated proxies also apply to the sign-in window and browser sign-in.
+- **Custom Discord app ID**: Settings › Discord › Custom app ID lets you set your own Discord
+  application ID (17 to 20 digits) so your status shows its name, and also lets self-built
+  binaries use Discord status without a compiled-in client ID.
+
+### Changed
+
+- **Settings refresh**: choice rows now use a gliding segmented control (`Segmented`) in a
+  recessed capsule with a quiet elevated thumb; switches (`42×24 px`) and dropdowns are refined
+  to match. The left section index gains subtle icons, a gliding neutral pill and search match
+  counts; clicking a section glides smoothly to it and holds its highlight on short bottom
+  sections (such as Local API and Home) until you scroll by hand.
+- **Smooth Up next panel slide**: opening or closing Up next now moves the page, top search
+  bar, forced sidebar fold and Home's hero card and shortcuts together in lockstep instead of
+  snapping at the end, freezing text layout widths during the slide so titles never re-wrap or
+  jitter mid-motion.
+- **Listening stats toggle**: **Keep listening stats** is renamed to **Listening stats**
+  (Settings › Scrobbling › Stats). Turning it off now hides **Stats** from the sidebar and
+  play counts from artist and album pages and the song menu, as well as stopping recording.
+- **Lighter and smoother throughout**:
+  - Windows GPU drawing now presents through a direct DXGI `FLIP_SEQUENTIAL` swapchain with
+    buffer age 2 (dropping the separate kept-frame texture and copy), skips empty-dirty-region
+    frames and presents, caches the frosted player bar's quarter-res blur so 30 Hz seek and
+    1 Hz clock ticks do zero blur work, downscales frosted popover blurs and A8 drop shadows,
+    caps Skia's GPU/CPU/shadow/group-blur caches, and compacts unused D3D12 heaps when idle.
+  - Hidden windows and page switches let go of off-screen cover art, Now playing's backdrop,
+    unused GPU devices, and cached stats/audio data; cover resizing uses a fused row-streaming
+    SSE2 path and a persistent worker pool for backdrop baking; Opus decodes straight into
+    interleaved samples; stream and YouTube Music JSON responses parse in a single pass without
+    intermediate DOM allocations; and the audio engine shares the controller's Tokio runtime,
+    saving two background threads.
+
+### Fixed
+
+- **YouTube bot-check fallback on VPNs and proxies**
+  ([#24](https://github.com/candygoogy/featherplay/issues/24)): when an anonymous stream
+  lookup hits YouTube's "Sign in to confirm you're not a bot" check, signed-in accounts now
+  fall back to a signed-in native lookup (remembered for 30 minutes on that route and cleared
+  when your proxy or DNS setting changes). When signed out or still blocked, playback stops
+  with a clear notice instead of skipping through the queue or triggering needless yt-dlp
+  updates.
+- **Frosted search suggestions no longer skip on the first letter**: fading a frosted popover
+  no longer allocates a full-screen 4K render target, the suggestions panel starts easing on
+  its first frame, and the search input keeps a steady width as the clear button appears.
+- **Last.fm API key refusal**: a key refused during "now playing" (as well as on scrobble,
+  including "premium" or "paid" plan messages) now stops further requests at once and keeps
+  scrobbles waiting.
+- **Live backdrop switches on popups**: switching between Solid, Mica and Mica Alt now updates
+  the mini player, quick search and sign-in window reliably without falling back to a solid
+  background, keeps their dark/light material in sync across Windows theme changes, and repaints
+  immediately when toggling Frosted glass.
+
 ## [0.8.1] - 2026-11-28
 
 ### Added

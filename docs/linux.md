@@ -73,7 +73,9 @@ uses the Mozilla roots it carries.
 - **The mini player on Wayland** opens as an ordinary window, where the desktop puts it.
 - **Boxes instead of text** when the system has no font for a script or for emoji: install
   the fonts above.
-- **Proxies** come from `HTTPS_PROXY` or `ALL_PROXY` only, not the desktop's settings.
+- **Proxies** come from **Settings > Playback > Proxy** (`http://`, `https://`, `socks4://`,
+  `socks4a://`, `socks5://`, `socks5h://`), else `HTTPS_PROXY` or `ALL_PROXY`, not the
+  desktop's proxy settings.
 - **In WSL**, set `WINIT_X11_SCALE_FACTOR` to Windows' display scale (`2` for 200 %).
 
 **Not yet checked on a real desktop**, only in automatic tests: the tray on KDE and on GNOME

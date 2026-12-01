@@ -47,9 +47,11 @@ ways in:
 featherplay never reads your password, and the main window never contains a browser. It keeps
 the session in Windows Credential Manager, or on Linux in your desktop's keyring; the session
 gives the same access to your account as a signed-in browser, so treat it like a password.
-**Sign out**, in Settings > Account or the account menu, removes it. While yt-dlp looks up a
-song, featherplay hands it the session in a temporary file in the cache folder, deleted when
-yt-dlp is done (or at the next start, if featherplay was killed first).
+**Sign out**, in Settings > Account or the account menu, removes it. yt-dlp never receives your
+session cookies: stream lookups run without an account, and only age-restricted songs or
+lookups that hit YouTube's bot check on a VPN or proxy are requested directly by featherplay
+using your session. If you set an unauthenticated custom **Proxy** in Settings > Playback,
+WebView2 and browser sign-in go through it too.
 
 ## Is my account safe with it?
 

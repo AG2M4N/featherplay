@@ -9,17 +9,17 @@ touches another. The shared files below change only when a page needs something 
 |---|---|---|
 | `app.slint` | `AppWindow`: the frame (sidebar, top bar, content, Up next panel, bottom bar), the page switch, keyboard shortcuts, the exports to Rust | frame (shared) |
 | `theme.slint` | `Theme` (colours, interaction states, type, spacing, sizes, durations; dark, light or Windows' mode per the Appearance setting) and `Icons` | frame (shared) |
-| `parts.slint` | Shared pieces: `TrackRow`, `CardItem`, `Icon`, `Display`, `Body`, `PageTitle`, `ShelfTitle`, `Bands`, `Cover`, `CoverPlay`, `PlayButton`, `PlayingMark`, `HoverIntent` (a song row rested on), `PageIntent` (a card rested on, read ahead by `pages/ahead.rs`), `RowsShown` (which rows of a song list show, for `ShownRows` and `src/prepare.rs`), `IconButton`, `Pill`, `ProgressRail`, `Card`, `Shelf`, `ShelfArrows`, `Rail` (every shelf's sideways move: a sideways scroll or Shift and the wheel, and the arrows), `SongRow`, `TrackListRow`, `Tabs`, `TextLink` (the underlined tertiary action), `ChoiceList` and `ChoiceRow` (several ways to do one thing as rows of one card: icon tile, title, one line, chevron or a "Why?"; the recommended one lit) | frame (shared) |
+| `parts.slint`, `parts/` | Shared pieces (`parts/{buttons,cards,covers,rows}.slint`, re-exported from `parts.slint`): `TrackRow`, `CardItem`, `Icon`, `Display`, `Body`, `PageTitle`, `ShelfTitle`, `Bands`, `Cover`, `CoverPlay`, `PlayButton`, `PlayingMark`, `HoverIntent` (a song row rested on), `PageIntent` (a card rested on, read ahead by `pages/ahead.rs`), `RowsShown` (which rows of a song list show, for `ShownRows` and `src/prepare.rs`), `IconButton`, `Pill`, `ProgressRail`, `Card`, `Shelf`, `ShelfArrows`, `Rail` (every shelf's sideways move: a sideways scroll or Shift and the wheel, and the arrows), `SongRow`, `TrackListRow`, `Tabs`, `TextLink` (the underlined tertiary action), `ChoiceList` and `ChoiceRow` (several ways to do one thing as rows of one card: icon tile, title, one line, chevron or a "Why?"; the recommended one lit) | frame (shared) |
 | `nav.slint` | `PageKind`, `Nav` (the navigation callbacks) and `Frame` (`queue-open`, Now playing's `side-open`, …) | frame (shared) |
 | `player.slint` | `Player`: the current track and the transport, for the bar, Now playing and Home's card | frame (shared) |
-| `sidebar.slint`, `bottom_bar.slint` | The frame's sidebar (`SidebarData`: Home, Library, Explore, History, Liked songs, then the library as a list under the Playlists, Albums and Artists chips, pinned entries first; `src/sidebar.rs`, its order in `src/library_list.rs`; the icon rail below 1100 px or by the user's choice, sliding between the two, the rail's names in `SideTip`'s tips; a drawer from the top bar's menu button below 560, and over the forced rail from the sidebar toggle) and bottom bar (below 960 px it gives up groups in turn, the volume to a popup and then to the Up next sheet; the wheel anywhere over it sets the volume, with a small level card above it where it has no slider) | frame |
-| `top_bar.slint` | The top bar above every page but Now playing and Sign in: the search field (`TopBarData.query`, filled by `src/top_bar.rs` and cleared off search pages) with its right-click menu. On Settings the same field is "Search settings": it filters the page (`src/pages/settings/search.rs`), drops no suggestions, and the music field's text comes back when Settings is left. Below 560 px the menu button left of the field opens the sidebar's drawer; above it the app's icon is the sidebar's toggle (with the system's title bar, the menu button is) | frame |
-| `sidebar_toggle.slint` | `SidebarToggle`, the sidebar's toggle (issue #19): the app's icon, a sidebar-panel glyph under the pointer, its tip under it; placed by `top_bar.slint` in one spot | frame |
+| `sidebar.slint`, `bottom_bar.slint` | The frame's sidebar (`SidebarData`: Home, Library, Explore, History, Stats when `show-stats` is on, Liked songs, then the library as a list under the Playlists, Albums and Artists chips, pinned entries first; `src/sidebar.rs`, its order in `src/library_list.rs`; the icon rail below 1100 px or by the user's choice, sliding between the two, the rail's names in `SideTip`'s tips; a drawer from the top bar's menu button below 560, and over the forced rail from the sidebar toggle) and bottom bar (below 960 px it gives up groups in turn, the volume to a popup and then to the Up next sheet; the wheel anywhere over it sets the volume, with a small level card above it where it has no slider) | frame |
+| `top_bar.slint` | The top bar above every page but Now playing and Sign in: the sidebar toggle, Back, Forward and the search field (`TopBarData.query`, filled by `src/top_bar.rs` and cleared off search pages) with its right-click menu. On Settings the same field is "Search settings": it filters the page (`src/pages/settings/search.rs`), drops no suggestions, and the music field's text comes back when Settings is left. Below 560 px the menu button left of the field opens the sidebar's drawer | frame |
+| `sidebar_toggle.slint` | `SidebarToggle`, the sidebar's toggle (issue #19): a round button before Back and Forward showing a sidebar-panel glyph whose divider follows the fold ease `k`, with its tip under it; placed by `top_bar.slint` | frame |
 | `toast.slint` | Toasts: one short line at a time, bottom centre above the bar; `src/toast.rs` shows and closes them | frame (shared) |
 | `queue_panel.slint` | The Up next panel (`QueueData`), and in a narrow window the Up next sheet (`Frame.sheet`), whose header also holds Shuffle and Repeat once the bar has given them up | now playing |
 | `mini_player.slint` | The tray's mini player (`MiniPlayer`, `MiniData`): its own small window, opened by a left click on the tray icon; `src/mini.rs` | tray |
 | `desktop_lyrics.slint` | Desktop lyrics (`DesktopLyrics`, `StripData`): a borderless strip, always on top, with the line being sung and the next, its hover controls (size, lock, open, close); its own window while desktop lyrics are on; `src/desktop_lyrics.rs` | lyrics |
-| `lyrics_menu.slint` | The lyrics menu, the ⋯ (`LyricsMoreButton`) beside the Lyrics pill while the full lyrics view shows, in the song menu's style (`LyricsMenu`, `LyricsMenuLayer`): text size, timing for this song with Reset, Immersive mode (full screen, with controls that return on pointer movement), the desktop lyrics' switch and Unlock, "Choose other lyrics…"; that dialog (`LyricsChoose`, `LyricsChooseLayer`: LRCLIB's matches, the one in use marked, a search field), and the confirmation of Settings' "Reset lyrics settings" (`LyricsResetLayer`); `src/lyrics.rs`, `src/lyrics/choose.rs` | lyrics |
+| `lyrics_menu.slint` | The lyrics menu, the ⋯ (`LyricsMoreButton`) beside the Lyrics pill while the full lyrics view shows, in the song menu's style (`LyricsMenu`, `LyricsMenuLayer`): text size, timing for this song with Reset, Immersive mode (full screen, with controls that return on pointer movement), Lyrics timed by the word, Lyrics glow and depth, the desktop lyrics' switch and Unlock, "Choose other lyrics…"; that dialog (`LyricsChoose`, `LyricsChooseLayer`: LRCLIB's matches, the one in use marked, a search field), and the confirmation of Settings' "Reset lyrics settings" (`LyricsResetLayer`); `src/lyrics.rs`, `src/lyrics/choose.rs` | lyrics |
 | `choice_menu.slint` | Settings' choice menu (`ChoiceMenu`, drawn by `ChoiceMenuLayer` in `app.slint`), from a setting's dropdown (`DropdownRow` in `pages/settings/rows.slint`: the output device, When I close the window, Discord's Time and Status text), in the song menu's style: a check on the pick, a second line under a choice (a device's adapter), Up, Down, Home and End (`ListKeys`, shared with the account picker), Enter picks; the pick goes to the setting's own callback; `src/pages/settings/sound.rs` splits the device names | menus |
 | `quick_search.slint` | The quick search box (`QuickSearch`, `QuickData`, `QuickRow`): its own borderless window over any app, opened by the quick search's global hotkey; the field, the recent picks or the top bar's suggestions (results first, the match bright), the key hints. Its key's Settings row is `pages/settings/quick_key.slint` (`QuickKeyData`, the key-capture field); `src/quick_search.rs`, `src/pages/settings/quick_key.rs` | search |
 | `account_menu.slint` | The account menu from the sidebar's account row (`AccountMenu`, `AccountItem`): identities, Switch Google account, Sign out | account |
@@ -33,19 +33,23 @@ touches another. The shared files below change only when a page needs something 
 | `bar_tip.slint` | `BarTip`, the player bar's one tooltip (the name, then the shortcut, after a 500 ms rest; a click hides it until the pointer leaves), placed after its button, above it or `under` it (Now playing's Translate and Romanize), a long hint wrapping at `wrap-at` ("Timed by line"); `SideTip`, the sidebar's one tip card (the rail's names beside it, the toggle's under it, the next one at once while the pointer runs along them); `Tooltips.on`, Settings' "Show tooltips" | frame (shared) |
 | `sleep_timer.slint` | The sleep timer (Settings › Playback › Sleep timer, off by default): `SleepButton`, the bar's crescent or its pill with the time left (the bar gives it its room), and `SleepLayer`, its popup, the speed popup's twin; `Sleep`, filled by `src/sleep.rs` (the timer runs in the controller) | frame |
 | `list_view.slint` | `ListView`, imported in place of std-widgets' one: the fluent style's ListView and scroll bars as they are, with the bars compiled once instead of into every list (their arrows drawn as paths) | frame (shared) |
-| `logo.slint` | `Logo` and `SmallLogo`, the Tri-vane in About, Sign in and the Discord preview, drawn with the paths of `logo/tri-vane*.svg`, so a release build has no SVG renderer; `tests/app/logo.rs` checks they match the drawings | frame (shared) |
+| `logo.slint` | `Logo` and `SmallLogo`, the Tri-vane in About, Sign in and the Discord preview, drawn with the paths of `logo/tri-vane*.svg`, so a release build has no SVG renderer; `src/lib.rs` unit tests check they match the drawings | frame (shared) |
 | `made_with_slint.slint` | `MadeWithSlint`, std-widgets' `AboutSlint` (the badge Slint's royalty-free licence asks for, at the end of About) with its badge drawn as paths, for the same reason | account |
+| `age_note.slint`, `lastfm_note.slint` | One-time informational dialogs for age-restricted sign-in explanations and Last.fm key refusal notices | dialogs |
 | `shortcuts.slint` | `Shortcuts`, the window's keyboard shortcuts listed once: Settings' "Keyboard shortcuts" dialog (`ShortcutsDialog`, Ctrl+/) shows them, and `app.slint`'s key handler reports each one it takes (`Shortcuts.used`), so a test checks the two agree | frame (shared) |
 | `probe.slint` | `Probe`, a small animated region that only `tests/app/smoothness.rs` turns on, to price a continuously animated indicator | tests |
 | `pages/content.slint` | The page-level pieces the content pages share (Home, Library, album, playlist, artist, search): headers (`HeaderSizes`, `content/header_sizes.slint`: the album and playlist header's sizes, stacked on a narrow page), skeletons, error and empty states, `TopScrim` | content pages |
 | `item_menu.slint`, `item_menu_layer.slint` | The menu of a playlist, album or artist wherever one shows (`ItemMenu`, drawn by `ItemMenuLayer` in `app.slint`): a right-click on any card (`Card`), a Shortcuts tile or a chart's artist, or the playlist and artist pages' ⋯. Play, Shuffle, Play next, Add to queue, Pin or Unpin; from Shortcuts also Remove (a suggestion) or Move left and right (a pin). A song's card opens the song menu instead. Split as the playlist menu is, so `Card` can import the state; `src/item_menu.rs` | menus |
 | `pages/home.slint`, `pages/home/` | `HomePage`, `HomeData` (`home/data.slint`); the first row (`HomeTop`): the Now playing card (`Band`, `home/hero.slint`: 224 px high, 52 % of the row between 536 and 960 px, `BandSizes.card-w`) and the Shortcuts beside it (`ShortcutGrid`: as high as the card, two rows of 104 px tiles, three of 64 or four of 50, then "N more", whose menu is `home/more_menu.slint`), the Shortcuts under the card below an 800 px page; `ShelfShape`, `Rails` (how each Home rail lays out from what it holds, `src/pages/home.rs::arrange`) and `Shapes` (Explore's shelves) | home |
 | `pages/{library,album,playlist,artist,search}.slint` | One page each, with its `…Data` global | content pages |
+| `pages/discography.slint`, `pages/discography/` | `DiscographyPage`, `DiscographyData` (`discography/data.slint`): full album or singles & EPs list with sort | content pages |
 | `pages/explore.slint` | `ExplorePage` (New releases, Charts with the country picker and the top artists, Moods & genres) and `MoodPage` (a mood's curated playlists), `ExploreData`, `MoodData`; `src/pages/explore.rs` | discovery |
 | `pages/history.slint` | `HistoryPage`, `HistoryData`: the songs played lately, under a heading per day; `src/pages/history.rs` | discovery |
+| `pages/stats.slint` | `StatsPage`, `StatsData`: local listening stats by week, month, year or all time; `src/pages/stats.rs` | discovery |
 | `pages/now_playing.slint` | `NowPlayingPage`, `NowPlayingData`: "Playing from" centred in the stage's header (`QueueData.open-source`: the album or playlist page, or Up next for a radio; `src/queue_panel.rs`), then one block the cover's width: the cover with a glow in the accent, the title (two lines at most) with the song's buttons pinned at the cover's right edge, the artists, and "album · year"; in a short or narrow stage the title steps down a size and the cover gives way first. Below an 800 px stage the lyrics view stacks: the song as a header in the top left, the lines under it; the side panel shows only where the stage keeps `page-min-w` beside it, as a card floating over the page with the bar's inset, radius and edge (`QueuePanel`'s `card`, filled `Theme.float-card`), the page's ground running round it. Also `SideTabs`, the side panel's Up next, Related and Lyrics tabs | now playing |
 | `pages/lyrics.slint` | `LyricsView`, `LyricsData`: the lyrics, in the Lyrics tab and in Now playing's full lyrics view (see [Lyrics](#lyrics)); `src/lyrics.rs` | lyrics |
-| `pages/{settings,about,sign_in}.slint` | One page each | account |
+| `pages/settings.slint`, `pages/settings/` | `SettingsPage` and its section files (`playback`, `sound`, `lyrics`, `scrobbling`, `discord`, `discord_card`, `window`, `rows`, `data`, `dialog`, `equalizer`, `quick_key`, `shortcuts`) | account |
+| `pages/{about,sign_in}.slint` | One page each | account |
 
 Rust mirrors this in `src/`: one module per page in `src/pages/<page>.rs`, with
 `src/queue_panel.rs` and `crates/controller/src/controller/queue.rs` for Now playing's side, and
@@ -149,6 +153,9 @@ The keys are handled in `app.slint`'s `keys` scope, and each one is also listed 
   clears the field, then leaves it; × clears it. On Settings the field searches the
   settings, and Ctrl+F focuses it too.
 - Alt+Left and Alt+Right go back and forward; Escape leaves Now playing.
+- Ctrl+B folds or unfolds the sidebar (or opens the drawer over a narrow forced rail).
+- Alt+Up and Alt+Down (Alt+Home and Alt+End to the top or end) reorder selected songs on a
+  playlist of your own.
 - Ctrl+L turns the full lyrics view on or off (from another page it opens Now playing on the
   lyrics). Ctrl+= (or Ctrl++) and Ctrl+- step the lyrics' text size while lyrics are on
   screen, and Ctrl+Shift+L turns desktop lyrics on or off while they're offered (lyrics on,
@@ -242,7 +249,12 @@ tab of `SideTabs` and in Now playing's full lyrics view.
   field that lies under it on Now playing (`FieldPiece`), toned as the renderer copies it,
   30 % toward black on dark and 50 % toward white on light (`Theme.on-field-*`), with the
   field's inks (`bottom_bar.slint`, `BarField`), so it doesn't change from page to page; the
-  field is made on the spot whenever a song plays. The Up next card is its pair: one flat
+  field is made on the spot whenever a song plays. When **Frosted glass** is on (`Theme.frosted`,
+  the default on Windows with the graphics card), `BarField.on` is false: on Solid ground,
+  pages scroll under the bar and the bar blits a cached quarter-res blurred backdrop
+  (vendored `i-slint-renderer-skia`, changes 54 and 58) with an inner specular rim (`Theme.glass-*`),
+  while menus, popovers, dialogs, toasts, sheets, mini player and quick search share the same
+  frosted palette. The Up next card is its pair: one flat
   colour, the field's mean toned the same way (`Theme.float-card`), with the same edge and a
   shadow only while it rests (the field itself, toned, cost the card's slide and the side
   tab's glide ~1 ms a 4K frame). Until the field is in, and with nothing playing, the bar is
@@ -266,6 +278,12 @@ tab of `SideTabs` and in Now playing's full lyrics view.
   at `lyric-rest-scale` (`LyricLine.zoom`, 0.9; 1 without motion). As the line changes, each
   line glides on its own over `t-follow` (400 ms), those after the one sung (in the glide's
   direction) `t-lyric-stagger` (30 ms) after the one before, up to four (`lag`, `ripple`).
+  With **Lyrics glow and depth** on (`LyricsData.effects`, Windows GPU default), inactive lines
+  carry a distance-tiered single-pass depth-of-field blur that clears on hover or manual
+  scroll, and sung words wear a unified back-layer luminous glow (`LyricGlowSyllable`,
+  vendored Skia renderer changes 55, 58 and 59). During long instrumental breaks (10 s or more,
+  `LyricsData.instrumental`), synced lines fade out after an 800 ms settle until pointer
+  movement or 1.2 s before vocals return.
 - The text size (`LyricsData.size`: Small, Medium, Large) sets the lines in the tab and in
   the full view; Settings > Lyrics, the lyrics menu and Ctrl+= / Ctrl+- change it.
 - Translate and Romanize are two round tonal buttons left of the full view's ⋯, built as it
@@ -340,7 +358,7 @@ times, gaps, wheel messages and the UI thread's CPU time inside the paints (`src
   force). A page's side padding, and the top bar's, is `Theme.pad-for(its width)`: 40 px,
   and in a narrow window (`Frame.sheet`) 24 and 20 px as the page narrows; two things side by side stack where the narrower would drop under its least
   (Settings' `RowPlan`, the album header's `HeaderSizes.stacked`), and long text elides.
-  What changes a component's arrangement with its own width inside a layout (`Chips`, the
+  What changes a component's arrangement with its own width inside a layout (`Segmented`, the
   Accent row) is worked out in a change handler, not bound: bound, its size would feed back
   into the width the layout gives it.
 - Everything clickable shows hover and pressed: `Theme.state(pressed, hovered)` for overlays,
@@ -375,14 +393,17 @@ times, gaps, wheel messages and the UI thread's CPU time inside the paints (`src
 - Ease what the user moves, not geometry that follows the window: animate an offset (the Up next
   panel's slide, a shelf's page position) and derive `x`/`width` from it, so a maximize or
   restore lays the page out once instead of replaying the ease (`tests/app/render_surface.rs`
-  checks it). Never ease a page's size: every frame would lay the page out and repaint it. The
-  Up next panel slides in over the page, which narrows once when the slide ends, and slides
-  away over the page already at its full width (`tests/app/upnext_slide.rs`). The sidebar's
+  checks it). Opening or closing the Up next panel glides `panel-k` and `fold-k` in lockstep
+  so the page, top search field, forced sidebar fold (between `wide-min` and 1120 px) and
+  Home's hero card and shortcuts move smoothly together; text blocks freeze to their settled
+  endpoint widths (`panel-sliding`) inside clipped containers so titles never re-wrap or jitter
+  mid-slide, and cover/banner re-decodes wait until the slide settles (`tests/app/upnext_slide.rs`,
+  `tests/app/narrow_panel.rs`). The sidebar's
   fold lays the page out once at its new width and glides it with the sidebar's edge by its `x`
   alone (`tests/app/first_frames.rs`). Every page lays
   out down to `Theme.page-min-w` (540 px) beside it; where making room beside the full
-  sidebar would leave less, the sidebar folds to the icon rail while the panel is in, in the
-  same relayout, and nothing floats over a darkened page (`tests/app/narrow_panel.rs`).
+  sidebar would leave less, the sidebar folds to the icon rail while the panel is in,
+  and nothing floats over a darkened page (`tests/app/narrow_panel.rs`).
   Where even the rail, the panel and that least page don't fit (under 952 px, worked out from
   the three, not a round number), Up next is a sheet over the page instead, above the bar, on
   every page; below 560 px the sidebar is a drawer from the top bar's menu button. Both lie

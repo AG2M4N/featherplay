@@ -3,8 +3,10 @@
 featherplay sends no telemetry and has no server, only a static website. It connects to:
 
 - **YouTube Music and Google**, for your music, covers, streams and sign-in. Streams are
-  looked up without your account; only a song YouTube restricts by age is looked up again
-  as your signed-in account, as YouTube Music's own player does;
+  looked up without your account; only a song YouTube restricts by age, or a lookup that hits
+  YouTube's bot check on a VPN or proxy, is looked up again as your signed-in account, as
+  YouTube Music's own player does (a bot-checked route stays on the signed-in lookup for 30
+  minutes, or until you change your proxy or DNS setting);
 - **GitHub**, to download yt-dlp and Deno in the background on the first run and to update
   yt-dlp; **featherplay's site and dl.deno.land** only when GitHub can't be reached on the
   first run (on Linux, yt-dlp comes from GitHub only);
@@ -60,8 +62,9 @@ token are kept in Windows Credential Manager, or on Linux in your keyring.
 
 | | Windows | Linux |
 |---|---|---|
-| Settings (including whether translation and romanization are on), the play queue, scrobbles waiting to be sent, the lyrics' timing and picks per song | `%APPDATA%\featherplay` | `~/.config/featherplay` |
-| Covers, the library's pages, the helpers, quick search's last picks (on Windows, the sign-in window's data too) | `%LOCALAPPDATA%\featherplay` | `~/.cache/featherplay` |
+| Settings (including whether translation and romanization are on, any custom proxy or Discord app ID you set), the play queue, scrobbles waiting to be sent, the lyrics' timing and picks per song | `%APPDATA%\featherplay` | `~/.config/featherplay` |
+| Listening history for the Stats page (stays on this PC, nothing is sent; optional one-time import from ListenBrainz) | `%APPDATA%\featherplay\stats` | `~/.config/featherplay/stats` |
+| Covers, the library's pages, the helpers, quick search's last picks (on Windows, compiled GPU shaders and the sign-in window's data too) | `%LOCALAPPDATA%\featherplay` | `~/.cache/featherplay` |
 | Logs | `%LOCALAPPDATA%\featherplay\logs` | `~/.local/state/featherplay/logs` |
 
 Signing in with your own browser uses a temporary profile in the cache folder (on Linux, for a

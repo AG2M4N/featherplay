@@ -11,12 +11,16 @@ Every feature, with its keys and where its setting is. The
 - Home opens on a card for the song you left off on, in its cover's colour, beside your
   Shortcuts. The card has the artist's photo, every artist and the album as links, the year,
   where it plays from and, in a wide window, the next two songs; then Resume, Like, Add to
-  playlist, Start radio and Go to artist, the time, and the progress along its foot. A click
-  elsewhere on it opens Now playing. Your shelves follow as rows of large covers, and your
-  mixes. Shortcuts start with Liked songs (its button shuffles), then your pins, what you
-  played from lately and your library. Explore has new releases, charts, moods and genres.
+  playlist, Start radio and Go to artist. A click elsewhere on it opens Now playing. Your
+  shelves follow as rows of large covers, and your mixes. Shortcuts start with Liked songs (its
+  button shuffles), then your pins, what you played from lately and your library. Explore has
+  new releases, charts, moods and genres.
 - The sidebar holds your liked songs, playlists, albums and artists, the most recently played
-  first. Pin any of them to the top.
+  first. Pin any of them to the top, or fold the sidebar to its icons with the button before
+  Back and Forward (`Ctrl+B`).
+- On playlists of your own, reorder songs by dragging them (click, `Ctrl`+click, `Shift`+click
+  or `Ctrl+A` to move several together) or with `Alt+Up` and `Alt+Down` (`Alt+Home` and
+  `Alt+End` to the top or end).
 - Search (`Ctrl+K`) filters by songs, albums, artists and playlists, and opens any YouTube or
   YouTube Music link you paste.
 - Quick search from anywhere (off until you turn it on in Settings > Window): a shortcut,
@@ -55,6 +59,11 @@ Every feature, with its keys and where its setting is. The
   under the lines links to the song's page on Unison and to who timed it, or to Lyrictified.
   A song timed only by the line says "Timed by line" in the full view's header, and pointing at
   it says why.
+- **Lyrics glow and depth** (Settings > Lyrics or the ⋯ beside the Lyrics pill; Windows with
+  the graphics card, on by default): adds a soft glow on the words being sung and gently blurs
+  the surrounding lines, clearing when you hover or scroll through them. During long
+  instrumental breaks (10 seconds or more), synced lyrics fade out until you move the pointer
+  or vocals return.
 - In Now playing's full lyrics view, Translate adds an English line under each lyric and
   Romanize the line in Latin letters, for lyrics written in another script. Both are off until
   you turn them on, with the round buttons beside the ⋯ or in Settings > Lyrics.
@@ -85,6 +94,10 @@ Every feature, with its keys and where its setting is. The
 - If the output device you picked goes away, playback pauses and moves to the default one.
   The volume follows a curve that matches how loudness sounds, in steps you choose, and the
   mouse wheel anywhere over the player bar sets it.
+- **Proxy** (Settings > Playback > Proxy) routes requests through a custom `http://`,
+  `https://`, `socks4://`, `socks4a://`, `socks5://` or `socks5h://` proxy instead of your
+  system proxy, and **Look up YouTube directly** (Settings > Playback) asks Google's or
+  Cloudflare's DNS over HTTPS for YouTube's server names when a DNS filter reroutes YouTube.
 
 ## Shape the sound
 
@@ -109,11 +122,12 @@ All off until you turn them on, except Match song volumes.
 - A left click on the tray icon opens a mini player, a right click Windows' own menu. Closing
   the window asks whether to quit or keep playing there, until you tell it to remember.
 - `Space` plays and pauses (outside text fields), `Ctrl+Left` and `Ctrl+Right` change song,
-  `Ctrl+S` shuffles, `Ctrl+R` steps through Repeat, `Up` and `Down` set the volume, `Ctrl+K`
-  searches, `Ctrl+L` shows or hides lyrics, `Ctrl+=` and `Ctrl+-` make them larger or smaller,
-  `Ctrl+Shift+L` turns desktop lyrics on or off, and `Alt+Left` and `Alt+Right` (or the
-  mouse's side buttons) move between pages. `Ctrl+/` lists them all, and the player's buttons
-  name theirs when you point at them.
+  `Ctrl+S` shuffles, `Ctrl+R` steps through Repeat, `Up` and `Down` set the volume, `Ctrl+B`
+  folds or unfolds the sidebar, `Ctrl+K` searches, `Ctrl+L` shows or hides lyrics, `Ctrl+=`
+  and `Ctrl+-` make them larger or smaller, `Ctrl+Shift+L` turns desktop lyrics on or off,
+  `Alt+Up` and `Alt+Down` reorder selected songs in your own playlists, and `Alt+Left` and
+  `Alt+Right` (or the mouse's side buttons) move between pages. `Ctrl+/` lists them all, and
+  the player's buttons name theirs when you point at them.
 - **Start when you sign in to Windows**, in Settings > Window, off by default, opens
   featherplay when you sign in, without taking the focus and paused until you press play;
   with **Start in the tray** it shows only the tray icon.
@@ -122,13 +136,23 @@ All off until you turn them on, except Match song volumes.
   next as a sheet above the player bar.
 - Song-change notifications and global hotkeys of your own are in Settings > Window. On
   Linux, media keys go through MPRIS, and the tray works where the desktop has one.
+- **Draw with** (Settings > Window > Performance, Windows only) switches the main window live
+  between your graphics card (Direct3D 12, the default, for smoother scrolling and animation)
+  and the processor (less memory); if the graphics card can't be used, it falls back to the
+  processor automatically.
 
 ## Keep track and share
 
+- **Stats**, in the sidebar, shows what you've played on this PC by week, month, year or all
+  time: plays, listening time, top songs, artists and albums, when you listen by hour and
+  weekday, and moments. Nothing is sent anywhere; Settings > Scrobbling > Stats lets you turn
+  **Listening stats** off (hiding Stats from the sidebar and play counts from pages and menus),
+  clear it, or bring in your past listens from ListenBrainz once.
 - Scrobbling to Last.fm, ListenBrainz or both, with clean titles and artists. Plays that
   couldn't be sent go later.
-- Discord status shows what you're playing, once you turn it on, and Settings previews what
-  your friends see.
+- Discord status shows what you're playing, once you turn it on, with an optional **Custom app
+  ID** (Settings > Discord) so your status shows your own application's name, and Settings
+  previews what your friends see.
 - A [local API](local-api.md) for Stream Deck plugins, stream overlays and scripts, and
   [Amuse](local-api.md#amuse) support for the Amuse widget, both off until you turn them on.
 - The account menu switches between your Google accounts and their brand channels.
@@ -139,6 +163,14 @@ All off until you turn them on, except Match song volumes.
 ## Make it yours
 
 - Dark, light, or System to follow Windows; the whole window crossfades as it changes.
+- **Title bar** (Settings > Window, Windows only) switches live between Integrated (search,
+  Back and the window buttons in one row) and System (Windows' own plain title bar).
+- **Background** (Settings > Window, Windows 11 22H2 and later) switches live between Solid,
+  Mica (tints the window with your wallpaper) and Mica Alt (more strongly), falling back to
+  Solid while Windows' Transparency effects are off or a contrast theme is on.
+- **Frosted glass** (Settings > Window, Windows with the graphics card, on by default) adds
+  translucent blur to the player bar, menus, search suggestions, dialogs, toasts, sheets, mini
+  player and quick search, turning itself off in a contrast theme.
 - The accent comes from the cover that's playing, or pick a fixed colour.
 - On Settings, the top bar's field searches the settings instead of music (`Ctrl+K` or
   `Ctrl+F` there), and a link after the results searches music for the same words. Settings
