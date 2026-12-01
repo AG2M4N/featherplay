@@ -67,7 +67,8 @@ impl LastFmError {
     }
 }
 
-/// The message names the API key (not the session key) or a subscription, payment or Pro.
+/// The message names the API key (not the session key) or a subscription, payment, paid tier,
+/// Premium or Pro.
 fn names_key_or_plan(message: &str) -> bool {
     let lower = message.to_lowercase();
     let words: Vec<&str> = lower
@@ -75,7 +76,7 @@ fn names_key_or_plan(message: &str) -> bool {
         .filter(|w| !w.is_empty())
         .collect();
     words.iter().enumerate().any(|(i, w)| match *w {
-        "pro" | "payment" | "apikey" => true,
+        "pro" | "premium" | "paid" | "payment" | "apikey" => true,
         "key" => i == 0 || words[i - 1] != "session",
         w => w.starts_with("subscri"),
     })
@@ -125,11 +126,11 @@ fn param(name: impl Into<String>, value: impl Into<String>) -> (String, String) 
 
 /// A Last.fm API client. `session` is the key from `get_session`, if signed in.
 pub struct LastFm {
-    http: reqwest::Client,
     api_url: String,
     api_key: String,
     secret: String,
     session: Option<String>,
+    timeout: Duration,
 }
 
 impl LastFm {
@@ -150,11 +151,11 @@ impl LastFm {
         api_url: &str,
     ) -> Result<LastFm, LastFmError> {
         Ok(LastFm {
-            http: http_client()?,
             api_url: api_url.to_string(),
             api_key: api_key.to_string(),
             secret: secret.to_string(),
             session,
+            timeout: TIMEOUT,
         })
     }
 
@@ -245,7 +246,12 @@ impl LastFm {
         params.push(param("format", "json"));
 
         // Last.fm sends error bodies with 4xx/5xx statuses, so parse the body before the status.
-        let response = self.http.post(&self.api_url).form(&params).send().await?;
+        // Every call POSTs the API key, the signature and the session key in the body; the
+        // shared API client uses `Policy::none()`, so a 307/308 never forwards them elsewhere.
+        let response = post_request(&self.api_url, self.timeout)
+            .form(&params)
+            .send()
+            .await?;
         let status = response.status();
         let body = response.text().await?;
         let reply = serde_json::from_str::<Value>(&body);
@@ -266,27 +272,15 @@ impl LastFm {
     }
 }
 
-/// Every call POSTs the API key, the signature and the session key in the body, which a
-/// 307 or 308 would send on to wherever it points: no redirects are followed. The API
-/// doesn't redirect.
-fn http_client() -> reqwest::Result<reqwest::Client> {
-    http_client_with(TIMEOUT)
-}
-
-/// A connection to Last.fm opens in well under a second; after 5 s it isn't coming.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// A call is a few KB each way (a batch of 50 scrobbles at most), so 20 s is room for a
 /// slow link; past it the connection is likely dead, and the scrobble stays queued.
 const TIMEOUT: Duration = Duration::from_secs(20);
 
-/// `http_client` with another total timeout per request (tests use a short one).
-fn http_client_with(timeout: Duration) -> reqwest::Result<reqwest::Client> {
-    featherplay_proxy::client()
-        .connect_timeout(CONNECT_TIMEOUT)
+fn post_request(url: &str, timeout: Duration) -> reqwest::RequestBuilder {
+    featherplay_proxy::shared_api_client()
+        .post(url)
+        .header(reqwest::header::USER_AGENT, USER_AGENT)
         .timeout(timeout)
-        .user_agent(USER_AGENT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
 }
 
 fn string_at(reply: &Value, path: &[&str]) -> Result<String, LastFmError> {
@@ -337,6 +331,8 @@ mod tests {
                 "Suspended API key - Access for your account has been suspended",
             ),
             api(4, "This API key needs a Last.fm Pro subscription"),
+            api(4, "This method requires a Premium account"),
+            api(4, "Paid tier required for API access"),
             api(8, "Payment required"),
             api(6, "Invalid api_key"),
             LastFmError::Status(401),
@@ -374,12 +370,10 @@ mod tests {
     #[tokio::test]
     async fn a_server_that_never_answers_times_out() {
         let url = silent_server();
-        let client = http_client_with(Duration::from_millis(300)).unwrap();
         let t = Instant::now();
         let sent = tokio::time::timeout(
             Duration::from_secs(5),
-            client
-                .post(&url)
+            post_request(&url, Duration::from_millis(300))
                 .form(&[("method", "track.scrobble")])
                 .send(),
         )
@@ -421,9 +415,7 @@ Connection: close
 
 "
         ));
-        let response = http_client()
-            .unwrap()
-            .post(url)
+        let response = post_request(&url, TIMEOUT)
             .form(&[("sk", "session-key"), ("api_sig", "sig")])
             .send()
             .await
