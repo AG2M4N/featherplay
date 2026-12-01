@@ -10,9 +10,10 @@
 //! The app's exe defines `D3DCompile` itself, which Skia's call then reaches instead of the
 //! DLL's, and passes it to [`d3d_compile`].
 //!
-//! The file is checked as it's read (magic, the compiler's version, each record's sum and its
-//! DXBC header): from the first bad record on, it's as if it ended there, and it's cut there.
-//! A file for another compiler version, or over [`MAX_FILE`], starts over.
+//! The file's header and each record's framing (lengths and DXBC header) are checked as it's
+//! read: from the first bad record on, it's as if it ended there, and it's cut there. Each
+//! record's checksum is verified lazily when [`Cache::get`] reads it back. A file for another
+//! compiler version, or over [`MAX_FILE`], starts over.
 
 use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_void};
@@ -204,8 +205,11 @@ pub unsafe fn d3d_compile(
             )
         };
         let cached = with_cache(compiler.version, |cache| cache.get(&key)).flatten();
-        // SAFETY: `code` is non-null.
-        if let Some(blob) = cached.and_then(|bytes| unsafe { new_blob(compiler, &bytes) }) {
+        if let Some(blob) = cached.and_then(|record| {
+            // SAFETY: `compiler` is live FXC, and `Cache::get` returns a full record starting
+            // with `RECORD_HEAD`.
+            unsafe { new_blob(compiler, &record[RECORD_HEAD..]) }
+        }) {
             // SAFETY: `code` is non-null; the blob's reference goes to the caller.
             unsafe { *code = blob };
             if !errors.is_null() {
@@ -331,9 +335,10 @@ unsafe fn blob_bytes(blob: *mut c_void) -> Vec<u8> {
     }
 }
 
+static CACHE: Mutex<Option<Option<Cache>>> = Mutex::new(None);
+
 /// The cache, opened at the first compile; `None` when its file can't be opened.
 fn with_cache<T>(version: u64, f: impl FnOnce(&mut Cache) -> T) -> Option<T> {
-    static CACHE: Mutex<Option<Option<Cache>>> = Mutex::new(None);
     let mut slot = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = slot.get_or_insert_with(|| {
         Cache::open(version)
@@ -398,7 +403,8 @@ impl Cache {
         })
     }
 
-    /// The bytecode kept for `key`, read again and checked.
+    /// The record kept for `key`, read again and checked (framing and checksum); the bytecode
+    /// starts at `RECORD_HEAD`.
     fn get(&mut self, key: &Key) -> Option<Vec<u8>> {
         let &(at, len) = self.index.get(key)?;
         let mut record = vec![0; RECORD_HEAD + len as usize];
@@ -410,7 +416,7 @@ impl Cache {
             return None;
         }
         self.hits += 1;
-        Some(record.split_off(RECORD_HEAD))
+        Some(record)
     }
 
     /// Keeps `blob` for `key`, unless the file would go over [`MAX_FILE`].
@@ -486,28 +492,36 @@ struct Records {
     end: usize,
 }
 
-/// The records of a cache file for FXC `version`, up to the first bad one; `None` when the
-/// file is for another version or another format (or empty).
+/// The records of a cache file for FXC `version`, up to the first record with bad framing
+/// (lengths or DXBC header); `None` when the file is for another version or another format
+/// (or empty). Record checksums are checked lazily by [`Cache::get`].
 fn parse(bytes: &[u8], version: u64) -> Option<Records> {
     if bytes.get(..HEADER)? != header(version) {
         return None;
     }
     let mut index = HashMap::new();
     let mut at = HEADER;
-    while let Some((key, blob)) = parse_record(&bytes[at..]) {
+    while let Some((key, _, blob)) = parse_record_framing(&bytes[at..]) {
         index.insert(key, (at as u64, blob.len() as u32));
         at += RECORD_HEAD + blob.len();
     }
     Some(Records { index, end: at })
 }
 
-/// The record at the start of `bytes`, checked: its key and bytecode.
-fn parse_record(bytes: &[u8]) -> Option<(Key, &[u8])> {
+/// The record at the start of `bytes`, framing checked (key, length, DXBC container header)
+/// without hashing the payload.
+fn parse_record_framing(bytes: &[u8]) -> Option<(Key, [u8; 8], &[u8])> {
     let key: Key = bytes.get(..16)?.try_into().ok()?;
     let len = u32::from_le_bytes(bytes.get(16..20)?.try_into().ok()?) as usize;
     let stored: [u8; 8] = bytes.get(20..RECORD_HEAD)?.try_into().ok()?;
     let blob = bytes.get(RECORD_HEAD..RECORD_HEAD.checked_add(len)?)?;
-    (is_dxbc(blob) && sum(&key, blob) == stored).then_some((key, blob))
+    is_dxbc(blob).then_some((key, stored, blob))
+}
+
+/// The record at the start of `bytes`, framing and checksum checked: its key and bytecode.
+fn parse_record(bytes: &[u8]) -> Option<(Key, &[u8])> {
+    let (key, stored, blob) = parse_record_framing(bytes)?;
+    (sum(&key, blob) == stored).then_some((key, blob))
 }
 
 /// Whether `blob` is a whole DXBC container: its magic, and the size its header gives.
@@ -570,13 +584,40 @@ mod tests {
     /// bytes, and its file holds it for the next start.
     #[test]
     fn a_shader_compiled_once_comes_from_the_file_after() {
-        let Some(home) = std::env::var_os("FEATHERPLAY_HOME") else {
-            eprintln!("skipped: FEATHERPLAY_HOME isn't set");
-            return;
-        };
-        let dir = PathBuf::from(home).join(format!("test-shader-cache-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        set_dir(dir.clone());
+        use std::path::Path;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        struct TestDir(PathBuf);
+        impl Drop for TestDir {
+            fn drop(&mut self) {
+                // Close the cached file handle so Windows can remove the folder.
+                *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let base = std::env::var_os("FEATHERPLAY_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| option_env!("CARGO_TARGET_TMPDIR").map(PathBuf::from))
+            .or_else(|| {
+                std::env::var_os("CARGO_TARGET_DIR")
+                    .filter(|v| !v.is_empty())
+                    .map(|d| PathBuf::from(d).join("tmp"))
+            })
+            .unwrap_or_else(|| {
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .parent()
+                    .and_then(|p| p.parent())
+                    .expect("workspace root")
+                    .join("target")
+                    .join("tmp")
+            });
+        let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = TestDir(base.join(format!("test-shader-cache-{}-{seq}", std::process::id())));
+        let _ = std::fs::remove_dir_all(&dir.0);
+        set_dir(dir.0.clone());
         let source = b"float4 main(float4 p : SV_Position) : SV_Target { return p * 0.5; }";
         let compile = || {
             let (mut code, mut errors) = (std::ptr::null_mut(), std::ptr::null_mut());
@@ -610,9 +651,8 @@ mod tests {
         assert_ne!(version, 0, "FXC's version");
         let counts = with_cache(version, |cache| (cache.compiled, cache.hits));
         assert_eq!(counts, Some((1, 1)));
-        let bytes = std::fs::read(dir.join(FILE_NAME)).expect("the file");
+        let bytes = std::fs::read(dir.0.join(FILE_NAME)).expect("the file");
         assert_eq!(parse(&bytes, version).expect("records").index.len(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -624,10 +664,32 @@ mod tests {
         ];
         let mut bytes = file(10, &records);
         let second = HEADER + RECORD_HEAD + 40;
-        bytes[second + RECORD_HEAD + 30] ^= 1;
+        // Corrupting the DXBC header framing ends the file at this record on `open()`.
+        bytes[second + RECORD_HEAD] ^= 1;
         let read = parse(&bytes, 10).expect("header");
         assert_eq!(read.end, second);
         assert_eq!(read.index.len(), 1);
+    }
+
+    #[test]
+    fn a_flipped_payload_byte_is_rejected_lazily_on_get() {
+        let records = [
+            ([1; 16], dxbc(40, 7)),
+            ([2; 16], dxbc(40, 9)),
+            ([3; 16], dxbc(40, 1)),
+        ];
+        let mut bytes = file(10, &records);
+        let second = HEADER + RECORD_HEAD + 40;
+        let second_len = RECORD_HEAD + 40;
+        bytes[second + RECORD_HEAD + 30] ^= 1;
+        // Framing stays intact during `open()`, avoiding hashing every payload up front.
+        let read = parse(&bytes, 10).expect("header");
+        assert_eq!(read.end, bytes.len());
+        assert_eq!(read.index.len(), 3);
+        // Checksum verification catches the flipped payload byte lazily on read-back.
+        assert!(parse_record(&bytes[HEADER..second]).is_some());
+        assert!(parse_record(&bytes[second..second + second_len]).is_none());
+        assert!(parse_record(&bytes[second + second_len..]).is_some());
     }
 
     proptest! {

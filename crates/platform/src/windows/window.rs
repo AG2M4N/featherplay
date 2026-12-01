@@ -35,14 +35,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
     GetWindowPlacement, GetWindowRect, HC_ACTION, HHOOK, HICON, ICON_BIG, ICON_SMALL, IsIconic,
     IsZoomed, LR_DEFAULTCOLOR, LWA_ALPHA, MONITORINFOF_PRIMARY, MSLLHOOKSTRUCT,
-    RegisterWindowMessageW, SC_MINIMIZE, SC_RESTORE, SIZE_MAXIMIZED, SIZE_MINIMIZED, SIZE_RESTORED,
-    SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW,
-    SetForegroundWindow, SetLayeredWindowAttributes, SetWindowsHookExW, SystemParametersInfoW,
-    UnhookWindowsHookEx, WH_MOUSE_LL, WINDOW_EX_STYLE, WINDOW_STYLE, WINDOWPLACEMENT,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEACTIVATE,
-    WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WM_POINTERACTIVATE, WM_POINTERDOWN, WM_RBUTTONDOWN,
-    WM_SETICON, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_XBUTTONDOWN, WPF_RESTORETOMAXIMIZED,
-    WS_OVERLAPPEDWINDOW, WindowFromPoint,
+    RegisterWindowMessageW, SC_MINIMIZE, SC_RESTORE, SET_WINDOW_POS_FLAGS, SIZE_MAXIMIZED,
+    SIZE_MINIMIZED, SIZE_RESTORED, SPI_GETCLIENTAREAANIMATION, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SendMessageW,
+    SetForegroundWindow, SetLayeredWindowAttributes, SetWindowPos, SetWindowsHookExW,
+    SystemParametersInfoW, UnhookWindowsHookEx, WH_MOUSE_LL, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WINDOWPLACEMENT, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_MBUTTONDOWN,
+    WM_MOUSEACTIVATE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WM_POINTERACTIVATE, WM_POINTERDOWN,
+    WM_RBUTTONDOWN, WM_SETICON, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_XBUTTONDOWN,
+    WPF_RESTORETOMAXIMIZED, WS_CAPTION, WS_OVERLAPPEDWINDOW, WindowFromPoint,
 };
 
 pub use crate::common::window::*;
@@ -105,6 +106,17 @@ pub fn title_bar(h: Handle, dark: bool, colours: Option<(Rgb, Rgb)>) -> Result<(
     set(h, DWMWA_TEXT_COLOR, &text)
 }
 
+/// Sets DWM's immersive dark mode on `h` without touching caption colours: used for
+/// borderless popups (Mini Player, Quick Search) so Windows renders Dark vs Light Mica,
+/// Mica Alt, or Acrylic properly.
+pub fn dark_mode(h: Handle, dark: bool) -> Result<(), String> {
+    set(
+        h,
+        DWMWA_USE_IMMERSIVE_DARK_MODE,
+        &windows::core::BOOL::from(dark),
+    )
+}
+
 /// Makes DWM ignore the client area's alpha. Slint asks winit for a transparent window,
 /// which on Windows turns on blur-behind with an empty region: every pixel the renderer
 /// hasn't painted (alpha 0) then shows the windows behind. The app is opaque throughout, or
@@ -144,18 +156,26 @@ unsafe extern "system" {
 /// (`Feature::Backdrop`); earlier builds refuse the attribute.
 pub fn backdrop(h: Handle, backdrop: Option<Backdrop>) -> Result<(), String> {
     use windows::Win32::Graphics::Dwm::{
-        DWMSBT_AUTO, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW, DWMWA_SYSTEMBACKDROP_TYPE,
+        DWMSBT_AUTO, DWMSBT_MAINWINDOW, DWMSBT_TABBEDWINDOW, DWMSBT_TRANSIENTWINDOW,
+        DWMWA_SYSTEMBACKDROP_TYPE,
     };
     let kind = match backdrop {
         None => DWMSBT_AUTO,
         Some(Backdrop::Mica) => DWMSBT_MAINWINDOW,
         Some(Backdrop::MicaAlt) => DWMSBT_TABBEDWINDOW,
+        Some(Backdrop::Acrylic) => DWMSBT_TRANSIENTWINDOW,
     };
     let hwnd = h.hwnd();
-    // The frame follows the client area's height from now on (`glass_proc`), or no longer.
+    // Framed windows (`WS_CAPTION`) extend from the bottom by their client height and track
+    // `WM_SIZE` (`glass_proc`), so DWM draws no caption buttons in the top band under the app's
+    // own title bar. Borderless popups (Mini Player, Quick Search) have no caption or sysmenu
+    // and need sheet-of-glass margins (-1) so DWM reliably paints Mica, Mica Alt or Acrylic
+    // across the whole client area even across live switches and resizes.
+    // SAFETY: handle-only style read.
+    let framed = (unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } & WS_CAPTION.0 as isize) != 0;
     // SAFETY: a live HWND of this thread; `glass_proc` keeps no data.
     let followed = unsafe {
-        if backdrop.is_some() {
+        if backdrop.is_some() && framed {
             SetWindowSubclass(hwnd, Some(glass_proc), GLASS_SUBCLASS, 0).as_bool()
         } else {
             let _ = RemoveWindowSubclass(hwnd, Some(glass_proc), GLASS_SUBCLASS);
@@ -165,8 +185,50 @@ pub fn backdrop(h: Handle, backdrop: Option<Backdrop>) -> Result<(), String> {
     if !followed {
         return Err("SetWindowSubclass failed".into());
     }
-    extend(hwnd, glass(backdrop.is_some(), client_size(hwnd).1))?;
-    set(h, DWMWA_SYSTEMBACKDROP_TYPE, &kind)
+    extend(
+        hwnd,
+        glass_for(backdrop.is_some(), framed, client_size(hwnd).1),
+    )?;
+    set(h, DWMWA_SYSTEMBACKDROP_TYPE, &kind)?;
+    // Notify DWM to re-evaluate the frame and backdrop material immediately (for example when
+    // switching directly between Mica and Mica Alt on an already-shown window).
+    // SAFETY: handle-only call with no move, resize, z-order or activation change.
+    let _ = unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SET_WINDOW_POS_FLAGS(
+                SWP_FRAMECHANGED.0
+                    | SWP_NOMOVE.0
+                    | SWP_NOSIZE.0
+                    | SWP_NOZORDER.0
+                    | SWP_NOACTIVATE.0,
+            ),
+        )
+    };
+    Ok(())
+}
+
+/// The frame's margins into a client area `height` pixels tall: none without a backdrop; on a
+/// borderless popup (`!framed`), sheet-of-glass (`-1`) across the whole window; on a framed
+/// window, `glass(true, height)`.
+fn glass_for(on: bool, framed: bool, height: u32) -> Margins {
+    if !on {
+        glass(false, height)
+    } else if !framed {
+        Margins {
+            left: -1,
+            right: -1,
+            top: -1,
+            bottom: -1,
+        }
+    } else {
+        glass(true, height)
+    }
 }
 
 /// The frame's margins into a client area `height` pixels tall: none without a backdrop; with
@@ -1250,6 +1312,18 @@ mod tests {
             );
         }
         assert_eq!(glass(true, u32::MAX).bottom, i32::MAX);
+        // Framed windows use the bottom band; borderless popups use sheet-of-glass (-1).
+        assert_eq!(glass_for(true, true, 640), glass(true, 640));
+        assert_eq!(
+            glass_for(true, false, 170),
+            Margins {
+                left: -1,
+                right: -1,
+                top: -1,
+                bottom: -1,
+            }
+        );
+        assert_eq!(glass_for(false, false, 170), none);
     }
 
     #[test]

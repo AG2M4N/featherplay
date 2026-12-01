@@ -99,11 +99,13 @@ pub struct Contrast {
 }
 
 /// A system backdrop, the material Windows draws under a window whose ground lets it through
-/// (`backdrop`): Mica tints with the wallpaper, Mica Alt more strongly.
+/// (`backdrop`): Mica tints with the wallpaper, Mica Alt more strongly, and Acrylic blurs
+/// what sits behind a transient popup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Backdrop {
     Mica,
     MicaAlt,
+    Acrylic,
 }
 
 /// One of the window buttons the app draws in its own title bar.

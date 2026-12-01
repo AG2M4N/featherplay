@@ -103,6 +103,11 @@ pub fn title_bar(_h: Handle, _dark: bool, _colours: Option<(Rgb, Rgb)>) -> Resul
     Err(Unsupported(Feature::TitleBarColour).to_string())
 }
 
+/// Nothing to do: no DWM dark mode or system backdrop here.
+pub fn dark_mode(_h: Handle, _dark: bool) -> Result<(), String> {
+    Ok(())
+}
+
 /// What the app draws of the window buttons and the window: never asked for here, where the
 /// desktop draws the title bar (`Feature::OwnTitleBar`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,6 +122,7 @@ pub struct CaptionState {
 pub fn own_title_bar(
     _h: Handle,
     _on: bool,
+    _bar_height: f32,
     _bar: impl Fn() -> TitleBar + 'static,
     _changed: impl Fn(CaptionState) + 'static,
 ) -> Result<(), String> {
