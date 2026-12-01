@@ -183,6 +183,80 @@ mod heap {
 
     pub(super) struct RunHeap(Heap);
 
+    /// A byte buffer allocated in this thread's private `RunHeap` (Windows) so large
+    /// temporary bytecode reads never touch or fragment the process heap; falls back to a
+    /// `Vec<u8>` where no private heap exists (Linux).
+    pub(super) enum RunBuf {
+        Private {
+            heap: Heap,
+            ptr: *mut u8,
+            len: usize,
+        },
+        System(Vec<u8>),
+    }
+
+    impl RunBuf {
+        /// Allocates a zeroed buffer of `len` bytes.
+        ///
+        /// # Safety
+        /// Must be dropped before this thread's `RunHeap` is dropped (before the QuickJS
+        /// `Runtime` on this thread is dropped).
+        pub(super) unsafe fn alloc(len: usize) -> Option<Self> {
+            if let Some(heap) = HEAP.get() {
+                if len == 0 {
+                    return Some(Self::Private {
+                        heap,
+                        ptr: ptr::NonNull::dangling().as_ptr(),
+                        len: 0,
+                    });
+                }
+                // SAFETY: caller ensures `heap` stays alive until this `RunBuf` drops.
+                // `alloc_zeroed` guarantees all bytes are initialized for `&mut [u8]`.
+                let ptr = unsafe { heap.alloc_zeroed(len) };
+                if ptr.is_null() {
+                    return None;
+                }
+                Some(Self::Private { heap, ptr, len })
+            } else {
+                let mut v = Vec::new();
+                v.try_reserve_exact(len).ok()?;
+                v.resize(len, 0);
+                Some(Self::System(v))
+            }
+        }
+
+        pub(super) fn as_slice(&self) -> &[u8] {
+            match self {
+                Self::Private { ptr, len, .. } => {
+                    // SAFETY: `ptr` is valid and initialized for `len` bytes until drop.
+                    unsafe { std::slice::from_raw_parts(*ptr, *len) }
+                }
+                Self::System(v) => v,
+            }
+        }
+
+        pub(super) fn as_mut_slice(&mut self) -> &mut [u8] {
+            match self {
+                Self::Private { ptr, len, .. } => {
+                    // SAFETY: `ptr` is uniquely owned, valid and initialized for `len` bytes.
+                    unsafe { std::slice::from_raw_parts_mut(*ptr, *len) }
+                }
+                Self::System(v) => v,
+            }
+        }
+    }
+
+    impl Drop for RunBuf {
+        fn drop(&mut self) {
+            if let Self::Private { heap, ptr, len } = *self
+                && len > 0
+            {
+                // SAFETY: `ptr` was allocated from `heap` and `heap` is still alive.
+                unsafe { heap.free(ptr) };
+            }
+        }
+    }
+
     impl RunHeap {
         /// `Unsupported` where the OS gives no private heap.
         pub(super) fn new() -> std::io::Result<Self> {
@@ -311,16 +385,19 @@ pub(crate) fn bytecode_path(player: &Path) -> PathBuf {
 
 /// A bytecode file's first line: what wrote it, for which player file (its length), and
 /// the payload's CRC-32.
-fn bytecode_header(player_len: u64, payload: &[u8]) -> String {
-    let mut crc = flate2::Crc::new();
-    crc.update(payload);
+fn format_bytecode_header(player_len: u64, crc: u32) -> String {
     format!(
-        "featherplay bytecode {} {} {} js {player_len} crc {:08x}",
+        "featherplay bytecode {} {} {} js {player_len} crc {crc:08x}",
         env!("CARGO_PKG_VERSION"),
         engine(),
         std::env::consts::ARCH,
-        crc.sum()
     )
+}
+
+fn bytecode_header(player_len: u64, payload: &[u8]) -> String {
+    let mut crc = flate2::Crc::new();
+    crc.update(payload);
+    format_bytecode_header(player_len, crc.sum())
 }
 
 /// Bytecode without the functions' source text and line tables. For a 4.2 MB player
@@ -373,27 +450,118 @@ fn from_bytecode<'js>(ctx: &Ctx<'js>, bytecode: &[u8]) -> Result<Value<'js>, Str
     owned(ctx, raw)
 }
 
-/// The bytecode in the file beside the player file `player`, if that file was written by
-/// this build for this player file and is whole.
-fn bytecode_file(player: &Path) -> Option<Vec<u8>> {
-    let mut file = std::fs::read(bytecode_path(player)).ok()?;
-    let line = file.iter().position(|b| *b == b'\n')?;
-    let player_len = std::fs::metadata(player).ok()?.len();
-    if file[..line] != *bytecode_header(player_len, &file[line + 1..]).as_bytes() {
-        return None;
+/// Chunk size for streaming bytecode reads and CRC checks.
+const IO_CHUNK: usize = 64 * 1024;
+/// Upper bound on a bytecode file's first header line (~80 bytes in practice).
+const MAX_HEADER: usize = 512;
+
+/// Reads bytes from `file` into `buf` until the first `\n`, returning `(header_len, filled)`
+/// where `buf[..header_len]` is the header line and `buf[header_len + 1..filled]` are any
+/// payload bytes already read past `\n`.
+fn read_header(file: &mut std::fs::File, buf: &mut [u8]) -> Option<(usize, usize)> {
+    let mut filled = 0;
+    loop {
+        if let Some(nl) = buf[..filled].iter().position(|&b| b == b'\n') {
+            return (nl <= MAX_HEADER).then_some((nl, filled));
+        }
+        if filled >= MAX_HEADER || filled == buf.len() {
+            return None;
+        }
+        match file.read(&mut buf[filled..]) {
+            Ok(0) => return None,
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        }
     }
-    file.drain(..=line);
-    Some(file)
 }
 
 /// Whether the player file `player` has its bytecode beside it, from this build.
+/// Streams the header and CRC-32 in 64 KiB chunks so checking at startup never puts the
+/// 3-16 MB bytecode payload on the process heap.
 pub(crate) fn has_bytecode(player: &Path) -> bool {
-    bytecode_file(player).is_some()
+    let Ok(player_len) = std::fs::metadata(player).map(|m| m.len()) else {
+        return false;
+    };
+    let Ok(mut file) = std::fs::File::open(bytecode_path(player)) else {
+        return false;
+    };
+    let mut buf = [0u8; IO_CHUNK];
+    let Some((header_len, filled)) = read_header(&mut file, &mut buf) else {
+        return false;
+    };
+    let mut header = [0u8; MAX_HEADER];
+    header[..header_len].copy_from_slice(&buf[..header_len]);
+
+    let mut crc = flate2::Crc::new();
+    crc.update(&buf[header_len + 1..filled]);
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => crc.update(&buf[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return false,
+        }
+    }
+    header[..header_len] == *format_bytecode_header(player_len, crc.sum()).as_bytes()
 }
 
-/// The player's compiled wrapper from its bytecode file (`bytecode_file`).
+/// The player's compiled wrapper from its bytecode file. Streams the 3-16 MB payload in
+/// 64 KiB chunks directly into a buffer owned by this thread's `RunHeap` so it never
+/// fragments the Windows process heap.
 fn read_bytecode<'js>(ctx: &Ctx<'js>, player: &Path) -> Option<Value<'js>> {
-    from_bytecode(ctx, &bytecode_file(player)?).ok()
+    let player_len = std::fs::metadata(player).ok()?.len();
+    let mut file = std::fs::File::open(bytecode_path(player)).ok()?;
+    let file_len = file.metadata().ok()?.len();
+
+    let mut chunk = [0u8; IO_CHUNK];
+    let (header_len, filled) = read_header(&mut file, &mut chunk)?;
+    let mut header = [0u8; MAX_HEADER];
+    header[..header_len].copy_from_slice(&chunk[..header_len]);
+
+    let offset = (header_len + 1) as u64;
+    let payload_len = usize::try_from(file_len.checked_sub(offset)?).ok()?;
+    let initial = &chunk[header_len + 1..filled];
+    if initial.len() > payload_len {
+        return None;
+    }
+
+    // SAFETY: `ctx` belongs to the QuickJS `Runtime` on this thread, whose `RunHeap`
+    // outlives `ctx` and therefore outlives `payload` (dropped before this function returns).
+    let mut payload = unsafe { heap::RunBuf::alloc(payload_len)? };
+    let dest = payload.as_mut_slice();
+    let mut pos = initial.len();
+    dest[..pos].copy_from_slice(initial);
+    let mut crc = flate2::Crc::new();
+    crc.update(initial);
+
+    while pos < payload_len {
+        let end = (pos + IO_CHUNK).min(payload_len);
+        match file.read(&mut dest[pos..end]) {
+            Ok(0) => return None,
+            Ok(n) => {
+                crc.update(&dest[pos..pos + n]);
+                pos += n;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        }
+    }
+    // Reject if the file grew past `file_len` while we read it.
+    let mut trailing = [0u8; 1];
+    loop {
+        match file.read(&mut trailing) {
+            Ok(0) => break,
+            Ok(_) => return None,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        }
+    }
+
+    if header[..header_len] != *format_bytecode_header(player_len, crc.sum()).as_bytes() {
+        return None;
+    }
+    from_bytecode(ctx, payload.as_slice()).ok()
 }
 
 /// Numbers the temporary files, so two runs saving one player's bytecode at once don't
@@ -719,12 +887,37 @@ mod tests {
     const FAKE_PLAYER: &str = r#"_result.n = (n) => n.split("").reverse().join("");
 _result.sig = (s) => s.slice(2).split("").reverse().join("");"#;
 
-    /// A player file with this code, in a folder of its own; `None`: the test skips
-    /// (`crate::test_dir`).
-    fn player(name: &str, code: &str) -> Option<PathBuf> {
-        let path = crate::test_dir(&format!("js-{name}"))?.join("player.js");
+    /// A player file with this code, in a folder of its own, removed on drop.
+    struct PlayerFile {
+        _dir: crate::TestDir,
+        path: PathBuf,
+    }
+
+    impl std::ops::Deref for PlayerFile {
+        type Target = Path;
+
+        fn deref(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl AsRef<Path> for PlayerFile {
+        fn as_ref(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl Drop for PlayerFile {
+        fn drop(&mut self) {
+            done(&self.path);
+        }
+    }
+
+    fn player(name: &str, code: &str) -> PlayerFile {
+        let dir = crate::test_dir(&format!("js-{name}"));
+        let path = dir.join("player.js");
         std::fs::write(&path, code).unwrap();
-        Some(path)
+        PlayerFile { _dir: dir, path }
     }
 
     /// The bytecode, once the run that answered has saved it.
@@ -796,9 +989,7 @@ g.make=function(a,b,c){var d=new g.Url(a);d.set("alr","yes");if(c)d.set(b,c);ret
     #[tokio::test]
     async fn a_player_that_subclasses_at_its_top_level_is_preprocessed() {
         let pre = preprocess(SUBCLASSING_PLAYER).unwrap();
-        let Some(p) = player("subclassing", &pre) else {
-            return;
-        };
+        let p = player("subclassing", &pre);
         let solver = Solver::start(&p).unwrap();
         let a = solver
             .solve(&["abc".into()], &["xy123".into()])
@@ -811,9 +1002,7 @@ g.make=function(a,b,c){var d=new g.Url(a);d.set("alr","yes");if(c)d.set(b,c);ret
 
     #[tokio::test]
     async fn the_solver_answers_from_the_source_then_from_its_bytecode() {
-        let Some(p) = player("solver", FAKE_PLAYER) else {
-            return;
-        };
+        let p = player("solver", FAKE_PLAYER);
         let solver = Solver::start(&p).unwrap();
         let a = solver
             .solve(&["abc".into()], &["xy123".into()])
@@ -831,9 +1020,7 @@ g.make=function(a,b,c){var d=new g.Url(a);d.set("alr","yes");if(c)d.set(b,c);ret
 
     #[tokio::test]
     async fn bytecode_that_is_damaged_or_another_builds_is_made_again() {
-        let Some(p) = player("stale", FAKE_PLAYER) else {
-            return;
-        };
+        let p = player("stale", FAKE_PLAYER);
         assert_eq!(n(&p, "abc").await.unwrap(), "cba");
         let bytecode = bytecode_path(&p);
         let good = saved_bytecode(&p);
@@ -851,9 +1038,7 @@ g.make=function(a,b,c){var d=new g.Url(a);d.set("alr","yes");if(c)d.set(b,c);ret
 
     #[tokio::test]
     async fn a_player_without_the_functions_says_so() {
-        let Some(p) = player("no-functions", "_result.x = 1; throw new Error('boom');") else {
-            return;
-        };
+        let p = player("no-functions", "_result.x = 1; throw new Error('boom');");
         let e = n(&p, "abc").await.unwrap_err();
         assert!(e.contains("no n function") && e.contains("boom"), "{e}");
         done(&p);
@@ -865,13 +1050,11 @@ g.make=function(a,b,c){var d=new g.Url(a);d.set("alr","yes");if(c)d.set(b,c);ret
         let host = "Deno,process,require,fetch,XMLHttpRequest,WebSocket,Worker,std,os,bjson,\
                     console,print,scriptArgs,navigator,setTimeout,setInterval,importScripts,\
                     WebAssembly,localStorage";
-        let Some(p) = player(
+        let p = player(
             "sandbox",
             r#"_result.n = (names) => names.split(",")
                 .filter((name) => typeof globalThis[name] !== "undefined").join(",") || "none";"#,
-        ) else {
-            return;
-        };
+        );
         assert_eq!(n(&p, host).await.unwrap(), "none");
         done(&p);
     }
@@ -881,9 +1064,7 @@ g.make=function(a,b,c){var d=new g.Url(a);d.set("alr","yes");if(c)d.set(b,c);ret
     #[tokio::test]
     async fn a_player_that_reads_its_own_text_keeps_it_in_its_bytecode() {
         let reads_itself = "_result.n = (n) => n + (function f() { return 1; }).toString().length;";
-        let Some(p) = player("own-text", reads_itself) else {
-            return;
-        };
+        let p = player("own-text", reads_itself);
         let from_source = n(&p, "abc").await.unwrap();
         saved_bytecode(&p);
         assert_eq!(from_source, "abc26");
@@ -912,13 +1093,36 @@ g.make=function(a,b,c){var d=new g.Url(a);d.set("alr","yes");if(c)d.set(b,c);ret
                 "memory",
             ),
         ] {
-            let Some(p) = player("limits", code) else {
-                return;
-            };
+            let p = player("limits", code);
             let solver = Solver::with_limits(&p, limits).unwrap();
             let e = solver.solve(&["abc".into()], &[]).await.unwrap_err();
             assert!(e.to_lowercase().contains(said), "{code}: {e}");
             done(&p);
         }
+    }
+
+    /// A bytecode file larger than `IO_CHUNK` (64 KiB) streams cleanly through both
+    /// `has_bytecode` and `read_bytecode` (allocated on `RunHeap` on Windows).
+    #[tokio::test]
+    async fn large_bytecode_streams_across_multiple_chunks() {
+        let pad = "a".repeat(90_000);
+        let code = format!(
+            "const PAD = \"{pad}\";\n_result.n = (n) => n + ':' + PAD.length;\n_result.sig = (s) => s;"
+        );
+        let p = player("large-bc", &code);
+        assert_eq!(n(&p, "hi").await.unwrap(), "hi:90000");
+        let saved = saved_bytecode(&p);
+        assert!(
+            saved.len() > IO_CHUNK,
+            "expected >64 KiB bytecode, got {}",
+            saved.len()
+        );
+        assert!(has_bytecode(&p));
+        // Rewrite source with same length so the second run proves it loaded from bytecode.
+        let modified = code.replace("':'", "'!'");
+        assert_eq!(modified.len(), code.len());
+        std::fs::write(&p, modified).unwrap();
+        assert_eq!(n(&p, "hi").await.unwrap(), "hi:90000");
+        done(&p);
     }
 }

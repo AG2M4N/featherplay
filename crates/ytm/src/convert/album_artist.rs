@@ -17,7 +17,7 @@ use super::radio::{PAGE_TYPE, browse_target};
 use super::{
     Extra, MUSIC_VIDEO_TYPE, PLAY_WATCH_ENDPOINT, ROW_THUMBNAILS, SINGLE, Skipped, album_ref,
     artist_ref, available, bare_playlist_id, best, best_raw, check_error, layout, like,
-    log_left_out, merge_skipped, non_empty, process_lenient, video_type,
+    log_left_out, merge_skipped, non_empty, process_lenient_value, video_type,
 };
 use crate::{
     Album, AlbumSummary, ApiError, Artist, ArtistSummary, ArtistVideo, BrowseRef, HomeItem,
@@ -189,9 +189,8 @@ pub fn artist(raw: &str) -> Result<Artist, ApiError> {
         .pointer(ARTIST_PAGE_ID)
         .and_then(Value::as_str)
         .map(str::to_string);
-    drop(v);
     let q = GetArtistQuery::new(ArtistChannelID::from_raw(""));
-    let (a, skipped): (GetArtist, _) = process_lenient(raw, &q)?;
+    let (a, skipped): (GetArtist, _) = process_lenient_value(raw, v, &q)?;
     // The songs shelf is the page's one list of rows; ytmapi-rs reads cards only in the
     // albums carousel.
     let (song_rows, cards): (Vec<Skipped>, Vec<Skipped>) = skipped

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
@@ -10,6 +11,7 @@ use super::{
     VISIONOS_ID, VISIONOS_USER_AGENT, VISIONOS_VERSION, failed,
 };
 use crate::expiry::{form_value, query_param};
+use crate::lenient;
 use crate::{ResolvedStream, Via, expires_at_from_url};
 
 /// The player API request's body, as yt-dlp's `web_embedded` client sends it.
@@ -94,6 +96,197 @@ pub(crate) fn visionos_headers(visitor: &str) -> Vec<(&'static str, String)> {
     ]
 }
 
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct PlayerResponse {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    playability_status: Option<PlayabilityStatus>,
+    #[serde(deserialize_with = "lenient::opt_map")]
+    video_details: Option<VideoDetails>,
+    #[serde(deserialize_with = "lenient::opt_map")]
+    streaming_data: Option<StreamingData>,
+    #[serde(deserialize_with = "lenient::opt_map")]
+    player_config: Option<PlayerConfig>,
+    #[serde(deserialize_with = "lenient::vec_of_maps")]
+    ad_placements: Vec<AdPlacement>,
+    #[serde(deserialize_with = "lenient::vec_of_maps")]
+    ad_slots: Vec<AdSlot>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct PlayabilityStatus {
+    #[serde(deserialize_with = "lenient::opt_string")]
+    status: Option<String>,
+    #[serde(deserialize_with = "lenient::opt_string")]
+    reason: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct VideoDetails {
+    #[serde(deserialize_with = "lenient::opt_string")]
+    video_id: Option<String>,
+    #[serde(deserialize_with = "lenient::opt_u64_or_str")]
+    length_seconds: Option<u64>,
+    #[serde(deserialize_with = "lenient::opt_trimmed")]
+    title: Option<String>,
+    #[serde(deserialize_with = "lenient::first_trimmed")]
+    keywords: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct StreamingData {
+    #[serde(deserialize_with = "lenient::vec_of_maps")]
+    adaptive_formats: Vec<AdaptiveFormat>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AdaptiveFormat {
+    #[serde(deserialize_with = "lenient::opt_u64")]
+    itag: Option<u64>,
+    #[serde(rename = "drmFamilies", deserialize_with = "lenient::key_present")]
+    has_drm_families: bool,
+    #[serde(deserialize_with = "lenient::opt_string")]
+    url: Option<String>,
+    #[serde(deserialize_with = "lenient::opt_string")]
+    signature_cipher: Option<String>,
+    #[serde(deserialize_with = "lenient::opt_string")]
+    mime_type: Option<String>,
+    #[serde(deserialize_with = "lenient::opt_u64_or_str")]
+    average_bitrate: Option<u64>,
+    #[serde(deserialize_with = "lenient::opt_u64_or_str")]
+    bitrate: Option<u64>,
+    #[serde(deserialize_with = "lenient::opt_u64_or_str")]
+    content_length: Option<u64>,
+    #[serde(deserialize_with = "lenient::opt_u64_or_str")]
+    approx_duration_ms: Option<u64>,
+    #[serde(deserialize_with = "lenient::opt_f64")]
+    loudness_db: Option<f64>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct PlayerConfig {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    audio_config: Option<AudioConfig>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AudioConfig {
+    #[serde(deserialize_with = "lenient::opt_f64")]
+    loudness_db: Option<f64>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AdPlacement {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    ad_placement_renderer: Option<AdPlacementRenderer>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AdPlacementRenderer {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    config: Option<AdPlacementConfigWrap>,
+    #[serde(deserialize_with = "lenient::opt_map")]
+    renderer: Option<AdRendererWrap>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AdPlacementConfigWrap {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    ad_placement_config: Option<AdPlacementConfig>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AdPlacementConfig {
+    #[serde(deserialize_with = "lenient::opt_string")]
+    kind: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AdRendererWrap {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    instream_video_ad_renderer: Option<InstreamAd>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AdSlot {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    ad_slot_renderer: Option<AdSlotRenderer>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AdSlotRenderer {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    ad_slot_metadata: Option<AdSlotMetadata>,
+    #[serde(deserialize_with = "lenient::opt_map")]
+    fulfillment_content: Option<FulfillmentContent>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AdSlotMetadata {
+    #[serde(deserialize_with = "lenient::opt_string")]
+    trigger_event: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct FulfillmentContent {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    fulfilled_layout: Option<LayoutContainer>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct LayoutContainer {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    player_bytes_ad_layout_renderer: Option<AdLayoutRenderer>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AdLayoutRenderer {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    rendering_content: Option<RenderingContent>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct RenderingContent {
+    #[serde(deserialize_with = "lenient::opt_map")]
+    instream_video_ad_renderer: Option<InstreamAd>,
+    #[serde(deserialize_with = "lenient::opt_map")]
+    player_bytes_sequential_layout_renderer: Option<SequentialLayoutRenderer>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct SequentialLayoutRenderer {
+    #[serde(deserialize_with = "lenient::vec_of_maps")]
+    sequential_layouts: Vec<LayoutContainer>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct InstreamAd {
+    #[serde(deserialize_with = "lenient::opt_f64")]
+    skip_offset_milliseconds: Option<f64>,
+    #[serde(deserialize_with = "lenient::opt_string")]
+    player_vars: Option<String>,
+}
+
 /// Reads a player API answer: the URL and challenges of the first format in `wanted` that
 /// it has (and isn't DRM-protected), and the metadata.
 pub(crate) fn parse_player_response(
@@ -101,12 +294,18 @@ pub(crate) fn parse_player_response(
     video: &str,
     wanted: &[u32],
 ) -> Result<Pending, NativeError> {
-    let v: Value =
+    let v: PlayerResponse =
         serde_json::from_str(body).map_err(|e| failed(format!("player API JSON: {e}")))?;
-    let status = v["playabilityStatus"]["status"].as_str().unwrap_or("");
+    let status = v
+        .playability_status
+        .as_ref()
+        .and_then(|s| s.status.as_deref())
+        .unwrap_or("");
     if status != "OK" {
-        let reason = v["playabilityStatus"]["reason"]
-            .as_str()
+        let reason = v
+            .playability_status
+            .as_ref()
+            .and_then(|s| s.reason.as_deref())
             .unwrap_or("no reason");
         let m = format!("{status}: {reason}");
         // `UNPLAYABLE` is a video that can't be embedded, the others a sign-in or age check.
@@ -121,19 +320,19 @@ pub(crate) fn parse_player_response(
             _ => failed(m),
         });
     }
-    if v["videoDetails"]["videoId"].as_str() != Some(video) {
+    let details = v.video_details.as_ref();
+    if details.and_then(|d| d.video_id.as_deref()) != Some(video) {
         return Err(failed("the answer is for another video"));
     }
     let gate = preroll_gate(&v)?;
-    let formats = v["streamingData"]["adaptiveFormats"]
-        .as_array()
-        .map_or(&[][..], Vec::as_slice);
-    let there: Vec<(u32, &Value)> = wanted
+    let formats = v
+        .streaming_data
+        .as_ref()
+        .map_or(&[][..], |s| s.adaptive_formats.as_slice());
+    let there: Vec<(u32, &AdaptiveFormat)> = wanted
         .iter()
         .filter_map(|&itag| {
-            let f = formats
-                .iter()
-                .find(|f| f["itag"].as_u64() == Some(u64::from(itag)))?;
+            let f = formats.iter().find(|f| f.itag == Some(u64::from(itag)))?;
             Some((itag, f))
         })
         .collect();
@@ -146,13 +345,14 @@ pub(crate) fn parse_player_response(
     }
     let (itag, f) = there
         .into_iter()
-        .find(|(_, f)| f.get("drmFamilies").is_none())
+        .find(|(_, f)| !f.has_drm_families)
         .ok_or_else(|| NativeError::Skip("the stream is DRM-protected".into()))?;
-    let (url, sig) = match f["url"].as_str() {
+    let (url, sig) = match f.url.as_deref() {
         Some(u) => (u.to_string(), None),
         None => {
-            let sc = f["signatureCipher"]
-                .as_str()
+            let sc = f
+                .signature_cipher
+                .as_deref()
                 .ok_or_else(|| NativeError::NoUrl(format!("format {itag} has no URL")))?;
             let url = form_value(sc, "url").ok_or_else(|| failed("a cipher without a URL"))?;
             let s = form_value(sc, "s").ok_or_else(|| failed("a cipher without s"))?;
@@ -166,16 +366,17 @@ pub(crate) fn parse_player_response(
     let mime = query_param(&url, "mime")
         .filter(|m| m.contains('/'))
         .or_else(|| {
-            f["mimeType"]
-                .as_str()
+            f.mime_type
+                .as_deref()
                 .map(|m| m.split(';').next().unwrap_or(m).trim().to_string())
         })
         .unwrap_or_else(|| "audio/mp4".into());
-    let num = |x: &Value| x.as_u64().or_else(|| x.as_str()?.parse().ok());
-    let kbps = num(&f["averageBitrate"])
-        .or_else(|| num(&f["bitrate"]))
-        .unwrap_or(0);
-    let d = &v["videoDetails"];
+    let kbps = f.average_bitrate.or(f.bitrate).unwrap_or(0);
+    let player_loudness = v
+        .player_config
+        .as_ref()
+        .and_then(|c| c.audio_config.as_ref())
+        .and_then(|a| a.loudness_db);
     Ok(Pending {
         itag,
         n: query_param(&url, "n").filter(|n| !n.is_empty()),
@@ -183,18 +384,16 @@ pub(crate) fn parse_player_response(
         sig,
         mime,
         bitrate_kbps: ((kbps + 500) / 1000) as u32,
-        content_length: num(&f["contentLength"]),
-        duration: num(&d["lengthSeconds"])
+        content_length: f.content_length,
+        duration: details
+            .and_then(|d| d.length_seconds)
             .filter(|s| *s > 0)
             .map(Duration::from_secs)
-            .or_else(|| num(&f["approxDurationMs"]).map(Duration::from_millis)),
-        video_title: text(&d["title"]),
-        first_tag: text(&d["keywords"][0]),
+            .or_else(|| f.approx_duration_ms.map(Duration::from_millis)),
+        video_title: details.and_then(|d| d.title.clone()),
+        first_tag: details.and_then(|d| d.keywords.clone()),
         // Per format, as the web player reads it; else the one for the whole video.
-        loudness_db: f["loudnessDb"]
-            .as_f64()
-            .or_else(|| v["playerConfig"]["audioConfig"]["loudnessDb"].as_f64())
-            .map(|db| db as f32),
+        loudness_db: f.loudness_db.or(player_loudness).map(|db| db as f32),
         gate,
     })
 }
@@ -203,45 +402,72 @@ pub(crate) fn parse_player_response(
 /// could be skipped, else its length, added up (as yt-dlp reads them). The embedded client
 /// sends them as `adSlots` since 2026-11-05; `adPlacements` is the older form. An ad before
 /// the song whose length isn't given is an error: yt-dlp gets the resolve.
-fn preroll_gate(v: &Value) -> Result<Option<Duration>, NativeError> {
-    let mut ads: Vec<&Value> = Vec::new();
+fn preroll_gate(v: &PlayerResponse) -> Result<Option<Duration>, NativeError> {
+    let mut ads: Vec<&InstreamAd> = Vec::new();
     let mut unreadable = false;
-    for p in v["adPlacements"].as_array().into_iter().flatten() {
-        let p = &p["adPlacementRenderer"];
-        if p["config"]["adPlacementConfig"]["kind"] == "AD_PLACEMENT_KIND_START" {
-            let ad = &p["renderer"]["instreamVideoAdRenderer"];
-            if ad.is_object() {
-                ads.push(ad);
-            } else {
-                unreadable = true;
+    for p in &v.ad_placements {
+        let Some(p) = &p.ad_placement_renderer else {
+            continue;
+        };
+        let kind = p
+            .config
+            .as_ref()
+            .and_then(|c| c.ad_placement_config.as_ref())
+            .and_then(|c| c.kind.as_deref());
+        if kind == Some("AD_PLACEMENT_KIND_START") {
+            match p
+                .renderer
+                .as_ref()
+                .and_then(|r| r.instream_video_ad_renderer.as_ref())
+            {
+                Some(ad) => ads.push(ad),
+                None => unreadable = true,
             }
         }
     }
-    for s in v["adSlots"].as_array().into_iter().flatten() {
-        let s = &s["adSlotRenderer"];
-        if s["adSlotMetadata"]["triggerEvent"] != "SLOT_TRIGGER_EVENT_BEFORE_CONTENT" {
+    for s in &v.ad_slots {
+        let Some(s) = &s.ad_slot_renderer else {
+            continue;
+        };
+        let trigger = s
+            .ad_slot_metadata
+            .as_ref()
+            .and_then(|m| m.trigger_event.as_deref());
+        if trigger != Some("SLOT_TRIGGER_EVENT_BEFORE_CONTENT") {
             continue;
         }
-        let content = &s["fulfillmentContent"]["fulfilledLayout"]["playerBytesAdLayoutRenderer"]["renderingContent"];
-        let pod = content["playerBytesSequentialLayoutRenderer"]["sequentialLayouts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|l| &l["playerBytesAdLayoutRenderer"]["renderingContent"]);
         let before = ads.len();
-        ads.extend(
-            std::iter::once(content)
-                .chain(pod)
-                .map(|c| &c["instreamVideoAdRenderer"])
-                .filter(|ad| ad.is_object()),
-        );
+        if let Some(content) = s
+            .fulfillment_content
+            .as_ref()
+            .and_then(|f| f.fulfilled_layout.as_ref())
+            .and_then(|l| l.player_bytes_ad_layout_renderer.as_ref())
+            .and_then(|r| r.rendering_content.as_ref())
+        {
+            if let Some(ad) = &content.instream_video_ad_renderer {
+                ads.push(ad);
+            }
+            if let Some(seq) = &content.player_bytes_sequential_layout_renderer {
+                for l in &seq.sequential_layouts {
+                    if let Some(ad) = l
+                        .player_bytes_ad_layout_renderer
+                        .as_ref()
+                        .and_then(|r| r.rendering_content.as_ref())
+                        .and_then(|c| c.instream_video_ad_renderer.as_ref())
+                    {
+                        ads.push(ad);
+                    }
+                }
+            }
+        }
         unreadable |= ads.len() == before;
     }
     let mut gate = Duration::ZERO;
     for ad in ads {
-        let skip = ad["skipOffsetMilliseconds"].as_f64().map(|ms| ms / 1000.0);
-        let length = ad["playerVars"]
-            .as_str()
+        let skip = ad.skip_offset_milliseconds.map(|ms| ms / 1000.0);
+        let length = ad
+            .player_vars
+            .as_deref()
             .and_then(|q| form_value(q, "length_seconds"))
             .and_then(|s| s.parse::<f64>().ok());
         match skip
@@ -256,13 +482,6 @@ fn preroll_gate(v: &Value) -> Result<Option<Duration>, NativeError> {
         return Err(failed("an ad before the song, of unknown length"));
     }
     Ok((!gate.is_zero()).then_some(gate))
-}
-
-fn text(v: &Value) -> Option<String> {
-    v.as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
 }
 
 /// The solver's answers, by challenge.

@@ -4,11 +4,12 @@ use std::time::{Duration, SystemTime};
 
 use featherplay_core::model::TrackId;
 use featherplay_core::sync::LockExt;
-use serde_json::Value;
+use serde::Deserialize;
 use tokio::sync::Notify;
 
 use crate::chain::{Chain, Check, Steps};
 use crate::expiry::query_param;
+use crate::lenient;
 use crate::native::{NativeError, NativeResolver, VISIONOS};
 use crate::sidecars::{Installer, tail};
 use crate::{
@@ -19,78 +20,96 @@ use featherplay_proxy::Proxy;
 
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(45);
 
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct YtDlpInfo {
+    #[serde(deserialize_with = "lenient::opt_bool")]
+    has_drm: Option<bool>,
+    #[serde(deserialize_with = "lenient::opt_string")]
+    url: Option<String>,
+    #[serde(deserialize_with = "lenient::opt_string")]
+    format_id: Option<String>,
+    #[serde(deserialize_with = "lenient::opt_string")]
+    ext: Option<String>,
+    #[serde(deserialize_with = "lenient::opt_f64")]
+    abr: Option<f64>,
+    #[serde(deserialize_with = "lenient::opt_f64")]
+    tbr: Option<f64>,
+    #[serde(deserialize_with = "lenient::opt_u64")]
+    filesize: Option<u64>,
+    #[serde(deserialize_with = "lenient::opt_f64")]
+    duration: Option<f64>,
+    #[serde(deserialize_with = "lenient::opt_u64")]
+    available_at: Option<u64>,
+    #[serde(deserialize_with = "lenient::opt_trimmed")]
+    title: Option<String>,
+    #[serde(deserialize_with = "lenient::first_trimmed")]
+    tags: Option<String>,
+}
+
 /// Reads the `-J` output of `yt-dlp -f 251/140` (or `-f 140`): yt-dlp copies the selected
 /// format's fields to the top level. Format 251 is Opus in WebM, which the `opus-decoder`
 /// crate in crates/audio decodes; 140 is AAC in m4a.
 pub fn parse_ytdlp_json(json: &str, now: SystemTime) -> Result<ResolvedStream, ResolveError> {
-    let v: Value = serde_json::from_str(json).map_err(|e| ResolveError::ToolFailed {
-        code: 0,
-        stderr_tail: format!("yt-dlp printed invalid JSON: {e}"),
-    })?;
-    if v.is_null() {
+    let Some(v) =
+        serde_json::from_str::<Option<YtDlpInfo>>(json).map_err(|e| ResolveError::ToolFailed {
+            code: 0,
+            stderr_tail: format!("yt-dlp printed invalid JSON: {e}"),
+        })?
+    else {
         return Err(ResolveError::Unavailable(
             "yt-dlp returned no video info".into(),
         ));
-    }
-    if v["has_drm"].as_bool() == Some(true) {
+    };
+    if v.has_drm == Some(true) {
         return Err(ResolveError::Unavailable(
             "the stream is DRM-protected".into(),
         ));
     }
-    let url = v["url"]
-        .as_str()
+    let url = v
+        .url
         .filter(|u| u.starts_with("https://"))
         .ok_or_else(|| ResolveError::Unavailable("no stream URL for the selected format".into()))?;
-    let itag = v["format_id"]
-        .as_str()
+    let itag = v
+        .format_id
+        .as_deref()
         .and_then(|s| s.parse().ok())
-        .or_else(|| query_param(url, "itag")?.parse().ok())
+        .or_else(|| query_param(&url, "itag")?.parse().ok())
         .ok_or_else(|| ResolveError::Unavailable("the selected format has no itag".into()))?;
-    let mime = query_param(url, "mime")
+    let mime = query_param(&url, "mime")
         .filter(|m| m.contains('/'))
         .unwrap_or_else(|| {
-            match v["ext"].as_str() {
+            match v.ext.as_deref() {
                 Some("m4a" | "mp4") => "audio/mp4",
                 Some("webm") => "audio/webm",
                 _ => "application/octet-stream",
             }
             .to_string()
         });
-    let kbps = v["abr"]
-        .as_f64()
-        .or_else(|| v["tbr"].as_f64())
-        .filter(|k| k.is_finite() && *k > 0.0);
+    let kbps = v.abr.or(v.tbr).filter(|k| k.is_finite() && *k > 0.0);
+    let expires_at = expires_at_from_url(&url, now);
+    let content_length = v
+        .filesize
+        .or_else(|| query_param(&url, "clen")?.parse().ok());
     Ok(ResolvedStream {
-        url: url.to_string(),
+        url,
         mime,
         itag,
         bitrate_kbps: kbps.map_or(0, |k| k.round() as u32),
-        content_length: v["filesize"]
-            .as_u64()
-            .or_else(|| query_param(url, "clen")?.parse().ok()),
-        expires_at: expires_at_from_url(url, now),
-        duration: v["duration"]
-            .as_f64()
+        content_length,
+        expires_at,
+        duration: v
+            .duration
             .filter(|d| d.is_finite() && *d > 0.0)
             .map(Duration::from_secs_f64),
-        available_at: v["available_at"]
-            .as_u64()
-            .and_then(crate::expiry::unix_secs),
-        video_title: text(&v["title"]),
-        first_tag: text(&v["tags"][0]),
+        available_at: v.available_at.and_then(crate::expiry::unix_secs),
+        video_title: v.title,
+        first_tag: v.tags,
         // yt-dlp's formats don't carry YouTube's `loudnessDb`.
         loudness_db: None,
         // The chain names the embedded client's runs (`Chain::embedded_answer`).
         via: Via::YtDlpDefault,
     })
-}
-
-/// A non-blank string field, trimmed.
-fn text(v: &Value) -> Option<String> {
-    v.as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
 }
 
 /// Maps a failed yt-dlp run to `Unavailable` when its `ERROR:` line says the video can't be played,
@@ -168,8 +187,6 @@ pub struct YtDlpResolver {
     updates: AtomicU64,
     /// Downloads the helpers when they're missing (`with_downloads`).
     installer: Option<Installer>,
-    /// For `first_byte`, made at the first check.
-    checks: OnceLock<Option<reqwest::Client>>,
     /// The `Quality` resolves ask for (`set_quality`), as `quality_to_u8`.
     quality: AtomicU8,
     /// yt-dlp's `--proxy`: the proxy the HTTP clients take for YouTube Music, asked at each
@@ -199,7 +216,6 @@ impl YtDlpResolver {
             updating: tokio::sync::Mutex::new(()),
             updates: AtomicU64::new(0),
             installer: None,
-            checks: OnceLock::new(),
             quality: AtomicU8::new(quality_to_u8(Quality::default())),
             proxy: || None,
         }
@@ -351,6 +367,16 @@ impl YtDlpResolver {
         }
     }
 
+    /// The route to YouTube changed (DoH, proxy, VPN): clear per-route state (such as
+    /// bot-check signed-in fallback and embedded-client backoff) so the next resolve tries
+    /// anonymously from the new route.
+    pub fn route_changed(&self) {
+        self.chain.route_changed();
+        if let Some(n) = &self.native {
+            n.route_changed();
+        }
+    }
+
     /// `resolve`, ahead of a click: its yt-dlp steps wait for those of other resolves
     /// ahead, so one yt-dlp runs ahead at a time. Notify `urgent` when the player asks for
     /// `id` meanwhile: the resolve then stops waiting. `ahead`: how soon that may be.
@@ -364,7 +390,7 @@ impl YtDlpResolver {
     }
 
     /// One step of `resolve` on its own, without cookies: no fallback, no `yt-dlp -U`, no
-    /// wait for `available_at`. For the play probe (`crates/audio/tests/it/play_probe.rs`),
+    /// wait for `available_at`. For the play probe (`crates/controller/tests/it/play_probe.rs`),
     /// which measures which steps get through from where. The error is the step's own text
     /// (the native refusal, or yt-dlp's exit code and stderr tail).
     pub async fn probe(&self, id: &TrackId, step: Probe<'_>) -> Result<ResolvedStream, String> {
@@ -443,10 +469,12 @@ impl YtDlpResolver {
         if let Some(a) = extractor_args {
             cmd.arg("--extractor-args").arg(a);
         }
-        if let Some(proxy) = (self.proxy)()
-            && let Some(p) = proxy.argument()
-        {
-            cmd.arg("--proxy").arg(p);
+        if let Some(proxy) = (self.proxy)() {
+            if let Some(p) = proxy.argument() {
+                cmd.arg("--proxy").arg(p);
+            } else {
+                featherplay_proxy::apply_custom_env(cmd.as_std_mut());
+            }
         }
         cmd.arg(format!("https://music.youtube.com/watch?v={}", id.0));
         cmd
@@ -596,8 +624,8 @@ impl Steps for Live<'_> {
     }
 
     async fn check(&self, url: &str) -> Check {
-        let check = match self.r.checks.get_or_init(check_client) {
-            Some(http) => first_byte(http, url).await,
+        let check = match check_client() {
+            Some(http) => first_byte(&http, url).await,
             None => Check::Unknown,
         };
         if check == Check::Refused
@@ -619,14 +647,23 @@ impl Steps for Live<'_> {
 /// A check that takes longer is no answer (a normal one takes ~0.2 s).
 const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// The client for `first_byte`: like the engine's (no User-Agent), and keeping no
-/// connection idle, so no reaper timer runs while paused.
+/// Shared client for `first_byte`: like the engine's (no User-Agent), keeping no connection
+/// idle so no reaper timer runs while paused, and rebuilt when "Look up YouTube directly"
+/// changes (`featherplay_proxy::Fresh`).
 pub(crate) fn check_client() -> Option<reqwest::Client> {
-    featherplay_proxy::client()
-        .connect_timeout(CHECK_TIMEOUT)
-        .pool_max_idle_per_host(0)
-        .build()
-        .ok()
+    static CLIENT: OnceLock<Option<featherplay_proxy::Fresh>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            featherplay_proxy::Fresh::new(|| {
+                featherplay_proxy::client()
+                    .connect_timeout(CHECK_TIMEOUT)
+                    .pool_max_idle_per_host(0)
+                    .build()
+            })
+            .ok()
+        })
+        .as_ref()
+        .map(featherplay_proxy::Fresh::client)
 }
 
 /// One `Range: bytes=0-0` request for `url`: the engine's first request, for one byte.

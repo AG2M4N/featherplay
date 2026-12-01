@@ -53,8 +53,10 @@ use ytmapi_rs::auth::BrowserToken;
 use ytmapi_rs::common::{LikeStatus as YtLike, Thumbnail, YoutubeID};
 use ytmapi_rs::continuations::ParseFromContinuable;
 use ytmapi_rs::error::ErrorKind;
-use ytmapi_rs::parse::{ParsedSongAlbum, ParsedSongArtist, SearchResultAlbum};
-use ytmapi_rs::process_json;
+use ytmapi_rs::json::Json;
+use ytmapi_rs::parse::{
+    ParseFrom, ParsedSongAlbum, ParsedSongArtist, ProcessedResult, SearchResultAlbum,
+};
 use ytmapi_rs::query::{GetContinuationsQuery, PostQuery, Query};
 
 use self::radio::browse_target;
@@ -253,40 +255,60 @@ impl<T> Page<T> {
     }
 }
 
-fn process<Q: Query<BrowserToken>>(raw: &str, q: &Q) -> Result<Q::Output, ApiError> {
-    process_json::<Q, BrowserToken>(raw.to_string(), q).map_err(map_error)
+/// Runs ytmapi-rs's typed parser directly on an already-parsed JSON `Value`, avoiding
+/// re-serialising and re-parsing the JSON text.
+fn parse_value<Q: Query<BrowserToken>>(v: Value, q: &Q) -> Result<Q::Output, ytmapi_rs::Error> {
+    let json: Json =
+        serde_json::from_value(v).expect("a serde_json::Value converts to ytmapi_rs::json::Json");
+    let processed = ProcessedResult {
+        query: q,
+        source: String::new(),
+        json,
+    };
+    Q::Output::parse_from(processed)
 }
 
-/// Page `index` of a list ytmapi-rs reads: the first page with `Q`, the others as its
-/// continuations, leaving out the items it can't read (`process_lenient`). `what` names the
-/// list in the log.
-fn parse_page<Q>(raw: &str, index: usize, q: &Q, what: &str) -> Result<Q::Output, ApiError>
+fn process_value<Q: Query<BrowserToken>>(v: Value, q: &Q) -> Result<Q::Output, ApiError> {
+    check_error(&v)?;
+    parse_value(v, q).map_err(map_error)
+}
+
+/// Page `index` of a list ytmapi-rs reads, from an already-parsed `v`: the first page with
+/// `Q`, the others as its continuations, leaving out the items it can't read
+/// (`process_lenient_value`). `what` names the list in the log.
+fn parse_page_value<Q>(
+    raw: &str,
+    v: Value,
+    index: usize,
+    q: &Q,
+    what: &str,
+) -> Result<Q::Output, ApiError>
 where
     Q: Query<BrowserToken> + PostQuery,
     Q::Output: ParseFromContinuable<Q>,
 {
     let (items, skipped) = if index == 0 {
-        process_lenient(raw, q)?
+        process_lenient_value(raw, v, q)?
     } else {
-        process_lenient(raw, &GetContinuationsQuery::new_mock_unchecked(q))?
+        process_lenient_value(raw, v, &GetContinuationsQuery::new_mock_unchecked(q))?
     };
     log_left_out(&format!("{what}, page {}", index + 1), &skipped);
     Ok(items)
 }
 
 /// The renderers of the list items ytmapi-rs parses one by one. One it fails inside is taken
-/// out of its list (`process_lenient`).
+/// out of its list (`process_lenient_value`).
 const LIST_ITEMS: [&str; 3] = [
     "musicResponsiveListItemRenderer",
     "musicTwoRowItemRenderer",
     "musicMultiRowListItemRenderer",
 ];
 
-/// The most items `process_lenient` takes out of one page. A page with more it can't read
-/// is in a shape it doesn't know at all.
+/// The most items `process_lenient_value` takes out of one page. A page with more it can't
+/// read is in a shape it doesn't know at all.
 const MAX_SKIPPED: usize = 100;
 
-/// A list item ytmapi-rs couldn't read, taken out of its page by `process_lenient`.
+/// A list item ytmapi-rs couldn't read, taken out of its page by `process_lenient_value`.
 struct Skipped {
     /// Its place in its list, as the page has it.
     index: usize,
@@ -298,26 +320,31 @@ struct Skipped {
     at: String,
 }
 
-/// `process`, but one item of a list ytmapi-rs fails inside (a row of a shape ytmapi-rs
+/// `process_value`, but one item of a list ytmapi-rs fails inside (a row of a shape ytmapi-rs
 /// 0.3.3 doesn't expect, `…/contents/20/musicResponsiveListItemRenderer/…`) is taken out of
-/// the page and the page parsed again, at most `MAX_SKIPPED` times. Returns what ytmapi-rs
-/// read and the items taken out, in the order they were taken. A failure outside every list
-/// item (the page itself) is the error it was.
-fn process_lenient<Q: Query<BrowserToken>>(
+/// the page and the page parsed again, at most `MAX_SKIPPED` times. The first attempt
+/// consumes `v` with no clone or second JSON parse; only on a failing item does it build a
+/// mutable copy from `raw` and retry directly from `Value` without re-serialising JSON.
+/// Returns what ytmapi-rs read and the items taken out, in the order they were taken. A
+/// failure outside every list item (the page itself) is the error it was.
+fn process_lenient_value<Q: Query<BrowserToken>>(
     raw: &str,
+    v: Value,
     q: &Q,
 ) -> Result<(Q::Output, Vec<Skipped>), ApiError> {
+    check_error(&v)?;
     let mut skipped = Vec::new();
-    // The page as it's parsed: the raw text first, the edited JSON once an item is out.
+    let mut first = Some(v);
+    // Built lazily from `raw` only when an item fails and must be removed.
     let mut page: Option<Value> = None;
     // Per list (a pointer), the original indices taken out, ascending.
     let mut taken: HashMap<String, Vec<usize>> = HashMap::new();
     loop {
-        let text = match &page {
-            None => raw.to_string(),
-            Some(v) => v.to_string(),
+        let attempt = match first.take() {
+            Some(v) => v,
+            None => page.as_ref().expect("set after first failure").clone(),
         };
-        let kind = match process_json::<Q, BrowserToken>(text, q) {
+        let kind = match parse_value(attempt, q) {
             Ok(out) => return Ok((out, skipped)),
             Err(e) => e.into_kind(),
         };

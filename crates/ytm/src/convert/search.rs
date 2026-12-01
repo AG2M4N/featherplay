@@ -19,7 +19,7 @@ use super::radio::{browse_target, byline};
 use super::{
     Extra, PLAY_WATCH_ENDPOINT, ROW_THUMBNAILS, Skipped, album_ref, album_summary,
     bare_playlist_id, best, best_raw, check_error, json, log_left_out, merge_skipped, non_empty,
-    parse_count, parse_duration, process_lenient, text,
+    parse_count, parse_duration, process_lenient_value, text,
 };
 use crate::{
     AlbumSummary, ApiError, ArtistSummary, HomeItem, PlaylistSummary, QuerySuggestion,
@@ -31,11 +31,11 @@ use ytmapi_rs::query::Query;
 /// A row ytmapi-rs can't read is read from the raw JSON (`search_song_row`): the Songs
 /// filter also lists music videos, which have no album and no plays column.
 pub fn search_songs(raw: &str) -> Result<Vec<Track>, ApiError> {
-    let Some(extra) = results_extra(raw)? else {
+    let Some((v, extra)) = results_extra(raw)? else {
         return Ok(Vec::new());
     };
     let q: SearchQuery<FilteredSearch<SongsFilter>> = "".into();
-    let (songs, skipped): (Vec<SearchResultSong>, _) = process_lenient(raw, &q)?;
+    let (songs, skipped): (Vec<SearchResultSong>, _) = process_lenient_value(raw, v, &q)?;
     let songs = songs
         .into_iter()
         .map(|s| {
@@ -61,30 +61,28 @@ pub fn search_songs(raw: &str) -> Result<Vec<Track>, ApiError> {
     ))
 }
 
-/// What ytmapi-rs drops from a filtered search's page (`Extra`), parsed once; `None` when the
-/// search found nothing (`no_results`).
-fn results_extra(raw: &str) -> Result<Option<Extra>, ApiError> {
+/// Parses a filtered search page once and reads what ytmapi-rs drops (`Extra`); `None` when
+/// the search found nothing (`no_results`).
+fn results_extra(raw: &str) -> Result<Option<(Value, Extra)>, ApiError> {
     let v = json(raw)?;
     if no_results(&v) {
         return Ok(None);
     }
-    Extra::of(&v).map(Some)
+    let extra = Extra::of(&v)?;
+    Ok(Some((v, extra)))
 }
 
-/// What ytmapi-rs reads from a filtered search's page, or nothing when the search found
-/// nothing (`no_results`), which ytmapi-rs can't read: that's only parsed for when
-/// ytmapi-rs fails.
+/// What ytmapi-rs reads from a filtered search's page, parsed once, or nothing when the
+/// search found nothing (`no_results`), which ytmapi-rs can't read.
 fn results<T, Q>(raw: &str, q: &Q) -> Result<(Vec<T>, Vec<Skipped>), ApiError>
 where
     Q: Query<BrowserToken, Output = Vec<T>>,
 {
-    match process_lenient(raw, q) {
-        Ok(read) => Ok(read),
-        Err(_) if serde_json::from_str::<Value>(raw).is_ok_and(|v| no_results(&v)) => {
-            Ok((Vec::new(), Vec::new()))
-        }
-        Err(e) => Err(e),
+    let v = json(raw)?;
+    if no_results(&v) {
+        return Ok((Vec::new(), Vec::new()));
     }
+    process_lenient_value(raw, v, q)
 }
 
 /// A filtered search that found nothing: its page has no result shelf, only messages ("No
@@ -123,11 +121,11 @@ fn search_song_row(item: &Value) -> Option<Track> {
 }
 
 pub fn search_albums(raw: &str) -> Result<Vec<AlbumSummary>, ApiError> {
-    let Some(extra) = results_extra(raw)? else {
+    let Some((v, extra)) = results_extra(raw)? else {
         return Ok(Vec::new());
     };
     let q: SearchQuery<FilteredSearch<AlbumsFilter>> = "".into();
-    let (albums, skipped): (Vec<SearchResultAlbum>, _) = process_lenient(raw, &q)?;
+    let (albums, skipped): (Vec<SearchResultAlbum>, _) = process_lenient_value(raw, v, &q)?;
     log_left_out("search albums", &skipped);
     Ok(albums
         .into_iter()

@@ -192,9 +192,7 @@ fn a_linux_build_downloads_the_linux_helpers() {
 #[tokio::test]
 async fn an_installed_helper_is_executable() {
     use std::os::unix::fs::PermissionsExt;
-    let Some(dir) = crate::test_dir("mode") else {
-        return;
-    };
+    let dir = crate::test_dir("mode");
     let (part, exe) = (dir.join("yt-dlp.part"), dir.join("yt-dlp"));
     std::fs::write(&part, b"#!/bin/sh\n").unwrap();
     std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -239,9 +237,7 @@ async fn live_the_pinned_releases_install() {
 /// `yt-dlp -U` (~10 s, beside the first resolves).
 #[tokio::test]
 async fn an_old_update_stamp_is_made_recent() {
-    let Some(dir) = crate::test_dir("stamp") else {
-        return;
-    };
+    let dir = crate::test_dir("stamp");
     std::fs::create_dir_all(&dir).unwrap();
     let stamp = dir.join(UPDATE_STAMP);
     std::fs::write(&stamp, b"").unwrap();
@@ -325,9 +321,7 @@ async fn a_download_cut_off_mid_file_is_tried_again() {
             let _ = s.write_all(answer);
         }
     });
-    let Some(dir) = crate::test_dir("cut") else {
-        return;
-    };
+    let dir = crate::test_dir("cut");
     std::fs::create_dir_all(&dir).unwrap();
     let dest = dir.join("yt-dlp.exe.part");
     let from = Downloads::local(&[&base], "", "");
@@ -406,9 +400,7 @@ fn the_waits_are_few_and_short() {
 
 #[tokio::test]
 async fn sha256_mismatch_rejected() {
-    let Some(dir) = crate::test_dir("sha") else {
-        return;
-    };
+    let dir = crate::test_dir("sha");
     std::fs::create_dir_all(&dir).unwrap();
     let part = dir.join("yt-dlp.exe.part");
     std::fs::write(&part, b"corrupted download").unwrap();

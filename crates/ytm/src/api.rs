@@ -30,7 +30,7 @@ use std::fmt;
 use std::future::Future;
 use std::ops::ControlFlow;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use featherplay_core::model::{AlbumId, ArtistId, LikeStatus, PlaylistId, Track, TrackId};
 use ytmapi_rs::YtMusicBuilder;
@@ -81,7 +81,8 @@ const PAGE_ID: &str = "x-goog-pageid";
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = Result<T, ApiError>> + Send + 'a>>;
 
 /// A client for YouTube Music: signed in and acting as one identity, or signed out
-/// (`guest`). Cheap to clone.
+/// (`guest`). Cheap to clone. Rebuilds its underlying HTTP client automatically when
+/// `featherplay_proxy::route()` changes (DoH or custom proxy).
 #[derive(Clone)]
 pub struct YtMusic {
     session: Session,
@@ -89,23 +90,27 @@ pub struct YtMusic {
     /// `session_number`.
     number: u64,
     /// Without the session or the identity headers: the mobile lyrics request.
-    public: reqwest::Client,
+    public: Arc<Mutex<(u64, reqwest::Client)>>,
 }
 
 #[derive(Clone)]
 enum Session {
     Account {
-        inner: ytmapi_rs::YtMusic<BrowserToken>,
-        /// The identity's HTTP client, which `inner` sends over: a play's reports go on it
-        /// too (`report_play`).
-        http: reqwest::Client,
-        /// Kept to build the client for another identity without signing in again.
-        token: BrowserToken,
+        /// Route-tracked HTTP client and ytmapi-rs handle for this identity.
+        state: Arc<Mutex<AccountState>>,
         /// Resumed with a kept client version (`resume`): its own sign-in, done once.
         refresh: Option<Arc<Refresh>>,
     },
-    /// No cookies.
-    Guest(ytmapi_rs::YtMusic<GuestToken>),
+    /// No cookies, route-tracked.
+    Guest(Arc<Mutex<(u64, ytmapi_rs::YtMusic<GuestToken>)>>),
+}
+
+struct AccountState {
+    route: u64,
+    refreshed: bool,
+    http: reqwest::Client,
+    inner: ytmapi_rs::YtMusic<BrowserToken>,
+    token: BrowserToken,
 }
 
 /// A resumed session's sign-in, as `connect` does it: in the background (`refresh`), or
@@ -113,19 +118,14 @@ enum Session {
 /// in, their requests go out with its version.
 struct Refresh {
     cookies: String,
-    fresh: tokio::sync::OnceCell<Fresh>,
-}
-
-struct Fresh {
-    inner: ytmapi_rs::YtMusic<BrowserToken>,
-    token: BrowserToken,
+    token: tokio::sync::OnceCell<BrowserToken>,
 }
 
 impl Refresh {
     fn new(cookies: String) -> Arc<Refresh> {
         Arc::new(Refresh {
             cookies,
-            fresh: tokio::sync::OnceCell::new(),
+            token: tokio::sync::OnceCell::new(),
         })
     }
 }
@@ -202,9 +202,9 @@ impl YtMusic {
     /// fresh version once `refresh` has it. `None` for a visitor's, which is worked out
     /// from the date.
     pub fn client_version(&self) -> Option<String> {
-        self.account()
+        self.account_snapshot()
             .ok()
-            .map(|(_, token)| token.client_version().into_owned())
+            .map(|(_, _, token)| token.client_version().into_owned())
     }
 
     /// A resumed session (`resume`) signs in as `connect` does, once (one request for the
@@ -217,30 +217,29 @@ impl YtMusic {
         Box::pin(async move {
             let Session::Account {
                 refresh: Some(refresh),
-                http,
                 ..
             } = &self.session
             else {
                 return Ok(None);
             };
+            let (_, http, _) = self.account_snapshot()?;
             let fresh = refresh
-                .fresh
+                .token
                 .get_or_try_init(|| async {
                     let client = ytmapi_rs::Client::new_from_reqwest_client(http.clone());
-                    let token = BrowserToken::from_str(&refresh.cookies, &client)
+                    BrowserToken::from_str(&refresh.cookies, &client)
                         .await
-                        .map_err(map_error)?;
-                    let inner = account_client(&token, http.clone())?;
-                    Ok::<_, ApiError>(Fresh { inner, token })
+                        .map_err(map_error)
                 })
                 .await?;
-            Ok(Some(fresh.token.client_version().into_owned()))
+            Ok(Some(fresh.client_version().into_owned()))
         })
     }
 
     /// Signed out: the catalogue as a visitor, without cookies. Sends nothing. With no HTTP
     /// client to be had, every request fails as a network error, as with no network (logged).
     pub fn guest() -> Result<YtMusic, ApiError> {
+        let route = featherplay_proxy::route();
         // Both of a visitor's clients are the default identity's: one client, one pool.
         let http = http_client(&Identity::default()).unwrap_or_else(|e| {
             log::warn!("{e}; offline");
@@ -252,10 +251,10 @@ impl YtMusic {
             .build()
             .map_err(map_error)?;
         Ok(YtMusic {
-            session: Session::Guest(inner),
+            session: Session::Guest(Arc::new(Mutex::new((route, inner)))),
             identity: Identity::default(),
             number: 0,
-            public: http,
+            public: Arc::new(Mutex::new((route, http))),
         })
     }
 
@@ -268,15 +267,29 @@ impl YtMusic {
     /// The same session acting as `identity`. Sends nothing. A resumed session not
     /// refreshed yet stays resumed (with a `refresh` of its own: this identity's).
     pub fn as_identity(&self, identity: &Identity) -> Result<YtMusic, ApiError> {
-        let Session::Account { token, refresh, .. } = &self.session else {
+        let Session::Account { state, refresh } = &self.session else {
             return Err(ApiError::SignInRequired);
         };
         let (token, refresh) = match refresh {
-            Some(r) => match r.fresh.get() {
-                Some(fresh) => (fresh.token.clone(), None),
-                None => (token.clone(), Some(Refresh::new(r.cookies.clone()))),
+            Some(r) => match r.token.get() {
+                Some(fresh) => (fresh.clone(), None),
+                None => {
+                    let base = state
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .token
+                        .clone();
+                    (base, Some(Refresh::new(r.cookies.clone())))
+                }
             },
-            None => (token.clone(), None),
+            None => (
+                state
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .token
+                    .clone(),
+                None,
+            ),
         };
         YtMusic::account_session(token, refresh, identity.clone(), self.number)
     }
@@ -312,6 +325,7 @@ impl YtMusic {
         identity: Identity,
         number: u64,
     ) -> Result<YtMusic, ApiError> {
+        let route = featherplay_proxy::route();
         let http = http_client(&identity)?;
         // The default identity's client sends no identity headers, so it's the public one
         // too, as a visitor's: one pool, and the lyrics request may go on an open connection.
@@ -320,17 +334,58 @@ impl YtMusic {
         } else {
             http_client(&Identity::default())?
         };
+        let inner = account_client(&token, http.clone())?;
         Ok(YtMusic {
             session: Session::Account {
-                inner: account_client(&token, http.clone())?,
-                http,
-                token,
+                state: Arc::new(Mutex::new(AccountState {
+                    route,
+                    refreshed: false,
+                    http,
+                    inner,
+                    token,
+                })),
                 refresh,
             },
             identity,
             number,
-            public,
+            public: Arc::new(Mutex::new((route, public))),
         })
+    }
+
+    /// The public HTTP client for the current route.
+    fn public_http(&self) -> reqwest::Client {
+        let mut guard = self.public.lock().unwrap_or_else(PoisonError::into_inner);
+        let route = featherplay_proxy::route();
+        if guard.0 != route {
+            match http_client(&Identity::default()) {
+                Ok(client) => guard.1 = client,
+                Err(e) => log::warn!("ytm: public client wasn't rebuilt: {e}"),
+            }
+            guard.0 = route;
+        }
+        guard.1.clone()
+    }
+
+    /// The guest ytmapi-rs client for the current route.
+    fn guest_client(
+        guest: &Mutex<(u64, ytmapi_rs::YtMusic<GuestToken>)>,
+    ) -> ytmapi_rs::YtMusic<GuestToken> {
+        let mut guard = guest.lock().unwrap_or_else(PoisonError::into_inner);
+        let route = featherplay_proxy::route();
+        if guard.0 != route {
+            match http_client(&Identity::default()).and_then(|http| {
+                let client = ytmapi_rs::Client::new_from_reqwest_client(http);
+                YtMusicBuilder::new_with_client(client)
+                    .with_auth_token(GuestToken)
+                    .build()
+                    .map_err(map_error)
+            }) {
+                Ok(inner) => guard.1 = inner,
+                Err(e) => log::warn!("ytm: guest client wasn't rebuilt: {e}"),
+            }
+            guard.0 = route;
+        }
+        guard.1.clone()
     }
 
     /// Uses the filtered search: ytmapi-rs 0.3.3 can't parse the current
@@ -565,7 +620,8 @@ impl YtMusic {
         let Some(browse_id) = self.lyrics_browse_id(id).await? else {
             return Ok(None);
         };
-        let timed = mobile_browse(&self.public, MOBILE_BROWSE_URL, &browse_id)
+        let public = self.public_http();
+        let timed = mobile_browse(&public, MOBILE_BROWSE_URL, &browse_id)
             .await
             .and_then(|raw| convert::timed_lyrics(&raw));
         if let Ok(Some(timed)) = timed {
@@ -582,7 +638,8 @@ impl YtMusic {
         let Some(browse_id) = self.lyrics_browse_id(id).await? else {
             return Ok(None);
         };
-        mobile_browse(&self.public, MOBILE_BROWSE_URL, &browse_id)
+        let public = self.public_http();
+        mobile_browse(&public, MOBILE_BROWSE_URL, &browse_id)
             .await
             .map(Some)
     }
@@ -832,7 +889,7 @@ impl YtMusic {
         Box::pin(async move {
             match &self.session {
                 Session::Account { .. } => self.account_post(&query).await,
-                Session::Guest(inner) => inner
+                Session::Guest(guest) => Self::guest_client(guest)
                     .raw_json_query::<Post>(&query)
                     .await
                     .map_err(|e| guest_error(map_error(e)))
@@ -846,7 +903,7 @@ impl YtMusic {
     /// version) refreshes, once per session, and goes once more if it went with another
     /// version than the fresh one.
     async fn raw_account<Q: Query<BrowserToken>>(&self, query: &Q) -> Result<String, ApiError> {
-        let (client, token) = self.account()?;
+        let (client, _, token) = self.account_snapshot()?;
         let raw = client.raw_json_query::<Q>(query).await.map_err(map_error)?;
         if !self.is_resumed() || !refused(&raw) {
             return Ok(raw);
@@ -856,7 +913,7 @@ impl YtMusic {
         match self.refresh().await {
             Ok(Some(fresh)) if fresh != sent => {
                 log::info!("the kept client version was refused; trying with the fresh one");
-                self.account()?
+                self.account_snapshot()?
                     .0
                     .raw_json_query::<Q>(query)
                     .await
@@ -884,20 +941,50 @@ impl YtMusic {
     }
 
     /// The signed-in client and its token (a resumed session's fresh ones once they're in),
-    /// or `SignInRequired`.
-    fn account(&self) -> Result<(&ytmapi_rs::YtMusic<BrowserToken>, &BrowserToken), ApiError> {
-        match &self.session {
-            Session::Account {
-                refresh,
-                inner,
-                token,
-                ..
-            } => Ok(match refresh.as_ref().and_then(|r| r.fresh.get()) {
-                Some(fresh) => (&fresh.inner, &fresh.token),
-                None => (inner, token),
-            }),
-            Session::Guest(_) => Err(ApiError::SignInRequired),
+    /// rebuilt whenever the network route changes; or `SignInRequired`.
+    fn account(&self) -> Result<(ytmapi_rs::YtMusic<BrowserToken>, BrowserToken), ApiError> {
+        let (inner, _, token) = self.account_snapshot()?;
+        Ok((inner, token))
+    }
+
+    /// The signed-in client, its HTTP client, and its token (a resumed session's fresh ones
+    /// once they're in), rebuilt whenever the network route changes; or `SignInRequired`.
+    fn account_snapshot(
+        &self,
+    ) -> Result<
+        (
+            ytmapi_rs::YtMusic<BrowserToken>,
+            reqwest::Client,
+            BrowserToken,
+        ),
+        ApiError,
+    > {
+        let Session::Account { state, refresh } = &self.session else {
+            return Err(ApiError::SignInRequired);
+        };
+        let mut guard = state.lock().unwrap_or_else(PoisonError::into_inner);
+        let route = featherplay_proxy::route();
+        let fresh_token = refresh.as_ref().and_then(|r| r.token.get());
+        let needs_route = guard.route != route;
+        let needs_token = fresh_token.is_some() && !guard.refreshed;
+        if needs_route || needs_token {
+            if needs_route {
+                match http_client(&self.identity) {
+                    Ok(http) => guard.http = http,
+                    Err(e) => log::warn!("ytm: account client wasn't rebuilt: {e}"),
+                }
+                guard.route = route;
+            }
+            if let Some(fresh) = fresh_token {
+                guard.token = fresh.clone();
+                guard.refreshed = true;
+            }
+            match account_client(&guard.token, guard.http.clone()) {
+                Ok(inner) => guard.inner = inner,
+                Err(e) => log::warn!("ytm: account handle wasn't rebuilt: {e}"),
+            }
         }
+        Ok((guard.inner.clone(), guard.http.clone(), guard.token.clone()))
     }
 
     /// A library list (a grid, or the artists' shelf): the first page, then its continuations

@@ -469,10 +469,12 @@ impl Sidecars {
         let mut cmd = self.command(&self.ytdlp());
         cmd.args(["--ignore-config", "-U"]);
         // The update comes from GitHub.
-        if let Some(proxy) = featherplay_proxy::for_url("https://github.com/")
-            && let Some(p) = proxy.argument()
-        {
-            cmd.arg("--proxy").arg(p);
+        if let Some(proxy) = featherplay_proxy::for_url("https://github.com/") {
+            if let Some(p) = proxy.argument() {
+                cmd.arg("--proxy").arg(p);
+            } else {
+                featherplay_proxy::apply_custom_env(cmd.as_std_mut());
+            }
         }
         let out = match tokio::time::timeout(UPDATE_TIMEOUT, output(cmd)).await {
             Ok(Ok(out)) => out,

@@ -14,8 +14,8 @@ use ytmapi_rs::query::{GetLibraryArtistsQuery, GetPlaylistDetailsQuery};
 use super::radio::{browse_target, byline};
 use super::{
     Extra, MUSIC_VIDEO_TYPE, PLAY_WATCH_ENDPOINT, Page, ROW_THUMBNAILS, bare_playlist_id, best,
-    best_raw, check_error, json, layout, logged_in_of, no_contents, non_empty, not_json,
-    parse_count, parse_duration, parse_page, process, text, video_type, walk,
+    best_raw, check_error, json, layout, logged_in_of, no_contents, non_empty, parse_count,
+    parse_duration, parse_page_value, process_value, text, video_type, walk,
 };
 use crate::{AlbumSummary, ApiError, ArtistSummary, EntryId, Playlist, PlaylistSummary};
 
@@ -212,11 +212,11 @@ pub(crate) fn first_page(
     id: &PlaylistId,
     signed_in: bool,
 ) -> Result<(Playlist, Option<PlaylistRest>), ApiError> {
-    let page = serde_json::from_str::<Value>(raw).ok();
-    if signed_in && page.as_ref().and_then(logged_in_of) == Some(false) {
+    let v = json(raw)?;
+    if signed_in && logged_in_of(&v) == Some(false) {
         return Err(ApiError::AuthExpired);
     }
-    if page.as_ref().is_some_and(no_contents) {
+    if no_contents(&v) {
         return Err(ApiError::NotFound);
     }
     let bare = PlaylistId(bare_playlist_id(&id.0).to_string());
@@ -226,16 +226,10 @@ pub(crate) fn first_page(
     };
     // A mix (`RD…`: the mixes on Home, radios) lists each song once.
     paging.listed.by_video = bare.0.starts_with("RD");
-    let Some(v) = page else {
-        // The header's error first, as ytmapi-rs finds it.
-        summary_or(raw, bare, None)?;
-        return Err(not_json());
-    };
     let rows = paging.read_rows(&v, true);
     let editable = editable(&v);
-    let header = page_header(&v, &bare);
-    drop(v);
-    let summary = summary_or(raw, bare, header)?;
+    let header = page_header(&v, &bare, rows.as_ref().ok().map(|r| r.tracks.as_slice()));
+    let summary = summary_or(v, bare, header)?;
     let PageRows {
         tracks,
         entries,
@@ -473,45 +467,46 @@ pub(super) fn first_run_text(t: Option<&Value>) -> Option<String> {
 /// playlists like Liked Music (`LM`) don't have. A header it can't parse is
 /// read from the raw JSON instead.
 pub fn playlist_summary(first_page: &str, id: &PlaylistId) -> Result<PlaylistSummary, ApiError> {
-    let page = serde_json::from_str::<Value>(first_page).ok();
-    if page.as_ref().is_some_and(no_contents) {
+    let v = json(first_page)?;
+    if no_contents(&v) {
         return Err(ApiError::NotFound);
     }
     let id = PlaylistId(bare_playlist_id(&id.0).to_string());
-    let header = page.as_ref().and_then(|v| page_header(v, &id));
-    drop(page);
-    summary_or(first_page, id, header)
+    let header = page_header(&v, &id, None);
+    summary_or(v, id, header)
 }
 
-/// The header of a playlist's first page as ytmapi-rs reads it, else `header`, read from
-/// the page itself (`page_header`), when ytmapi-rs can't. `id` is bare.
+/// Prefers `header`, already extracted from the parsed page (`page_header`), avoiding a
+/// second parse in ytmapi-rs; falls back to ytmapi-rs on `v` only when `header` is `None`.
+/// `id` is bare.
 fn summary_or(
-    first_page: &str,
+    v: Value,
     id: PlaylistId,
     header: Option<PlaylistSummary>,
 ) -> Result<PlaylistSummary, ApiError> {
-    let q = GetPlaylistDetailsQuery::new(PlaylistID::from_raw(""));
-    let parsed: Result<GetPlaylistDetails, _> = process(first_page, &q);
-    match parsed {
-        Ok(d) => Ok(PlaylistSummary {
-            id,
-            title: d.title,
-            author: non_empty(d.author),
-            count: parse_count(&d.track_count_text),
-            views: None,
-            avatar: None,
-            thumbnail: best(&d.thumbnails),
-            owned: false,
-        }),
-        Err(ApiError::Parse(e)) => header.ok_or(ApiError::Parse(e)),
-        Err(e) => Err(e),
+    check_error(&v)?;
+    if let Some(summary) = header {
+        return Ok(summary);
     }
+    let q = GetPlaylistDetailsQuery::new(PlaylistID::from_raw(""));
+    let d: GetPlaylistDetails = process_value(v, &q)?;
+    Ok(PlaylistSummary {
+        id,
+        title: d.title,
+        author: non_empty(d.author),
+        count: parse_count(&d.track_count_text),
+        views: None,
+        avatar: None,
+        thumbnail: best(&d.thumbnails),
+        owned: false,
+    })
 }
 
-/// The header of a playlist's first page `v` as read from the page, for when ytmapi-rs
-/// can't (`summary_or`): its own (`raw_playlist_header`), else its album's. `id` is bare.
-fn page_header(v: &Value, id: &PlaylistId) -> Option<PlaylistSummary> {
-    raw_playlist_header(v, id.clone()).or_else(|| album_playlist_header(v, id.clone()))
+/// The header of a playlist's first page `v` as read from the page: its own
+/// (`raw_playlist_header`), else its album's (reusing `built` tracks when already parsed).
+/// `id` is bare.
+fn page_header(v: &Value, id: &PlaylistId, built: Option<&[Track]>) -> Option<PlaylistSummary> {
+    raw_playlist_header(v, id.clone()).or_else(|| album_playlist_header(v, id.clone(), built))
 }
 
 /// The header ytmapi-rs reads (plain, or inside the editable header of an
@@ -554,8 +549,22 @@ fn raw_playlist_header(v: &Value, id: PlaylistId) -> Option<PlaylistSummary> {
 /// An album's own playlist (`OLAK5uy_…`, as a pasted link opens it) has no header, only
 /// rows: its title, artists and cover are its album's, read from the rows. `None` unless
 /// every row with an album is from the same one.
-fn album_playlist_header(v: &Value, id: PlaylistId) -> Option<PlaylistSummary> {
-    let tracks: Vec<Track> = playlist_rows(v)?.iter().filter_map(playlist_row).collect();
+fn album_playlist_header(
+    v: &Value,
+    id: PlaylistId,
+    built: Option<&[Track]>,
+) -> Option<PlaylistSummary> {
+    let parsed;
+    let tracks: &[Track] = match built {
+        Some(tracks) => tracks,
+        None => {
+            parsed = playlist_rows(v)?
+                .iter()
+                .filter_map(playlist_row)
+                .collect::<Vec<_>>();
+            &parsed
+        }
+    };
     let first = tracks.first()?;
     let album = first.album.as_ref()?;
     if tracks
@@ -760,10 +769,9 @@ pub(crate) fn library_artists_page(raw: &str, index: usize) -> Page<Vec<ArtistSu
         return Page::not_json();
     };
     let (logged_in, token, extra) = (logged_in_of(&v), shelf_token(&v), Extra::of(&v));
-    drop(v);
     let items = extra.and_then(|extra| {
         let q = GetLibraryArtistsQuery::default();
-        let items = parse_page(raw, index, &q, "library artists")?;
+        let items = parse_page_value(raw, v, index, &q, "library artists")?;
         Ok(items
             .into_iter()
             .map(|a| {

@@ -36,7 +36,7 @@ mod tests;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use featherplay_core::sync::LockExt;
@@ -229,8 +229,6 @@ struct Inner {
     pages: AtomicU64,
     refreshing: AtomicBool,
     health: Mutex<Health>,
-    /// For `checked`, made at the first check.
-    checks: OnceLock<Option<reqwest::Client>>,
     /// What the checks answer in tests: a visionOS URL is https, which the test server isn't.
     #[cfg(test)]
     check_as: Mutex<Option<Check>>,
@@ -442,7 +440,6 @@ impl NativeResolver {
                 pages: AtomicU64::new(0),
                 refreshing: AtomicBool::new(false),
                 health: Mutex::new(Health::default()),
-                checks: OnceLock::new(),
                 #[cfg(test)]
                 check_as: Mutex::new(None),
             }),
@@ -464,6 +461,23 @@ impl NativeResolver {
     /// A visionOS URL was refused: see `Health::visionos_refused`.
     pub(crate) fn visionos_refused(&self) {
         self.inner.health.lock_or_recover().visionos_refused();
+    }
+
+    /// The route to YouTube changed (DoH, proxy, VPN): drop the kept embed page (its
+    /// visitor belongs to the old route) and reset route-bound backoff, keeping player JS
+    /// verdicts (`bad`, `solver_timeouts`).
+    pub(crate) fn route_changed(&self) {
+        self.inner.drop_page(None);
+        let mut h = self.inner.health.lock_or_recover();
+        h.failures = 0;
+        h.failed_page = None;
+        h.off_until = None;
+        h.visionos_failures = 0;
+        h.visionos_off_until = None;
+        h.visionos_unavailable.clear();
+        h.visionos_refusals = 0;
+        h.visionos_refused_at = None;
+        h.visionos_check = false;
     }
 
     /// For the app's start. With no player to answer with (a first run, or players made by
@@ -724,13 +738,12 @@ impl Inner {
         let scripted = self.check_as.lock_or_recover().take();
         #[cfg(not(test))]
         let scripted = None;
-        let check = match (
-            scripted,
-            self.checks.get_or_init(crate::ytdlp::check_client),
-        ) {
-            (Some(check), _) => check,
-            (None, Some(http)) => crate::ytdlp::first_byte(http, &stream.url).await,
-            (None, None) => Check::Unknown,
+        let check = match scripted {
+            Some(check) => check,
+            None => match crate::ytdlp::check_client() {
+                Some(http) => crate::ytdlp::first_byte(&http, &stream.url).await,
+                None => Check::Unknown,
+            },
         };
         let mut h = self.health.lock_or_recover();
         match check {
