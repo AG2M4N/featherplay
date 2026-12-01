@@ -38,7 +38,8 @@ const RECENT_SONGS: usize = 5;
 const FLUSH_WAIT: Duration = Duration::from_secs(1);
 
 enum Msg {
-    Line(String),
+    /// A formatted log line and whether to flush immediately (`Warn`/`Error`).
+    Line(String, bool),
     /// Answered once every line before it is written.
     Flush(mpsc::SyncSender<()>),
 }
@@ -114,11 +115,14 @@ fn run(mut file: LogFile, rx: Receiver<Msg>) {
     let mut failed = false;
     while let Ok(msg) = rx.recv() {
         match msg {
-            Msg::Line(line) => {
+            Msg::Line(line, urgent) => {
                 if let Err(e) = file.write(&line)
                     && !std::mem::replace(&mut failed, true)
                 {
                     eprintln!("featherplay: writing the log: {e}");
+                }
+                if urgent {
+                    let _ = file.flush();
                 }
             }
             Msg::Flush(done) => {
@@ -136,14 +140,14 @@ pub fn install_panic_hook(dir: PathBuf) {
 
 /// One log line: the seconds since start, then `args`. What `log!` calls.
 pub fn write(args: fmt::Arguments<'_>) {
-    line(&args.to_string());
+    line(&args.to_string(), false);
 }
 
 #[allow(
     clippy::print_stderr,
     reason = "the logger's own echo: debug builds and runs before it starts"
 )]
-fn line(msg: &str) {
+fn line(msg: &str, urgent: bool) {
     let msg = redact(msg);
     let up = uptime().as_secs_f64();
     let tagged = format!("[{up:>8.3}] {msg}");
@@ -154,7 +158,10 @@ fn line(msg: &str) {
     if let Some(tx) = log {
         // A message of several lines (a stderr tail) keeps its lines under its stamp.
         let indented = tagged.replace('\n', "\n    ");
-        let _ = tx.send(Msg::Line(format!("{} {indented}\n", Stamp::now().line())));
+        let _ = tx.send(Msg::Line(
+            format!("{} {indented}\n", Stamp::now().line()),
+            urgent,
+        ));
     }
 }
 
@@ -193,10 +200,14 @@ impl log::Log for Facade {
         if !self.enabled(r.metadata()) {
             return;
         }
+        let urgent = r.level() <= log::Level::Warn;
         if ours(r.target()) {
-            line(&r.args().to_string());
+            line(&r.args().to_string(), urgent);
         } else {
-            line(&format!("{} {}: {}", r.level(), r.target(), r.args()));
+            line(
+                &format!("{} {}: {}", r.level(), r.target(), r.args()),
+                urgent,
+            );
         }
     }
 

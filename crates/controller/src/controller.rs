@@ -115,6 +115,9 @@ pub struct Controller {
     /// The last Up next sent (`PlayerState::upcoming`), shared with the window's copy and
     /// sent again while it's the same, uncopied. Kept when `shown_state` is cleared.
     shown_upcoming: SharedTracks,
+    /// `(queue.revision(), current_index, likes_rev)` when `shown_upcoming` was built, so
+    /// `push_state` is O(1) while neither the queue nor likes changed.
+    shown_upcoming_key: Option<(u64, usize, u64)>,
     /// The engine's output is starved (`AudioEvent::Buffering`): the position stands still.
     buffering: bool,
     /// The crossfade the current track came in by, while it's on (`PlayerState::crossfade`):
@@ -124,6 +127,8 @@ pub struct Controller {
     /// Likes changed this session. The queue takes them (`Input::SetLike`), and so do the
     /// tracks that come into it later (`with_likes`).
     likes: HashMap<TrackId, LikeStatus>,
+    /// Incremented whenever `likes` changes (`record_like`, `clear_likes`).
+    likes_rev: u64,
     /// Where the queue came from, for the Up next panel and Now playing's header.
     playing_from: PlayingFrom,
     /// Sign-in and Last.fm state.
@@ -146,7 +151,7 @@ pub struct Controller {
     /// The current track's silences, once scanned (`silences.rs`).
     silences: Option<silences::TrackSilences>,
     /// The songs scanned before, read on first use.
-    silence_cache: Option<featherplay_store::SilenceCache>,
+    silence_cache: Option<silences::SilenceStore>,
     /// The seek bar's marks last sent.
     shown_marks: Option<Vec<Mark>>,
     /// The refused songs' toast has said the network's DNS is why (`refused_toast`).
@@ -165,12 +170,17 @@ pub struct Controller {
 type Boxed<T> = Pin<Box<dyn Future<Output = T>>>;
 
 impl Controller {
-    /// Loads the settings and the session; `run` then plays. Both are boxed here so the
-    /// loop's code is compiled once, in this crate: a future is compiled in each crate that
-    /// polls it, and the app's copies of the loop and its tasks cost ~150 KB of the exe.
+    /// Loads the settings (unless already loaded) and the session; `run` then plays. Both are
+    /// boxed here so the loop's code is compiled once, in this crate: a future is compiled in
+    /// each crate that polls it, and the app's copies of the loop and its tasks cost ~150 KB
+    /// of the exe.
     #[inline(never)]
-    pub fn start(opts: Options, ui: UiLink) -> Boxed<Result<Controller, String>> {
-        Box::pin(Self::start_here(opts, ui))
+    pub fn start(
+        opts: Options,
+        ui: UiLink,
+        settings: Option<Settings>,
+    ) -> Boxed<Result<Controller, String>> {
+        Box::pin(Self::start_here(opts, ui, settings))
     }
 
     /// Runs until Ctrl+C or `UiCommand::Quit`, then saves the session. Boxed as `start` is.
@@ -190,20 +200,17 @@ impl Controller {
         self.audio.set_crossfade(self.settings.crossfade > 0);
         self.audio.set_speed(playback_speed(&self.settings));
         self.restore_streams();
-        // Unreachable keeps the signed-in look: the session is likely fine, and signed out
-        // would send the window to Sign in.
-        let signed_in = self.api.is_some() || self.unreachable.is_some();
-        // The performance harness's fixtures stand for an account.
-        let signed_in = signed_in || self.fixture_stream.is_some();
-        (self.ui.events)(UiEvent::Account { signed_in });
         if self.scrobblers.untold() {
             self.refusal_notice();
             (self.ui.events)(UiEvent::LastfmKeyRefused);
         }
         self.check_identity();
         self.refresh_session();
+        crate::presence::note_options(&self.settings.discord_options);
         if self.presence.is_none() {
-            (self.ui.events)(UiEvent::Discord(crate::presence::off_status()));
+            (self.ui.events)(UiEvent::Discord(crate::presence::off_status_for(
+                &self.settings.discord_options,
+            )));
         }
         for input in std::mem::take(&mut self.initial) {
             self.input(input);
@@ -223,9 +230,11 @@ impl Controller {
         let mut tick = tokio::time::interval(TICK);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut ticking = false;
-        // Fires at once, so the offline queue is flushed at startup.
+        // Fires at once if offline queues are already non-empty at startup; gated off
+        // otherwise so an idle app never wakes every 5 minutes when queues are empty.
         let mut flush = tokio::time::interval(FLUSH_SCROBBLES);
         flush.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut flushing = self.scrobblers.has_pending();
         let ctrl_c = tokio::signal::ctrl_c();
         tokio::pin!(ctrl_c);
         // A handler that couldn't be installed reports it once; it mustn't read as Ctrl+C
@@ -238,6 +247,11 @@ impl Controller {
                 tick.reset();
             }
             ticking = wanted;
+            let pending_scrobbles = self.scrobblers.has_pending();
+            if pending_scrobbles && !flushing {
+                flush.reset();
+            }
+            flushing = pending_scrobbles;
             // The next automatic reconnect; no timer otherwise.
             let reconnect_due = self
                 .unreachable
@@ -261,7 +275,7 @@ impl Controller {
                     let position = self.tick();
                     self.skip_segment(position);
                 }
-                _ = flush.tick(), if self.scrobblers.is_on() => self.scrobblers.flush(),
+                _ = flush.tick(), if flushing => self.scrobblers.flush(),
                 _ = tokio::time::sleep_until(reconnect_at), if reconnect_due.is_some() => {
                     self.reconnect();
                 }
@@ -352,7 +366,7 @@ impl Controller {
             }
             Action::Rated(id, status) => {
                 self.input(Input::SetLike(id.clone(), status));
-                self.likes.insert(id, status);
+                self.record_like(id, status);
                 self.shown_state = None;
                 self.push_state();
             }
@@ -391,6 +405,13 @@ impl Controller {
             Action::WakeOutput => self.audio.wake(),
             Action::Sleep(a) => self.sleep_action(a),
             Action::PastListens(go) => self.past_listens(go),
+            Action::TrimMemory => {
+                self.song_versions.prune_expired(Instant::now());
+                crate::stats::trim_cache();
+                if !self.player.wants_play() {
+                    self.audio.clear_head_cache();
+                }
+            }
             // `run` stops for it before it gets here.
             Action::Quit => {}
         }
@@ -635,11 +656,47 @@ impl Controller {
         }
     }
 
+    /// Records a rating made this session and bumps `likes_rev` for `shown_upcoming`.
+    pub(super) fn record_like(&mut self, id: TrackId, status: LikeStatus) {
+        if self.likes.insert(id, status) != Some(status) {
+            self.likes_rev += 1;
+        }
+    }
+
+    /// Clears session ratings (on account switch) and bumps `likes_rev`.
+    pub(super) fn clear_likes(&mut self) {
+        if !self.likes.is_empty() {
+            self.likes.clear();
+            self.likes_rev += 1;
+        }
+    }
+
     /// Sends the whole player state to the window when it changed. The window derives the
     /// media card and taskbar state from it (`bar.rs`).
     fn push_state(&mut self) {
         let queue = self.player.queue();
-        self.shown_upcoming = shown_upcoming(&self.shown_upcoming, queue.upcoming(), &self.likes);
+        let (_, current_idx) = queue.all();
+        let upcoming_key = (queue.revision(), current_idx, self.likes_rev);
+        if self.shown_upcoming_key != Some(upcoming_key) {
+            let upcoming = queue.upcoming();
+            self.shown_upcoming = match self.shown_upcoming_key {
+                // Neither the tracks nor likes changed: a forward advance is a tail slice in O(1).
+                Some((rev, idx, likes_rev))
+                    if rev == upcoming_key.0
+                        && likes_rev == upcoming_key.2
+                        && current_idx >= idx
+                        && upcoming.len() <= self.shown_upcoming.len() =>
+                {
+                    if upcoming.is_empty() {
+                        SharedTracks::default()
+                    } else {
+                        self.shown_upcoming.tail(upcoming.len())
+                    }
+                }
+                _ => shown_upcoming(&self.shown_upcoming, upcoming, &self.likes),
+            };
+            self.shown_upcoming_key = Some(upcoming_key);
+        }
         let state = PlayerState {
             current: queue.current().map(|t| liked(t, &self.likes)),
             upcoming: self.shown_upcoming.clone(),

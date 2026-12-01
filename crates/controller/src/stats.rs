@@ -14,6 +14,7 @@ pub mod import;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Mutex;
 
 use featherplay_core::model::{
@@ -102,35 +103,108 @@ pub enum CountOf {
 impl Index {
     pub fn of(rows: &[PlayRecord]) -> Index {
         let mut index = Index::default();
-        rows.iter().for_each(|r| index.add(r));
+        let mut scratch = Vec::new();
+        for r in rows {
+            index.add_fields(
+                local(r),
+                r.src.is_some(),
+                r.is_play(),
+                r.song_key(),
+                &r.artists,
+                r.album.as_ref().map(|a| a.id.as_str()),
+                &mut scratch,
+            );
+        }
         index
     }
 
-    fn add(&mut self, r: &PlayRecord) {
-        let at = local(r);
+    fn from_dir(dir: &Path) -> Index {
+        let mut index = Index::default();
+        let mut scratch = Vec::new();
+        stats::visit_index(dir, |r| {
+            let at = r.start + i64::from(r.tz) * 60;
+            index.add_fields(
+                at,
+                r.src.is_some(),
+                r.is_play(),
+                r.song_key(),
+                &r.artists,
+                r.album.as_ref().map(|a| a.id.as_str()),
+                &mut scratch,
+            );
+        });
+        index
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add_fields(
+        &mut self,
+        at: i64,
+        brought_in: bool,
+        is_play: bool,
+        song_key: &str,
+        artists: &[stats::Artist],
+        album_id: Option<&str>,
+        artist_idx: &mut Vec<usize>,
+    ) {
         let day = at.div_euclid(DAY);
         self.first_day = Some(self.first_day.map_or(day, |d| d.min(day)));
-        if r.src.is_some() {
+        if brought_in {
             self.brought_in += 1;
             self.brought_in_last = Some(self.brought_in_last.map_or(at, |t| t.max(at)));
         }
-        if !r.is_play() {
+        if !is_play {
             return;
         }
         let seen = |s: &mut Seen| {
             s.first = if s.plays == 0 { at } else { s.first.min(at) };
             s.plays += 1;
         };
-        seen(self.songs.entry(r.song_key().to_string()).or_default());
-        for (key, name) in artist_keys(r) {
-            let e = self.artists.entry(key.to_string()).or_default();
-            seen(&mut e.0);
-            if e.1.is_empty() {
-                e.1 = name.to_string();
+        if let Some(s) = self.songs.get_mut(song_key) {
+            seen(s);
+        } else {
+            self.songs.insert(
+                song_key.to_string(),
+                Seen {
+                    plays: 1,
+                    first: at,
+                },
+            );
+        }
+        fill_artist_indices(artists, artist_idx);
+        for &i in artist_idx.iter() {
+            let a = &artists[i];
+            let key = a.id.as_deref().unwrap_or(&a.name);
+            if let Some(e) = self.artists.get_mut(key) {
+                seen(&mut e.0);
+                if e.1.is_empty() && !a.name.is_empty() {
+                    e.1 = a.name.clone();
+                }
+            } else {
+                self.artists.insert(
+                    key.to_string(),
+                    (
+                        Seen {
+                            plays: 1,
+                            first: at,
+                        },
+                        a.name.clone(),
+                    ),
+                );
             }
         }
-        if let Some(a) = &r.album {
-            seen(self.albums.entry(a.id.clone()).or_default());
+        if let Some(aid) = album_id {
+            if let Some(s) = self.albums.get_mut(aid) {
+                seen(s);
+            } else {
+                self.albums.insert(
+                    aid.to_string(),
+                    Seen {
+                        plays: 1,
+                        first: at,
+                    },
+                );
+            }
         }
     }
 
@@ -144,6 +218,23 @@ impl Index {
 
     pub fn is_empty(&self) -> bool {
         self.first_day.is_none()
+    }
+}
+
+/// Indices into `artists` for each artist credited once (deduplicated by key: id, else name),
+/// reusing `out` across records.
+fn fill_artist_indices(artists: &[stats::Artist], out: &mut Vec<usize>) {
+    out.clear();
+    for (i, a) in artists.iter().enumerate() {
+        let key = a.id.as_deref().unwrap_or(&a.name);
+        if !key.is_empty()
+            && !out.iter().any(|&j| {
+                let b = &artists[j];
+                b.id.as_deref().unwrap_or(&b.name) == key
+            })
+        {
+            out.push(i);
+        }
     }
 }
 
@@ -268,106 +359,184 @@ fn next_month(day: i64) -> i64 {
     }
 }
 
+/// Single-pass streaming accumulator for `View`: retains only the latest `PlayRecord` per
+/// unique song, artist and album (shared via `Rc` across all three maps and `first`),
+/// avoiding materialising the whole period's records in memory.
+#[derive(Default)]
+struct Acc {
+    total: Tally,
+    songs: HashMap<String, (Tally, Rc<PlayRecord>)>,
+    artists: HashMap<String, (Tally, Rc<PlayRecord>)>,
+    albums: HashMap<String, (Tally, Rc<PlayRecord>)>,
+    by_hour: [u64; 24],
+    by_weekday: [u64; 7],
+    by_day: HashMap<i64, u64>,
+    played: HashSet<i64>,
+    first: Option<(Rc<PlayRecord>, i64)>,
+    artist_idx: Vec<usize>,
+}
+
+impl Acc {
+    fn push(&mut self, r: PlayRecord) {
+        let is_play = r.is_play();
+        let heard = u64::from(r.heard);
+        let add = |t: &mut Tally| {
+            t.plays += u32::from(is_play);
+            t.heard += heard;
+        };
+        add(&mut self.total);
+        let at = local(&r);
+        let day = at.div_euclid(DAY);
+        self.by_hour[(at.rem_euclid(DAY) / 3600) as usize] += heard;
+        self.by_weekday[(day + 3).rem_euclid(7) as usize] += heard;
+        *self.by_day.entry(day).or_default() += heard;
+        if is_play {
+            self.played.insert(day);
+        }
+
+        let r = Rc::new(r);
+        if self.first.as_ref().is_none_or(|&(_, t)| at < t) {
+            self.first = Some((Rc::clone(&r), at));
+        }
+        let song_key = r.song_key();
+        if let Some((t, latest)) = self.songs.get_mut(song_key) {
+            add(t);
+            *latest = Rc::clone(&r);
+        } else {
+            let mut t = Tally::default();
+            add(&mut t);
+            self.songs.insert(song_key.to_string(), (t, Rc::clone(&r)));
+        }
+        fill_artist_indices(&r.artists, &mut self.artist_idx);
+        for &i in &self.artist_idx {
+            let a = &r.artists[i];
+            let key = a.id.as_deref().unwrap_or(&a.name);
+            if let Some((t, latest)) = self.artists.get_mut(key) {
+                add(t);
+                *latest = Rc::clone(&r);
+            } else {
+                let mut t = Tally::default();
+                add(&mut t);
+                self.artists.insert(key.to_string(), (t, Rc::clone(&r)));
+            }
+        }
+        if let Some(a) = &r.album {
+            if let Some((t, latest)) = self.albums.get_mut(a.id.as_str()) {
+                add(t);
+                *latest = Rc::clone(&r);
+            } else {
+                let mut t = Tally::default();
+                add(&mut t);
+                self.albums.insert(a.id.clone(), (t, Rc::clone(&r)));
+            }
+        }
+    }
+
+    fn finish(self, index: &Index, ask: Ask, now: Now, from: i64, to: i64) -> View {
+        let today = now.today();
+        let artists_played = self.artists.values().filter(|(t, _)| t.plays > 0).count() as u32;
+        let tops = |map: HashMap<String, (Tally, Rc<PlayRecord>)>, n: usize| -> Vec<Top> {
+            let mut list: Vec<(String, Tally, Rc<PlayRecord>)> = map
+                .into_iter()
+                .filter(|(_, (t, _))| t.plays > 0)
+                .map(|(k, (t, r))| (k, t, r))
+                .collect();
+            list.sort_by(|a, b| {
+                (b.1.plays, b.1.heard)
+                    .cmp(&(a.1.plays, a.1.heard))
+                    .then_with(|| a.0.cmp(&b.0))
+            });
+            list.truncate(n);
+            list.into_iter()
+                .map(|(key, tally, rec)| {
+                    let name = artist_keys(&rec)
+                        .into_iter()
+                        .find(|(k, _)| *k == key)
+                        .map(|(_, n)| n.to_string())
+                        .unwrap_or_default();
+                    let record = Rc::unwrap_or_clone(rec);
+                    Top {
+                        tally,
+                        record,
+                        key,
+                        name,
+                    }
+                })
+                .collect()
+        };
+        let (lo, hi) = (from * DAY, to * DAY);
+        let fresh = |s: &Seen| (lo..hi).contains(&s.first);
+        let first_new_artist = index
+            .artists
+            .values()
+            .filter(|(s, _)| fresh(s))
+            .min_by_key(|(s, _)| s.first)
+            .map(|(s, name)| (name.clone(), s.first));
+
+        let streak = longest_run(&self.played);
+        let busiest = self
+            .by_day
+            .iter()
+            .map(|(&d, &h)| (d, h))
+            .max_by_key(|&(d, h)| (h, d));
+        let first = self.first.map(|(r, at)| (Rc::unwrap_or_clone(r), at));
+
+        let peak_hour = (self.total.heard > 0).then(|| {
+            (0..24u8)
+                .max_by_key(|&h| {
+                    let w: u64 = (0..3)
+                        .map(|i| self.by_hour[(usize::from(h) + i) % 24])
+                        .sum();
+                    (w, std::cmp::Reverse(h))
+                })
+                .unwrap_or(0)
+        });
+        let peak_weekday = (self.total.heard > 0).then(|| {
+            (0..7u8)
+                .max_by_key(|&d| (self.by_weekday[usize::from(d)], std::cmp::Reverse(d)))
+                .unwrap_or(0)
+        });
+
+        View {
+            ask,
+            from,
+            to,
+            today,
+            can_back: ask.period != Period::All && index.first_day.is_some_and(|d| d < from),
+            nothing: index.is_empty(),
+            total: self.total,
+            artists_played,
+            new_songs: index.songs.values().filter(|s| fresh(s)).count() as u32,
+            new_artists: index.artists.values().filter(|(s, _)| fresh(s)).count() as u32,
+            first_new_artist,
+            slots: slots(ask.period, from, to, today, &self.by_day),
+            // From the record's first day when it started inside the period: a month that began
+            // before the first play doesn't count the days nothing was recorded.
+            days_so_far: (to.min(today + 1) - from.max(index.first_day.unwrap_or(from))).max(1),
+            songs: tops(self.songs, MAX_SONGS),
+            artists: tops(self.artists, MAX_TILES),
+            albums: tops(self.albums, MAX_TILES),
+            by_hour: self.by_hour,
+            by_weekday: self.by_weekday,
+            peak_hour,
+            peak_weekday,
+            streak,
+            busiest,
+            first,
+            brought_in: index.brought_in,
+            first_day: index.first_day,
+        }
+    }
+}
+
 /// The view of `rows` (the period's lines, oldest first) for `ask`, with the all-time `index`.
 pub fn compute(rows: &[PlayRecord], index: &Index, ask: Ask, now: Now) -> View {
     let (from, to) = range(ask, now, index.first_day);
-    let today = now.today();
-    let summary = stats::summarise(rows);
-    let tops = |list: &[stats::Top], n: usize| -> Vec<Top> {
-        list.iter()
-            .filter(|t| t.tally.plays > 0)
-            .take(n)
-            .map(|t| Top {
-                tally: t.tally,
-                record: rows[t.latest].clone(),
-                key: t.key.clone(),
-                name: artist_keys(&rows[t.latest])
-                    .into_iter()
-                    .find(|(k, _)| *k == t.key)
-                    .map(|(_, n)| n.to_string())
-                    .unwrap_or_default(),
-            })
-            .collect()
-    };
-    let (lo, hi) = (from * DAY, to * DAY);
-    let fresh = |s: &Seen| (lo..hi).contains(&s.first);
-    let first_new_artist = index
-        .artists
-        .values()
-        .filter(|(s, _)| fresh(s))
-        .min_by_key(|(s, _)| s.first)
-        .map(|(s, name)| (name.clone(), s.first));
-
-    // Heard by day, and the days with a play.
-    let mut by_day: HashMap<i64, u64> = HashMap::new();
-    let mut played: HashSet<i64> = HashSet::new();
+    let mut acc = Acc::default();
     for r in rows {
-        let day = local(r).div_euclid(DAY);
-        *by_day.entry(day).or_default() += u64::from(r.heard);
-        if r.is_play() {
-            played.insert(day);
-        }
+        acc.push(r.clone());
     }
-    let streak = longest_run(&played);
-    let busiest = by_day
-        .iter()
-        .map(|(&d, &h)| (d, h))
-        .max_by_key(|&(d, h)| (h, d));
-    let first = rows
-        .iter()
-        .min_by_key(|r| local(r))
-        .map(|r| (r.clone(), local(r)));
-
-    let peak_hour = (summary.total.heard > 0).then(|| {
-        (0..24u8)
-            .max_by_key(|&h| {
-                let w: u64 = (0..3)
-                    .map(|i| summary.by_hour[(usize::from(h) + i) % 24].heard)
-                    .sum();
-                (w, std::cmp::Reverse(h))
-            })
-            .unwrap_or(0)
-    });
-    let peak_weekday = (summary.total.heard > 0).then(|| {
-        (0..7u8)
-            .max_by_key(|&d| {
-                (
-                    summary.by_weekday[usize::from(d)].heard,
-                    std::cmp::Reverse(d),
-                )
-            })
-            .unwrap_or(0)
-    });
-
-    View {
-        ask,
-        from,
-        to,
-        today,
-        can_back: ask.period != Period::All && index.first_day.is_some_and(|d| d < from),
-        nothing: index.is_empty(),
-        total: summary.total,
-        artists_played: summary.artists.iter().filter(|a| a.tally.plays > 0).count() as u32,
-        new_songs: index.songs.values().filter(|s| fresh(s)).count() as u32,
-        new_artists: index.artists.values().filter(|(s, _)| fresh(s)).count() as u32,
-        first_new_artist,
-        slots: slots(ask.period, from, to, today, &by_day),
-        // From the record's first day when it started inside the period: a month that began
-        // before the first play doesn't count the days nothing was recorded.
-        days_so_far: (to.min(today + 1) - from.max(index.first_day.unwrap_or(from))).max(1),
-        songs: tops(&summary.songs, MAX_SONGS),
-        artists: tops(&summary.artists, MAX_TILES),
-        albums: tops(&summary.albums, MAX_TILES),
-        by_hour: summary.by_hour.map(|t| t.heard),
-        by_weekday: summary.by_weekday.map(|t| t.heard),
-        peak_hour,
-        peak_weekday,
-        streak,
-        busiest,
-        first,
-        brought_in: index.brought_in,
-        first_day: index.first_day,
-    }
+    acc.finish(index, ask, now, from, to)
 }
 
 /// The longest run of consecutive days in `days`: its first day and length.
@@ -391,9 +560,15 @@ fn longest_run(days: &HashSet<i64>) -> Option<(i64, u32)> {
 /// The period's bars: days for a week or month, months for a year, and for all time months,
 /// or years past three of them.
 fn slots(period: Period, from: i64, to: i64, today: i64, by_day: &HashMap<i64, u64>) -> Vec<Slot> {
-    let mut starts: Vec<(i64, Unit)> = Vec::new();
     match period {
-        Period::Week | Period::Month => starts.extend((from..to).map(|d| (d, Unit::Day))),
+        Period::Week | Period::Month => (from..to)
+            .map(|day| Slot {
+                day,
+                unit: Unit::Day,
+                heard: by_day.get(&day).copied().unwrap_or(0),
+                future: day > today,
+            })
+            .collect(),
         Period::Year | Period::All => {
             let years = period == Period::All && civil(to - 1).0 - civil(from).0 >= 3;
             let (y, m, _) = civil(from);
@@ -402,32 +577,37 @@ fn slots(period: Period, from: i64, to: i64, today: i64, by_day: &HashMap<i64, u
             } else {
                 days_from_civil(y, m, 1)
             };
+            let mut out = Vec::new();
             while d < to {
                 if years {
-                    starts.push((d, Unit::Year));
+                    out.push(Slot {
+                        day: d,
+                        unit: Unit::Year,
+                        heard: 0,
+                        future: d > today,
+                    });
                     d = days_from_civil(civil(d).0 + 1, 1, 1);
                 } else {
-                    starts.push((d, Unit::Month));
+                    out.push(Slot {
+                        day: d,
+                        unit: Unit::Month,
+                        heard: 0,
+                        future: d > today,
+                    });
                     d = next_month(d);
                 }
             }
+            for (&day, &heard) in by_day {
+                if day < to {
+                    let idx = out.partition_point(|s| s.day <= day);
+                    if idx > 0 {
+                        out[idx - 1].heard += heard;
+                    }
+                }
+            }
+            out
         }
     }
-    let ends: Vec<i64> = starts.iter().skip(1).map(|s| s.0).chain([to]).collect();
-    starts
-        .iter()
-        .zip(ends)
-        .map(|(&(day, unit), end)| Slot {
-            day,
-            unit,
-            heard: by_day
-                .iter()
-                .filter(|(d, _)| (day..end).contains(d))
-                .map(|(_, h)| h)
-                .sum(),
-            future: day > today,
-        })
-        .collect()
 }
 
 /// The song a line names, to play or open a menu on.
@@ -464,11 +644,23 @@ pub fn track(r: &PlayRecord) -> Track {
 struct Cache {
     dir: PathBuf,
     index: Index,
-    /// The current month's lines (a local month, read a day wider on each side).
+    /// Bumped on every `save` or `remove`, so an unlocked read never caches a stale snapshot.
+    rev: u64,
+    /// The current month's lines, already filtered to local days `[from, to)`.
     month: Option<((i64, i64), Vec<PlayRecord>)>,
 }
 
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+
+/// Drops the cached current-month rows so an idle/hidden app releases their memory.
+/// The all-time index stays (compact, serves `counts_now`), and the month cache rebuilds
+/// on the next Stats page open.
+pub fn trim_cache() {
+    let mut cache = CACHE.lock_or_recover();
+    if let Some(c) = cache.as_mut() {
+        c.month = None;
+    }
+}
 
 /// `f` with the cache for `dir`, the index built first if it isn't.
 fn with_cache<R>(dir: &Path, f: impl FnOnce(&mut Cache) -> R) -> R {
@@ -476,51 +668,73 @@ fn with_cache<R>(dir: &Path, f: impl FnOnce(&mut Cache) -> R) -> R {
     if cache.as_ref().is_none_or(|c| c.dir != dir) {
         *cache = Some(Cache {
             dir: dir.to_path_buf(),
-            index: Index::of(&stats::load(dir, i64::MIN / 2, i64::MAX / 2)),
+            index: Index::from_dir(dir),
+            rev: 0,
             month: None,
         });
     }
     f(cache.as_mut().expect("just set"))
 }
 
-/// The lines of local days `[from, to)`, oldest first.
-fn period_rows(rows: Vec<PlayRecord>, from: i64, to: i64) -> Vec<PlayRecord> {
-    rows.into_iter()
-        .filter(|r| (from * DAY..to * DAY).contains(&local(r)))
-        .collect()
-}
-
 /// The page's view of `ask` from the record in `dir`. Blocking: call it off the UI thread.
 pub fn view(dir: &Path, ask: Ask, now: Now) -> View {
-    with_cache(dir, |c| {
-        let (from, to) = range(ask, now, c.index.first_day);
-        let read = || stats::load(dir, (from - 1) * DAY, (to + 1) * DAY);
-        let rows = if ask
-            == (Ask {
-                period: Period::Month,
-                back: 0,
-            }) {
-            if c.month.as_ref().is_none_or(|(r, _)| *r != (from, to)) {
-                c.month = Some(((from, to), read()));
+    if ask
+        == (Ask {
+            period: Period::Month,
+            back: 0,
+        })
+    {
+        let miss = with_cache(dir, |c| {
+            let (from, to) = range(ask, now, c.index.first_day);
+            if let Some((r, rows)) = c.month.as_ref()
+                && *r == (from, to)
+            {
+                return Ok(compute(rows, &c.index, ask, now));
             }
-            period_rows(
-                c.month.as_ref().map(|m| m.1.clone()).unwrap_or_default(),
-                from,
-                to,
-            )
-        } else {
-            period_rows(read(), from, to)
+            Err((from, to, c.rev))
+        });
+        let (from, to, rev) = match miss {
+            Ok(v) => return v,
+            Err(m) => m,
         };
-        compute(&rows, &c.index, ask, now)
-    })
+        let mut rows = Vec::new();
+        stats::visit_range(dir, (from - 1) * DAY, (to + 1) * DAY, |r| {
+            if (from * DAY..to * DAY).contains(&local(&r)) {
+                rows.push(r);
+            }
+        });
+        return with_cache(dir, |c| {
+            if c.rev == rev {
+                c.month = Some(((from, to), rows));
+                let cached = c.month.as_ref().map_or(&[][..], |m| m.1.as_slice());
+                compute(cached, &c.index, ask, now)
+            } else {
+                compute(&rows, &c.index, ask, now)
+            }
+        });
+    }
+
+    let (from, to) = with_cache(dir, |c| range(ask, now, c.index.first_day));
+    let mut acc = Acc::default();
+    stats::visit_range(dir, (from - 1) * DAY, (to + 1) * DAY, |r| {
+        if (from * DAY..to * DAY).contains(&local(&r)) {
+            acc.push(r);
+        }
+    });
+    with_cache(dir, |c| acc.finish(&c.index, ask, now, from, to))
 }
 
 /// The view of `ask` over `all` the lines there are (the demo set's).
 pub fn view_of(all: &[PlayRecord], ask: Ask, now: Now) -> View {
     let index = Index::of(all);
     let (from, to) = range(ask, now, index.first_day);
-    let rows = period_rows(all.to_vec(), from, to);
-    compute(&rows, &index, ask, now)
+    let mut acc = Acc::default();
+    for r in all {
+        if (from * DAY..to * DAY).contains(&local(r)) {
+            acc.push(r.clone());
+        }
+    }
+    acc.finish(&index, ask, now, from, to)
 }
 
 /// All-time plays and first play of a song, artist or album. Blocking (the first call reads
@@ -545,10 +759,21 @@ pub fn save(dir: &Path, rows: &[PlayRecord]) -> std::io::Result<()> {
     let mut cache = CACHE.lock_or_recover();
     stats::append_all(dir, rows)?;
     if let Some(c) = cache.as_mut().filter(|c| c.dir == dir) {
+        c.rev = c.rev.wrapping_add(1);
+        let mut scratch = Vec::new();
         for r in rows {
-            c.index.add(r);
+            let at = local(r);
+            c.index.add_fields(
+                at,
+                r.src.is_some(),
+                r.is_play(),
+                r.song_key(),
+                &r.artists,
+                r.album.as_ref().map(|a| a.id.as_str()),
+                &mut scratch,
+            );
             if let Some(((from, to), month)) = c.month.as_mut()
-                && ((*from - 1) * DAY..(*to + 1) * DAY).contains(&r.start)
+                && (*from * DAY..*to * DAY).contains(&at)
             {
                 month.push(r.clone());
             }
@@ -739,5 +964,34 @@ mod tests {
         assert_eq!(v.slots.len(), 5);
         assert!(v.slots.iter().all(|s| s.unit == Unit::Year));
         assert_eq!(v.slots[0].heard, 200);
+    }
+
+    #[test]
+    fn streaming_view_matches_compute_and_trim_cache_preserves_index() {
+        let dir = crate::test_home("stats-stream");
+        let nov = days_from_civil(2026, 11, 1);
+        let now = Now((nov + 27) * DAY + 12 * 3600);
+        let all = vec![
+            row("old", nov - 40, 9, 200, "X"),
+            row("old", nov + 2, 20, 200, "X"),
+            row("new", nov + 3, 21, 200, "Y"),
+            row("new", nov + 4, 21, 40, "Y"),
+            row("skip", nov + 4, 22, 10, "Z"),
+        ];
+        save(&dir, &all).expect("save");
+        for period in [Period::Week, Period::Month, Period::Year, Period::All] {
+            let ask = Ask { period, back: 0 };
+            let expected = view_of(&all, ask, now);
+            let actual = view(&dir, ask, now);
+            assert_eq!(actual, expected, "period {period:?}");
+        }
+        // `trim_cache` clears month rows while keeping the all-time index intact.
+        trim_cache();
+        assert_eq!(
+            counts_now(CountOf::Song, "new").flatten().map(|s| s.plays),
+            Some(2)
+        );
+        let rebuilt = view(&dir, Ask::default(), now);
+        assert_eq!(rebuilt, view_of(&all, Ask::default(), now));
     }
 }

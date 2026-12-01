@@ -255,7 +255,7 @@ impl Controller {
                         // The queue's copy too, so a disliked track is passed over when it
                         // comes round, and the rating is saved with the session.
                         self.input(Input::SetLike(id.clone(), status));
-                        self.likes.insert(id, status);
+                        self.record_like(id, status);
                     }
                     Err(e) => {
                         log!("rate {} failed: {e}", id.0);

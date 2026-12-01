@@ -293,15 +293,30 @@ impl Sender {
         }
     }
 
-    /// A failure is only logged: now playing isn't queued.
+    /// A failure is only logged, except a refused API key which stops further calls too:
+    /// now playing isn't queued.
     fn now_playing(&self, s: PendingScrobble) {
         if self.refused {
             return;
         }
-        let (client, name) = (self.client.clone(), self.service.name());
+        let (client, reply, service, name) = (
+            self.client.clone(),
+            self.reply.clone(),
+            self.service,
+            self.service.name(),
+        );
         crate::task::spawn_detached(async move {
-            if let Err((_, e)) = client.now_playing(&s).await {
-                log!("{name} now playing failed: {e}");
+            if let Err((fate, e)) = client.now_playing(&s).await {
+                if fate == Fate::KeyRefused {
+                    reply(Sent {
+                        service,
+                        batch: Vec::new(),
+                        result: Err((fate, e)),
+                        flush: false,
+                    });
+                } else {
+                    log!("{name} now playing failed: {e}");
+                }
             }
         });
     }
@@ -350,14 +365,18 @@ impl Sender {
                 }
             }
             Err((Fate::KeyRefused, e)) => {
-                log!(
-                    "{name} refused the API key ({e}); {} queued, no more calls with it",
-                    sent.batch.len()
-                );
-                for s in sent.batch {
-                    self.queue.push(s);
+                if sent.batch.is_empty() {
+                    log!("{name} refused the API key ({e}); no more calls with it");
+                } else {
+                    log!(
+                        "{name} refused the API key ({e}); {} queued, no more calls with it",
+                        sent.batch.len()
+                    );
+                    for s in sent.batch {
+                        self.queue.push(s);
+                    }
+                    self.save();
                 }
-                self.save();
                 return !std::mem::replace(&mut self.refused, true);
             }
             Err((Fate::Drop, e)) => {
@@ -459,6 +478,11 @@ impl Scrobblers {
 
     pub fn is_on(&self) -> bool {
         self.lastfm.is_some() || self.listenbrainz.is_some()
+    }
+
+    /// Whether either enabled service has scrobbles waiting in its offline queue to retry.
+    pub fn has_pending(&self) -> bool {
+        self.senders().any(|s| !s.refused && !s.queue.is_empty())
     }
 
     /// `track` started; `alt` is its stream's alternates (default if unknown).
@@ -782,9 +806,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_refused_built_in_key_stops_its_calls_keeps_the_scrobbles_and_is_told_once() {
-        let Some(home) = crate::test_home("lastfm-refused") else {
-            return;
-        };
+        let home = crate::test_home("lastfm-refused");
         let paths = Paths::from_home(&home);
         let (url, calls) = refusing_server();
         let (mut s, rx) = connected(&paths, "built-in", KeySource::Build, &url);
@@ -826,11 +848,44 @@ mod tests {
         let _ = std::fs::remove_dir_all(home);
     }
 
+    #[tokio::test]
+    async fn a_refused_key_on_now_playing_stops_further_calls() {
+        let home = crate::test_home("lastfm-refused-np");
+        let paths = Paths::from_home(&home);
+        let (url, calls) = refusing_server();
+        let (mut s, rx) = connected(&paths, "built-in-np", KeySource::Build, &url);
+
+        s.now_playing(&track(1), Alternates::default());
+        let (sent, _rx) = tokio::task::spawn_blocking(move || {
+            let sent = rx.recv().unwrap();
+            (sent, rx)
+        })
+        .await
+        .unwrap();
+        let refusal = s.sent(sent);
+        assert_eq!(
+            refusal,
+            Some(KeyRefusal {
+                builtin: true,
+                tell: true
+            })
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(queued(&paths), 0, "now playing is not queued");
+        assert!(s.untold());
+
+        // Subsequent calls stop immediately: now_playing is skipped and scrobble queues offline.
+        s.now_playing(&track(2), Alternates::default());
+        s.scrobble(&track(2), SystemTime::now());
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(queued(&paths), 1);
+        let _ = std::fs::remove_dir_all(home);
+    }
+
     #[test]
     fn a_new_user_key_is_tried_again_and_a_sign_in_refusal_is_not_told() {
-        let Some(home) = crate::test_home("lastfm-forgive") else {
-            return;
-        };
+        let home = crate::test_home("lastfm-forgive");
         let paths = Paths::from_home(&home);
         let mut s = Scrobblers {
             refused: Refused::load(&paths),
@@ -912,5 +967,34 @@ mod tests {
         let k = pick_keys(Some("kkkk".into()), Some("ssss".into()), None).unwrap();
         let shown = format!("{k:?}");
         assert!(!shown.contains("kkkk") && !shown.contains("ssss"));
+    }
+
+    #[test]
+    fn has_pending_tracks_retryable_queue_and_ignores_refused_key() {
+        let home = crate::test_home("scrobbler-pending");
+        let paths = Paths::from_home(&home);
+        let (mut s, _rx) = connected(&paths, "k", KeySource::User, "http://127.0.0.1:9/2.0/");
+        assert!(!s.has_pending(), "empty queue");
+
+        let pending = PendingScrobble {
+            artist: "Artist".into(),
+            track: "Song".into(),
+            album: None,
+            timestamp: 1_800_000_000,
+            duration_s: Some(200),
+            video_id: Some("vid1".into()),
+        };
+        s.sent(Sent {
+            service: Service::Lastfm,
+            batch: vec![pending],
+            result: Err((Fate::Retry, "network down".into())),
+            flush: false,
+        });
+        assert!(s.has_pending(), "queued after retryable failure");
+
+        // Refusing the active key stops retries, so the 5-min timer stays gated off.
+        s.refuse(fingerprint("k"), KeySource::User, true);
+        assert!(!s.has_pending(), "refused key does not schedule retries");
+        let _ = std::fs::remove_dir_all(home);
     }
 }

@@ -18,9 +18,7 @@ use crate::home::{self, TestHome};
 
 #[test]
 fn settings_defaults_when_missing() {
-    let Some(home) = TestHome::new("settings-defaults") else {
-        return;
-    };
+    let home = TestHome::new("settings-defaults");
     let s = Settings::load(&home.paths());
     assert_eq!(
         s,
@@ -58,6 +56,7 @@ fn settings_defaults_when_missing() {
                 status_text: DiscordStatusText::Title,
                 links: true,
                 play_button: true,
+                custom_app_id: String::new(),
             },
             identity: None,
             play_history: true,
@@ -95,7 +94,10 @@ fn settings_defaults_when_missing() {
             tooltips: true,
             system_title_bar: false,
             backdrop: Backdrop::Solid,
+            frosted_glass: true,
+            lyrics_effects: true,
             dns_over_https: false,
+            proxy: String::new(),
             settings_in_suggestions: true,
             shortcuts: true,
             shortcut_suggestions: true,
@@ -147,6 +149,7 @@ fn every_setting_changed() -> Settings {
             status_text: DiscordStatusText::Artist,
             links: false,
             play_button: false,
+            custom_app_id: "123456789012345678".into(),
         },
         identity: Some("0/100000000000000000002".into()),
         sign_in_browser: Some("brave".into()),
@@ -202,7 +205,10 @@ fn every_setting_changed() -> Settings {
         tooltips: false,
         system_title_bar: true,
         backdrop: Backdrop::MicaAlt,
+        frosted_glass: false,
+        lyrics_effects: false,
         dns_over_https: true,
+        proxy: "socks5://127.0.0.1:1080".into(),
         settings_in_suggestions: false,
         shortcuts: false,
         shortcut_suggestions: false,
@@ -221,9 +227,7 @@ fn every_setting_changed() -> Settings {
 
 #[test]
 fn settings_roundtrip() {
-    let Some(home) = TestHome::new("settings-roundtrip") else {
-        return;
-    };
+    let home = TestHome::new("settings-roundtrip");
     let p = home.paths();
     let s = every_setting_changed();
     s.save(&p).unwrap();
@@ -261,9 +265,7 @@ fn load_text(p: &Paths, text: &str) -> Settings {
 /// equalizer bands, crossfade, speed, sleep fade).
 #[test]
 fn a_bad_value_takes_its_keys_default_and_the_rest_loads() {
-    let Some(home) = TestHome::new("settings-bad-values") else {
-        return;
-    };
+    let home = TestHome::new("settings-bad-values");
     let p = home.paths();
     let d = Settings::default;
     let mut cases: Vec<(String, Settings)> = vec![
@@ -371,6 +373,10 @@ clear_after_minutes = 3"
     for bad in ["\"glass\"", "\"mica_alt\"", "2", "true"] {
         cases.push((format!("backdrop = {bad}"), d()));
     }
+    for bad in ["\"yes\"", "1", "[false]"] {
+        cases.push((format!("frosted_glass = {bad}"), d()));
+        cases.push((format!("lyrics_effects = {bad}"), d()));
+    }
     for (text, want) in cases {
         let want = Settings {
             volume: 0.5,
@@ -386,9 +392,7 @@ clear_after_minutes = 3"
 
 #[test]
 fn settings_unknown_keys_ignored_and_bad_file_falls_back_to_defaults() {
-    let Some(home) = TestHome::new("settings-bad") else {
-        return;
-    };
+    let home = TestHome::new("settings-bad");
     let p = home.paths();
     fs::create_dir_all(&p.config).unwrap();
     let file = p.config.join("settings.toml");
@@ -430,9 +434,7 @@ fn discord_pause_timeout_is_clamped() {
 /// both of its sides change with the name.
 #[test]
 fn each_choice_is_spelled_the_same_in_the_file() {
-    let Some(home) = TestHome::new("settings-spellings") else {
-        return;
-    };
+    let home = TestHome::new("settings-spellings");
     let p = home.paths();
     let d = Settings::default;
     let mut cases: Vec<(String, Settings)> = vec![
@@ -584,9 +586,7 @@ fn accent_colours_parse_as_typed() {
 
 #[test]
 fn session_roundtrip() {
-    let Some(home) = TestHome::new("session") else {
-        return;
-    };
+    let home = TestHome::new("session");
     let p = home.paths();
     assert_eq!(load_session(&p), None);
 
@@ -661,9 +661,7 @@ fn session_roundtrip() {
 /// another build) loads, and restores on its last track rather than on none.
 #[test]
 fn a_session_index_past_its_queue_restores_on_the_last_track() {
-    let Some(home) = TestHome::new("session-index-past-end") else {
-        return;
-    };
+    let home = TestHome::new("session-index-past-end");
     let p = home.paths();
     fs::create_dir_all(&p.config).unwrap();
     let track = |id: &str| {
@@ -706,9 +704,7 @@ fn a_session_index_past_its_queue_restores_on_the_last_track() {
 fn a_session_save_that_fails_leaves_the_saved_one() {
     use std::os::windows::fs::OpenOptionsExt;
 
-    let Some(home) = TestHome::new("session-held") else {
-        return;
-    };
+    let home = TestHome::new("session-held");
     let p = home.paths();
     let mut s = Session {
         queue: Vec::new(),
@@ -762,9 +758,7 @@ fn queued(ids: &[&str]) -> Session {
 /// 0.7.0, which reads `session.json` alone as a `Session`, still reads it.
 #[test]
 fn the_position_saved_for_the_queue_is_read_over_the_session() {
-    let Some(home) = TestHome::new("session-position") else {
-        return;
-    };
+    let home = TestHome::new("session-position");
     let p = home.paths();
     let s = queued(&["a", "b", "c"]);
     save_session(&s, 9, &p).unwrap();
@@ -791,9 +785,7 @@ fn the_position_saved_for_the_queue_is_read_over_the_session() {
 /// a folder with only 0.7.0's `session.json` loads as it did.
 #[test]
 fn a_stale_damaged_or_untied_position_file_leaves_the_sessions_position() {
-    let Some(home) = TestHome::new("session-position-stale") else {
-        return;
-    };
+    let home = TestHome::new("session-position-stale");
     let p = home.paths();
     let s = queued(&["a", "b"]);
     let whole = p.config.join("session.json");
@@ -824,9 +816,7 @@ fn a_stale_damaged_or_untied_position_file_leaves_the_sessions_position() {
 
 #[test]
 fn the_client_version_is_kept_for_the_next_start() {
-    let Some(home) = TestHome::new("client-version") else {
-        return;
-    };
+    let home = TestHome::new("client-version");
     let p = home.paths();
     assert_eq!(load_client_version(&p), None);
     save_client_version(&p, "1.20261106.01.00").unwrap();
@@ -837,9 +827,7 @@ fn the_client_version_is_kept_for_the_next_start() {
 
 #[test]
 fn paths_honour_featherplay_home() {
-    let Some(base) = home::base() else {
-        return home::skip_note();
-    };
+    let base = home::base();
     let home = base.join(format!("test-paths-{}", std::process::id()));
     let previous = std::env::var_os("FEATHERPLAY_HOME");
     // SAFETY: this is the only test in this binary that changes the environment (the
@@ -865,9 +853,7 @@ fn paths_honour_featherplay_home() {
 
 #[test]
 fn an_old_mini_player_pin_still_loads_and_is_not_written_again() {
-    let Some(home) = TestHome::new("settings-mini-pinned") else {
-        return;
-    };
+    let home = TestHome::new("settings-mini-pinned");
     let p = home.paths();
     fs::create_dir_all(&p.config).unwrap();
     let file = p.config.join("settings.toml");
@@ -883,9 +869,7 @@ fn an_old_mini_player_pin_still_loads_and_is_not_written_again() {
 
 #[test]
 fn an_old_cover_behind_the_lyrics_switch_still_loads_and_is_not_written_again() {
-    let Some(home) = TestHome::new("settings-lyrics-blur") else {
-        return;
-    };
+    let home = TestHome::new("settings-lyrics-blur");
     let p = home.paths();
     fs::create_dir_all(&p.config).unwrap();
     let file = p.config.join("settings.toml");
@@ -901,9 +885,7 @@ fn an_old_cover_behind_the_lyrics_switch_still_loads_and_is_not_written_again() 
 
 #[test]
 fn no_pins_write_nothing() {
-    let Some(home) = TestHome::new("settings-no-pins") else {
-        return;
-    };
+    let home = TestHome::new("settings-no-pins");
     let p = home.paths();
     Settings::default().save(&p).unwrap();
     let text = fs::read_to_string(p.config.join("settings.toml")).unwrap();
@@ -922,9 +904,7 @@ fn settings_file(p: &Paths) -> toml::Table {
 /// no position, and saves and loads that way.
 #[test]
 fn the_main_windows_place_is_none_in_older_files_and_round_trips_without_a_position() {
-    let Some(home) = TestHome::new("settings-main-window") else {
-        return;
-    };
+    let home = TestHome::new("settings-main-window");
     let p = home.paths();
     fs::create_dir_all(&p.config).unwrap();
     let file = p.config.join("settings.toml");
@@ -966,9 +946,7 @@ maximised = true
 
 #[test]
 fn a_0_1_0_file_is_saved_with_the_current_schema() {
-    let Some(home) = TestHome::new("settings-schema-0-save") else {
-        return;
-    };
+    let home = TestHome::new("settings-schema-0-save");
     let p = home.paths();
     fs::create_dir_all(&p.config).unwrap();
     fs::write(p.config.join("settings.toml"), "volume = 0.4\n").unwrap();
@@ -996,9 +974,7 @@ a = 1
 
 #[test]
 fn a_newer_file_loads_the_keys_this_build_knows() {
-    let Some(home) = TestHome::new("settings-schema-newer") else {
-        return;
-    };
+    let home = TestHome::new("settings-schema-newer");
     let p = home.paths();
     fs::create_dir_all(&p.config).unwrap();
     fs::write(p.config.join("settings.toml"), NEWER).unwrap();
@@ -1010,9 +986,7 @@ fn a_newer_file_loads_the_keys_this_build_knows() {
 
 #[test]
 fn saving_over_a_newer_file_keeps_its_schema_and_unknown_keys() {
-    let Some(home) = TestHome::new("settings-schema-newer-save") else {
-        return;
-    };
+    let home = TestHome::new("settings-schema-newer-save");
     let p = home.paths();
     fs::create_dir_all(&p.config).unwrap();
     fs::write(p.config.join("settings.toml"), NEWER).unwrap();
@@ -1038,9 +1012,7 @@ fn saving_over_a_newer_file_keeps_its_schema_and_unknown_keys() {
 /// setting, in a table or not, loads as it was.
 #[test]
 fn a_value_of_the_wrong_type_takes_its_default_and_keeps_the_rest() {
-    let Some(home) = TestHome::new("settings-salvage") else {
-        return;
-    };
+    let home = TestHome::new("settings-salvage");
     let p = home.paths();
     let mut s = every_setting_changed();
     s.pins.insert(
@@ -1082,9 +1054,7 @@ fn a_value_of_the_wrong_type_takes_its_default_and_keeps_the_rest() {
 /// keys this build doesn't know, and the bad value as the default.
 #[test]
 fn a_newer_file_with_a_bad_value_keeps_its_unknown_keys_on_save() {
-    let Some(home) = TestHome::new("settings-salvage-newer") else {
-        return;
-    };
+    let home = TestHome::new("settings-salvage-newer");
     let p = home.paths();
     fs::create_dir_all(&p.config).unwrap();
     fs::write(
@@ -1115,9 +1085,7 @@ fn a_newer_file_with_a_bad_value_keeps_its_unknown_keys_on_save() {
 /// work area and puts the strip above the taskbar.
 #[test]
 fn bad_desktop_lyrics_values_take_their_defaults_key_by_key() {
-    let Some(home) = TestHome::new("settings-desktop-lyrics-bad") else {
-        return;
-    };
+    let home = TestHome::new("settings-desktop-lyrics-bad");
     let p = home.paths();
     fs::create_dir_all(&p.config).unwrap();
     let file = p.config.join("settings.toml");
@@ -1159,9 +1127,7 @@ place = { x = 2000000000, bottom = -2000000000, screen = [0, 0, 1, 1] }
 /// the file ends with the last value written; no temp file is left behind.
 #[test]
 fn writes_of_one_file_at_once_all_succeed() {
-    let Some(home) = TestHome::new("atomic-at-once") else {
-        return;
-    };
+    let home = TestHome::new("atomic-at-once");
     let p = home.paths();
     let file = p.config.join("lyrics.json");
     let values: Vec<String> = (0..16)

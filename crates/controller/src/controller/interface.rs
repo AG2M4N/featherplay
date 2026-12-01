@@ -98,6 +98,9 @@ pub enum Action {
     /// A page's Try again while the stored session can't connect (`Source::Unreachable`):
     /// connect with it again (`reconnect.rs`).
     Reconnect,
+    /// Window hidden / idle memory trim: drops cached stats month rows, prunes expired
+    /// radio lookups, and (when paused) clears the audio engine's prefetched stream heads.
+    TrimMemory,
     /// Quit, as the tray's Quit does. It comes after the actions sent before it (a setting
     /// the close dialog saved), so it travels on this channel rather than as a `UiCommand`.
     Quit,

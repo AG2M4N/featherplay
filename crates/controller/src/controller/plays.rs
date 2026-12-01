@@ -298,9 +298,7 @@ mod tests {
     /// A song heard 5 s and skipped is one line, with its seconds heard and how it ended.
     #[test]
     fn a_five_second_listen_writes_one_line() {
-        let Some(dir) = crate::test_home("plays-five") else {
-            return;
-        };
+        let dir = crate::test_home("plays-five");
         let listens = listen_then_next(5);
         assert_eq!(listens.len(), 1);
         let from = source(FromKind::Album, "MPRE1".into());

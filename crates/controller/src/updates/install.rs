@@ -823,9 +823,7 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn a_setup_that_matches_its_checksum_is_kept() {
-        let Some(cache) = crate::test_home("updates-match") else {
-            return;
-        };
+        let cache = crate::test_home("updates-match");
         let base = release_files(BY_MAIN, SETUP);
 
         let ready = fetch(&cache, &plan(&base), &Origin::local(), &test_keys())
@@ -889,9 +887,7 @@ pub(super) mod tests {
                 Refusal::Says("no sha256"),
             ),
         ];
-        let Some(cache) = crate::test_home("updates-refused") else {
-            return;
-        };
+        let cache = crate::test_home("updates-refused");
         for (label, sig, change, want) in cases {
             let base = release_files(sig, SETUP);
             let mut p = plan(&base);
@@ -918,9 +914,7 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn a_setup_that_does_not_match_is_deleted() {
-        let Some(cache) = crate::test_home("updates-mismatch") else {
-            return;
-        };
+        let cache = crate::test_home("updates-mismatch");
         let base = release_files(BY_MAIN, b"something else");
 
         let err = fetch(&cache, &plan(&base), &Origin::local(), &test_keys())
@@ -942,9 +936,7 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn a_url_off_the_projects_releases_is_refused() {
-        let Some(cache) = crate::test_home("updates-elsewhere") else {
-            return;
-        };
+        let cache = crate::test_home("updates-elsewhere");
         let mut p = plan("https://example.com/candygoogy/featherplay/releases/download/v9.0.0");
         p.sums.url = "https://example.com/SHA256SUMS.txt".into();
 
@@ -986,9 +978,7 @@ pub(super) mod tests {
 
     #[test]
     fn old_setups_are_cleaned_and_the_ready_one_kept() {
-        let Some(cache) = crate::test_home("updates-clean") else {
-            return;
-        };
+        let cache = crate::test_home("updates-clean");
         let dir = cache.join("updates");
         std::fs::create_dir_all(&dir).unwrap();
         for f in [

@@ -215,10 +215,24 @@ pub struct Settings {
     /// loads as Mica Alt; a value this build doesn't know loads as Solid.
     #[serde(deserialize_with = "lenient")]
     pub backdrop: Backdrop,
+    /// "Frosted glass" (Settings > Window, on by default): in-app blurred translucency on
+    /// overlays and sheets while drawing on the GPU, and Acrylic on popups when Background is
+    /// Solid. A value that isn't a bool loads as on.
+    #[serde(deserialize_with = "lenient_true")]
+    pub frosted_glass: bool,
+    /// "Lyrics glow and depth" (Settings > Lyrics, on by default): depth-of-field blur and glow
+    /// on lyrics while drawing on the GPU. A value that isn't a bool loads as on.
+    #[serde(deserialize_with = "lenient_true")]
+    pub lyrics_effects: bool,
     /// "Look up YouTube directly" (Settings > Playback, off by default): YouTube's hosts are
     /// looked up over DNS over HTTPS instead of the system's DNS (`featherplay_proxy::doh`),
     /// for networks whose DNS sends YouTube abroad. Does nothing through a proxy.
     pub dns_over_https: bool,
+    /// Custom proxy address (`http://`, `https://`, `socks4://`, `socks4a://`, `socks5://`,
+    /// `socks5h://`, or `host:port`, with optional `user:pass@`). Empty uses the environment
+    /// or system proxy. A value that isn't text loads as `""`.
+    #[serde(default, deserialize_with = "lenient")]
+    pub proxy: String,
     /// "Show settings in search suggestions" (Settings > Window): the top bar's suggestions
     /// end with the settings that match (on by default).
     pub settings_in_suggestions: bool,
@@ -525,7 +539,10 @@ impl Default for Settings {
             tooltips: true,
             system_title_bar: false,
             backdrop: Backdrop::Solid,
+            frosted_glass: true,
+            lyrics_effects: true,
             dns_over_https: false,
+            proxy: String::new(),
             settings_in_suggestions: true,
             shortcuts: true,
             shortcut_suggestions: true,
@@ -536,10 +553,17 @@ impl Default for Settings {
     }
 }
 
+/// Whether `s` is empty (use the compiled-in default Discord app ID) or a valid Discord
+/// application snowflake ID (17 to 20 ASCII digits, ignoring surrounding whitespace).
+pub fn is_valid_discord_app_id(s: &str) -> bool {
+    let s = s.trim();
+    s.is_empty() || ((17..=20).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// The Discord presence options, modelled on Pear's Discord plugin. Stored as the
 /// `[discord_options]` table; missing keys take their defaults and a value featherplay
 /// doesn't know takes the default for that key only.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DiscordOptions {
     /// Retry with backoff while music plays when Discord isn't running or restarts.
@@ -556,6 +580,31 @@ pub struct DiscordOptions {
     pub links: bool,
     /// A "Play song" button that opens the song (Pear's "Play on …").
     pub play_button: bool,
+    /// User-supplied Discord application ID; empty uses featherplay's compiled-in default.
+    #[serde(deserialize_with = "lenient")]
+    pub custom_app_id: String,
+}
+
+impl std::fmt::Debug for DiscordOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DiscordOptions")
+            .field("auto_reconnect", &self.auto_reconnect)
+            .field("clear_on_pause", &self.clear_on_pause)
+            .field("clear_after_minutes", &self.clear_after_minutes)
+            .field("time", &self.time)
+            .field("status_text", &self.status_text)
+            .field("links", &self.links)
+            .field("play_button", &self.play_button)
+            .field(
+                "custom_app_id",
+                &if self.custom_app_id.trim().is_empty() {
+                    ""
+                } else {
+                    "<custom>"
+                },
+            )
+            .finish()
+    }
 }
 
 impl DiscordOptions {
@@ -569,6 +618,12 @@ impl DiscordOptions {
             std::time::Duration::from_secs(u64::from(minutes) * 60)
         })
     }
+
+    /// The trimmed custom Discord application ID when one is configured and valid.
+    pub fn valid_custom_app_id(&self) -> Option<&str> {
+        let trimmed = self.custom_app_id.trim();
+        (!trimmed.is_empty() && is_valid_discord_app_id(trimmed)).then_some(trimmed)
+    }
 }
 
 impl Default for DiscordOptions {
@@ -581,6 +636,7 @@ impl Default for DiscordOptions {
             status_text: DiscordStatusText::default(),
             links: true,
             play_button: true,
+            custom_app_id: String::new(),
         }
     }
 }
@@ -618,6 +674,15 @@ where
 {
     let value = toml::Value::deserialize(d)?;
     Ok(T::deserialize(value).unwrap_or_default())
+}
+
+/// Reads a bool that defaults to on, or `true` when the value isn't a bool.
+fn lenient_true<'de, D>(d: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = toml::Value::deserialize(d)?;
+    Ok(value.as_bool().unwrap_or(true))
 }
 
 /// Reads the local API's port, or takes the default when the value isn't one it can use.
@@ -873,5 +938,56 @@ impl Settings {
             text = toml::to_string(&ours).map_err(io::Error::other)?;
         }
         atomic::write(&file(p), text.as_bytes())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn discord_app_id_validation_accepts_empty_and_snowflakes_only() {
+        assert!(is_valid_discord_app_id(""));
+        assert!(is_valid_discord_app_id("   "));
+        assert!(is_valid_discord_app_id("12345678901234567")); // 17 digits
+        assert!(is_valid_discord_app_id("123456789012345678")); // 18 digits
+        assert!(is_valid_discord_app_id(" 1234567890123456789 ")); // 19 digits, padded
+        assert!(is_valid_discord_app_id("12345678901234567890")); // 20 digits
+
+        for bad in [
+            "1234567890123456",      // 16 digits
+            "123456789012345678901", // 21 digits
+            "1234567890123456a",     // non-digit
+            "abc",
+            "-12345678901234567",
+            "123456789 012345678",
+        ] {
+            assert!(!is_valid_discord_app_id(bad), "should reject {bad:?}");
+        }
+    }
+
+    #[test]
+    fn discord_options_missing_or_bad_custom_app_id_defaults_to_empty() {
+        let missing: DiscordOptions = toml::from_str("auto_reconnect = false\n").unwrap();
+        assert_eq!(missing.custom_app_id, "");
+        assert!(!missing.auto_reconnect);
+
+        let wrong_type: DiscordOptions = toml::from_str("custom_app_id = 12345\n").unwrap();
+        assert_eq!(wrong_type.custom_app_id, "");
+
+        let set: DiscordOptions =
+            toml::from_str("custom_app_id = \"123456789012345678\"\n").unwrap();
+        assert_eq!(set.valid_custom_app_id(), Some("123456789012345678"));
+    }
+
+    #[test]
+    fn discord_options_debug_redacts_custom_app_id() {
+        let o = DiscordOptions {
+            custom_app_id: "123456789012345678".into(),
+            ..Default::default()
+        };
+        let dbg = format!("{o:?}");
+        assert!(!dbg.contains("123456789012345678"), "{dbg}");
+        assert!(dbg.contains("<custom>"), "{dbg}");
     }
 }

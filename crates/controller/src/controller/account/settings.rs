@@ -93,6 +93,10 @@ pub enum Change {
     SystemTitleBar(bool),
     /// "Background": Solid or a system backdrop (the window switches itself).
     Backdrop(Backdrop),
+    /// "Frosted glass": blurred translucency on overlays and sheets while drawing on the GPU.
+    FrostedGlass(bool),
+    /// "Lyrics glow and depth": depth-of-field blur and glow on lyrics while drawing on the GPU.
+    LyricsEffects(bool),
     /// "Draw with": the graphics card or the processor (the window switches itself).
     Renderer(Renderer),
     /// "Show settings in search suggestions": the top bar's suggestions end with settings.
@@ -125,6 +129,9 @@ pub enum Change {
     SignInBrowser(String),
     /// "Look up YouTube directly": YouTube's hosts over DNS over HTTPS.
     DnsOverHttps(bool),
+    /// Custom proxy override (`http://`, `https://`, `socks4/4a/5/5h://`, or `host:port`);
+    /// empty restores the environment / system proxy.
+    Proxy(String),
     /// The lyrics' text size (the window applies it).
     LyricsSize(LyricsSize),
     /// Where the main window was left (the window saves it as it settles and at quit).
@@ -189,6 +196,8 @@ impl Change {
             Change::Tooltips(v) => s.tooltips = v,
             Change::SystemTitleBar(v) => s.system_title_bar = v,
             Change::Backdrop(v) => s.backdrop = v,
+            Change::FrostedGlass(v) => s.frosted_glass = v,
+            Change::LyricsEffects(v) => s.lyrics_effects = v,
             Change::Renderer(v) => s.renderer = v,
             Change::SettingsInSuggestions(v) => s.settings_in_suggestions = v,
             Change::Shortcuts(v) => s.shortcuts = v,
@@ -208,6 +217,7 @@ impl Change {
             Change::SleepFade(v) => s.sleep_fade = v,
             Change::SignInBrowser(v) => s.sign_in_browser = Some(v),
             Change::DnsOverHttps(v) => s.dns_over_https = v,
+            Change::Proxy(v) => s.proxy = v,
             Change::LyricsSize(v) => s.lyrics_size = v,
             Change::MainWindow(v) => s.main_window = Some(v),
             Change::SidebarCollapsed(v) => s.sidebar_collapsed = v,
@@ -218,6 +228,17 @@ impl Change {
 impl Controller {
     pub(super) fn change(&mut self, change: Change) {
         log!("setting {}", describe(&change));
+        if let Change::Proxy(ref raw) = change {
+            let trimmed = raw.trim().to_string();
+            if let Err(e) = featherplay_proxy::set_custom(&trimmed) {
+                log!("proxy: rejected invalid proxy setting: {e}");
+                return;
+            }
+            self.settings.proxy = trimmed;
+            self.save_settings();
+            self.route_changed();
+            return;
+        }
         change.apply(&mut self.settings);
         self.save_settings();
         match change {
@@ -272,7 +293,9 @@ impl Controller {
                 if self.presence.is_none() {
                     self.presence = start_presence(&self.settings, &self.tx);
                     if self.presence.is_none() {
-                        (self.ui.events)(UiEvent::Discord(presence::off_status()));
+                        (self.ui.events)(UiEvent::Discord(presence::off_status_for(
+                            &self.settings.discord_options,
+                        )));
                     }
                     // Shows the current track on the new connection.
                     self.shown = None;
@@ -286,11 +309,39 @@ impl Controller {
                         p.quit()
                     });
                 }
-                (self.ui.events)(UiEvent::Discord(presence::off_status()));
+                (self.ui.events)(UiEvent::Discord(presence::off_status_for(
+                    &self.settings.discord_options,
+                )));
             }
             Change::DiscordOptions(o) => {
-                if let Some(p) = &self.presence {
-                    p.set_options(&o);
+                presence::note_options(&o);
+                let has_id = presence::effective_client_id(&o).is_some();
+                match (self.presence.is_some(), self.settings.discord, has_id) {
+                    (true, _, true) => {
+                        if let Some(p) = &self.presence {
+                            p.set_options(&o);
+                        }
+                    }
+                    (true, _, false) => {
+                        if let Some(p) = self.presence.take() {
+                            crate::task::blocking_detached(
+                                &tokio::runtime::Handle::current(),
+                                move || p.quit(),
+                            );
+                        }
+                        (self.ui.events)(UiEvent::Discord(presence::off_status_for(&o)));
+                    }
+                    (false, true, true) => {
+                        self.presence = start_presence(&self.settings, &self.tx);
+                        if self.presence.is_none() {
+                            (self.ui.events)(UiEvent::Discord(presence::off_status_for(&o)));
+                        }
+                        self.shown = None;
+                        self.push_now_playing();
+                    }
+                    (false, _, _) => {
+                        (self.ui.events)(UiEvent::Discord(presence::off_status_for(&o)));
+                    }
                 }
             }
             Change::LocalApi(true) => self.start_local_api(),
@@ -311,12 +362,23 @@ impl Controller {
 }
 
 /// The change for the log: the setting and its new value (device names included, never
-/// secrets; there are none in settings).
+/// secrets or proxy credentials).
 fn describe(c: &Change) -> String {
     match c {
         Change::Hotkeys(Some(h)) => {
             format!("hotkeys {} / {} / {}", h.play_pause, h.next, h.previous)
         }
+        Change::Proxy(p) => match featherplay_proxy::validate_custom(p) {
+            Ok(Some(proxy)) => {
+                if proxy.has_auth() {
+                    format!("proxy {proxy} (auth)")
+                } else {
+                    format!("proxy {proxy}")
+                }
+            }
+            Ok(None) => "proxy off".into(),
+            Err(_) => "proxy (invalid)".into(),
+        },
         other => format!("{other:?}"),
     }
 }
@@ -408,5 +470,43 @@ mod tests {
         assert_eq!(p.speed_percent, 75);
         assert_eq!(crate::controller::playback_speed(&s), 0.75);
         assert_eq!(equalizer_bands(&s), Some([8.0, 0.0, 0.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn describe_never_logs_custom_discord_app_id() {
+        let opts = DiscordOptions {
+            custom_app_id: "123456789012345678".into(),
+            ..Default::default()
+        };
+        let logged = describe(&Change::DiscordOptions(opts));
+        assert!(!logged.contains("123456789012345678"), "{logged}");
+    }
+
+    #[test]
+    fn describe_never_logs_proxy_credentials() {
+        let logged = describe(&Change::Proxy(
+            "http://alice:supersecret@proxy.example:8080".into(),
+        ));
+        assert_eq!(logged, "proxy http://proxy.example:8080 (auth)");
+        assert!(!logged.contains("alice") && !logged.contains("supersecret"));
+
+        let socks = describe(&Change::Proxy("socks5://bob:hunter2@127.0.0.1:1080".into()));
+        assert_eq!(socks, "proxy socks5://127.0.0.1:1080 (auth)");
+        assert!(!socks.contains("bob") && !socks.contains("hunter2"));
+
+        let invalid = describe(&Change::Proxy("not a proxy secretpass".into()));
+        assert_eq!(invalid, "proxy (invalid)");
+        assert!(!invalid.contains("secretpass"));
+
+        assert_eq!(describe(&Change::Proxy(String::new())), "proxy off");
+    }
+
+    #[test]
+    fn proxy_change_applies_to_settings() {
+        let mut s = Settings::default();
+        Change::Proxy("socks5://127.0.0.1:1080".into()).apply(&mut s);
+        assert_eq!(s.proxy, "socks5://127.0.0.1:1080");
+        Change::Proxy(String::new()).apply(&mut s);
+        assert_eq!(s.proxy, "");
     }
 }

@@ -40,10 +40,11 @@ pub async fn bring_in(
     let mut max_ts = off_worker(move || {
         super::remove(&from, Some(&|r: &PlayRecord| r.src.is_some()))?;
         // From before featherplay's own first line: what came after is in the record already.
-        Ok(stats::load(&from, i64::MIN / 2, i64::MAX / 2)
-            .iter()
-            .map(|r| r.start)
-            .min())
+        let mut oldest: Option<i64> = None;
+        stats::visit_index(&from, |r| {
+            oldest = Some(oldest.map_or(r.start, |o| o.min(r.start)));
+        });
+        Ok(oldest)
     })
     .await?;
     let (mut brought, mut refused) = (0u32, 0u32);
@@ -170,9 +171,7 @@ mod tests {
     /// one refused for the rate limit; each a play, the named ones marked so.
     #[tokio::test]
     async fn pages_run_back_until_the_listens_run_out() {
-        let Some(dir) = crate::test_home("stats-import") else {
-            return;
-        };
+        let dir = crate::test_home("stats-import");
         let fake = Fake {
             n: 5,
             asked: Mutex::new(Vec::new()),

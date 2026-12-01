@@ -8,8 +8,8 @@
 //! needs no new `v`.
 
 use std::collections::HashMap;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -173,6 +173,90 @@ pub fn dir(paths: &Paths) -> PathBuf {
     paths.config.join("stats")
 }
 
+/// Minimal fields of a play record needed to build the all-time index without materialising
+/// titles, thumbnails, sources or other display fields.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct IndexRecord {
+    pub v: u32,
+    pub start: i64,
+    pub tz: i16,
+    pub id: String,
+    pub play: Option<String>,
+    pub artists: Vec<Artist>,
+    pub album: Option<IndexAlbum>,
+    pub duration: Option<u32>,
+    pub heard: u32,
+    pub src: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct IndexAlbum {
+    pub id: String,
+}
+
+impl IndexRecord {
+    /// The song's key for the tops: the id that played.
+    pub fn song_key(&self) -> &str {
+        self.play.as_deref().unwrap_or(&self.id)
+    }
+
+    /// Counts as a play (`PlayRecord::is_play`).
+    pub fn is_play(&self) -> bool {
+        if self.src.is_some() {
+            return true;
+        }
+        let length = self.duration.map(|d| Duration::from_secs(d.into()));
+        Duration::from_secs(self.heard.into()) >= play_threshold(length)
+    }
+}
+
+/// Reads one line into a lean `IndexRecord`: `None` for anything that isn't a valid record.
+pub fn parse_index_line(line: &str) -> Option<IndexRecord> {
+    let r: IndexRecord = serde_json::from_str(line).ok()?;
+    ((1..=VERSION).contains(&r.v) && !r.id.is_empty()).then_some(r)
+}
+
+/// Streams every readable record in `dir` (oldest month first) into `visit` using a single
+/// reused line buffer, avoiding loading multi-year history into RAM.
+pub fn visit_index(dir: &Path, mut visit: impl FnMut(IndexRecord)) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut months: Vec<(i64, PathBuf)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name();
+            let (y, m) = month_in_name(name.to_str()?)?;
+            let start = days_from_civil(y, m, 1) * 86_400;
+            Some((start, e.path()))
+        })
+        .collect();
+    months.sort();
+    let mut buf = Vec::new();
+    for (_, path) in months {
+        let Ok(file) = File::open(path) else {
+            continue;
+        };
+        let mut reader = BufReader::new(file);
+        loop {
+            buf.clear();
+            match reader.read_until(b'\n', &mut buf) {
+                Ok(0) => break,
+                Ok(_) => {
+                    if let Ok(line) = std::str::from_utf8(&buf)
+                        && let Some(rec) = parse_index_line(line)
+                    {
+                        visit(rec);
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    }
+}
+
 /// Reads one line: `None` for anything that isn't a record this build can read.
 pub fn parse_line(line: &str) -> Option<PlayRecord> {
     let r: PlayRecord = serde_json::from_str(line).ok()?;
@@ -194,11 +278,11 @@ pub fn append(dir: &Path, r: &PlayRecord) -> io::Result<()> {
     append_all(dir, std::slice::from_ref(r))
 }
 
-/// The records that started in `[from, to)` (UTC seconds), oldest month first. Months that
-/// can't be read give none.
-pub fn load(dir: &Path, from: i64, to: i64) -> Vec<PlayRecord> {
+/// Streams every readable record in `dir` that started in `[from, to)` (UTC seconds),
+/// oldest month first, reusing a single line buffer. Months that can't be read give none.
+pub fn visit_range(dir: &Path, from: i64, to: i64, mut visit: impl FnMut(PlayRecord)) {
     let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
+        return;
     };
     let mut months: Vec<(i64, PathBuf)> = entries
         .flatten()
@@ -212,12 +296,36 @@ pub fn load(dir: &Path, from: i64, to: i64) -> Vec<PlayRecord> {
         })
         .collect();
     months.sort();
-    months
-        .into_iter()
-        .filter_map(|(_, path)| fs::read(path).ok())
-        .flat_map(|bytes| parse(&bytes))
-        .filter(|r| (from..to).contains(&r.start))
-        .collect()
+    let mut buf = Vec::new();
+    for (_, path) in months {
+        let Ok(file) = File::open(path) else {
+            continue;
+        };
+        let mut reader = BufReader::new(file);
+        loop {
+            buf.clear();
+            match reader.read_until(b'\n', &mut buf) {
+                Ok(0) => break,
+                Ok(_) => {
+                    if let Ok(line) = std::str::from_utf8(&buf)
+                        && let Some(rec) = parse_line(line)
+                        && (from..to).contains(&rec.start)
+                    {
+                        visit(rec);
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    }
+}
+
+/// The records that started in `[from, to)` (UTC seconds), oldest month first. Months that
+/// can't be read give none.
+pub fn load(dir: &Path, from: i64, to: i64) -> Vec<PlayRecord> {
+    let mut out = Vec::new();
+    visit_range(dir, from, to, |r| out.push(r));
+    out
 }
 
 /// The month files in `dir`.
@@ -281,16 +389,17 @@ pub fn append_all(dir: &Path, rows: &[PlayRecord]) -> io::Result<()> {
             .append(true)
             .create(true)
             .open(path)?;
-        let mut lead = String::new();
+        let mut needs_newline = false;
         if f.seek(SeekFrom::End(0))? > 0 {
             f.seek(SeekFrom::End(-1))?;
             let mut last = [0u8];
             f.read_exact(&mut last)?;
-            if last[0] != b'\n' {
-                lead.push('\n');
-            }
+            needs_newline = last[0] != b'\n';
         }
-        f.write_all((lead + &text).as_bytes())?;
+        if needs_newline {
+            f.write_all(b"\n")?;
+        }
+        f.write_all(text.as_bytes())?;
     }
     Ok(())
 }
@@ -338,6 +447,7 @@ pub struct Summary {
 pub fn summarise(rows: &[PlayRecord]) -> Summary {
     let mut s = Summary::default();
     let (mut songs, mut artists, mut albums) = (Tops::default(), Tops::default(), Tops::default());
+    let mut credited: Vec<&str> = Vec::new();
     for (i, r) in rows.iter().enumerate() {
         s.total.add(r);
         let local = r.start + i64::from(r.tz) * 60;
@@ -345,7 +455,7 @@ pub fn summarise(rows: &[PlayRecord]) -> Summary {
         s.by_hour[(local.rem_euclid(86_400) / 3600) as usize].add(r);
         s.by_weekday[(day + 3).rem_euclid(7) as usize].add(r);
         songs.add(r.song_key(), r, i);
-        let mut credited: Vec<&str> = Vec::with_capacity(r.artists.len());
+        credited.clear();
         for a in &r.artists {
             let key = a.id.as_deref().unwrap_or(&a.name);
             if !key.is_empty() && !credited.contains(&key) {

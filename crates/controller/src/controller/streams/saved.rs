@@ -15,8 +15,7 @@ use featherplay_core::model::{Track, TrackId};
 use featherplay_core::player::Status;
 use featherplay_core::sync::LockExt;
 use featherplay_streams::{ResolvedStream, Via};
-use serde::Serialize;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
 
 use super::{Controller, FRESH_FOR, KEEP, REFUSED_KEPT, REFUSED_KEPT_FOR, Streams, address};
 
@@ -78,6 +77,38 @@ struct SavedRefusal<'a> {
     id: &'a str,
     at: Option<u64>,
     why: &'a str,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct LoadedFile {
+    streams: Vec<LoadedStream>,
+    refused: Vec<LoadedRefusal>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct LoadedStream {
+    id: Option<String>,
+    url: Option<String>,
+    mime: Option<String>,
+    itag: Option<u64>,
+    kbps: Option<u64>,
+    length: Option<u64>,
+    expires: Option<u64>,
+    duration_ms: Option<u64>,
+    available_at: Option<u64>,
+    title: Option<String>,
+    tag: Option<String>,
+    loudness_db: Option<f64>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct LoadedRefusal {
+    id: Option<String>,
+    at: Option<u64>,
+    why: Option<String>,
 }
 
 impl Streams {
@@ -157,15 +188,15 @@ impl Streams {
     /// from `now`, up to `KEEP`. They answer until a resolve shows that this session's URLs
     /// are for another address (their `ip=`): the network may have changed since.
     pub fn restore(&mut self, text: &str, now: SystemTime) {
-        let Ok(v) = serde_json::from_str::<Value>(text) else {
+        let Ok(file) = serde_json::from_str::<LoadedFile>(text) else {
             return;
         };
-        let at = |v: &Value| v.as_u64().and_then(featherplay_streams::unix_secs);
-        let text = |v: &Value| v.as_str().map(str::to_string);
-        for s in v["streams"].as_array().into_iter().flatten() {
-            let (Some(id), Some(url), Some(expires_at)) =
-                (text(&s["id"]), text(&s["url"]), at(&s["expires"]))
-            else {
+        for s in file.streams {
+            let (Some(id), Some(url), Some(expires_at)) = (
+                s.id,
+                s.url,
+                s.expires.and_then(featherplay_streams::unix_secs),
+            ) else {
                 continue;
             };
             if expires_at <= now + FRESH_FOR || address(&url).is_none() || self.cache.len() >= KEEP
@@ -174,22 +205,16 @@ impl Streams {
             }
             let stream = ResolvedStream {
                 url,
-                mime: text(&s["mime"]).unwrap_or_default(),
-                itag: s["itag"]
-                    .as_u64()
-                    .and_then(|i| u32::try_from(i).ok())
-                    .unwrap_or(0),
-                bitrate_kbps: s["kbps"]
-                    .as_u64()
-                    .and_then(|k| u32::try_from(k).ok())
-                    .unwrap_or(0),
-                content_length: s["length"].as_u64(),
+                mime: s.mime.unwrap_or_default(),
+                itag: s.itag.and_then(|i| u32::try_from(i).ok()).unwrap_or(0),
+                bitrate_kbps: s.kbps.and_then(|k| u32::try_from(k).ok()).unwrap_or(0),
+                content_length: s.length,
                 expires_at,
-                duration: s["duration_ms"].as_u64().map(Duration::from_millis),
-                available_at: at(&s["available_at"]),
-                video_title: text(&s["title"]),
-                first_tag: text(&s["tag"]),
-                loudness_db: s["loudness_db"].as_f64().map(|db| db as f32),
+                duration: s.duration_ms.map(Duration::from_millis),
+                available_at: s.available_at.and_then(featherplay_streams::unix_secs),
+                video_title: s.title,
+                first_tag: s.tag,
+                loudness_db: s.loudness_db.map(|db| db as f32),
                 via: Via::Saved,
             };
             let id = TrackId(id);
@@ -197,8 +222,9 @@ impl Streams {
             self.cache.push_back((id.clone(), stream));
             self.restored.push(id);
         }
-        for r in v["refused"].as_array().into_iter().flatten() {
-            let (Some(id), Some(when)) = (text(&r["id"]), at(&r["at"])) else {
+        for r in file.refused {
+            let (Some(id), Some(when)) = (r.id, r.at.and_then(featherplay_streams::unix_secs))
+            else {
                 continue;
             };
             if too_old(when, now) || self.refused.len() >= REFUSED_KEPT {
@@ -207,7 +233,7 @@ impl Streams {
             let id = TrackId(id);
             self.refused.retain(|(r, ..)| *r != id);
             self.refused
-                .push_back((id, when, text(&r["why"]).unwrap_or_default()));
+                .push_back((id, when, r.why.unwrap_or_default()));
         }
     }
 
@@ -354,9 +380,7 @@ mod tests {
     /// doesn't bring the file back.
     #[test]
     fn signing_out_removes_the_saved_streams() {
-        let Some(dir) = crate::test_home("saved-streams") else {
-            return;
-        };
+        let dir = crate::test_home("saved-streams");
         let path = dir.join(SAVED_STREAMS);
         let mut s = Streams::default();
         s.done(&id("a"), Some(&stream(HOURS)), &[]);

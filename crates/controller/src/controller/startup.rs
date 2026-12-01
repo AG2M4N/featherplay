@@ -12,7 +12,9 @@ use featherplay_store::{Paths, SecretKey, Settings, get_secret, load_session};
 use featherplay_streams::{Downloads, ResolveError, Sidecars, YtDlpResolver};
 use tokio::sync::mpsc;
 
-use super::{Controller, Msg, Options, UiLink, account, prefs, queue, reconnect, stream_quality};
+use super::{
+    Controller, Msg, Options, UiEvent, UiLink, account, prefs, queue, reconnect, stream_quality,
+};
 use crate::catalog::{Catalog, Source};
 use crate::scrobbler::Scrobblers;
 
@@ -74,9 +76,13 @@ fn signed_player(catalog: Catalog) -> featherplay_streams::SignedPlayer {
 }
 
 impl Controller {
-    pub(super) async fn start_here(opts: Options, ui: UiLink) -> Result<Controller, String> {
+    pub(super) async fn start_here(
+        opts: Options,
+        ui: UiLink,
+        settings: Option<Settings>,
+    ) -> Result<Controller, String> {
         let paths = Paths::resolve();
-        let settings = Settings::load(&paths);
+        let settings = settings.unwrap_or_else(|| Settings::load(&paths));
         if paths.state == paths.cache {
             log!(
                 "config {}, cache {}",
@@ -90,6 +96,10 @@ impl Controller {
                 paths.cache.display(),
                 paths.state.display()
             );
+        }
+        // Apply the custom proxy before the first request (and before `summary()` logs it).
+        if let Err(e) = featherplay_proxy::set_custom(&settings.proxy) {
+            log!("proxy: stored proxy setting ignored: {e}");
         }
         // The proxy the HTTP clients and yt-dlp go through, and where it came from. A proxy
         // script or auto-detection is asked from here on, in the background, and logs its
@@ -196,13 +206,26 @@ impl Controller {
         } else if unreachable.is_some() {
             ui.catalog.set(Source::Unreachable);
         }
+        // Unreachable keeps the signed-in look: the session is likely fine, and signed out
+        // would send the window to Sign in. The performance harness's fixtures stand for an
+        // account. Sent before audio, session and scrobbler setup so Home loads at once.
+        let signed_in = api.is_some() || unreachable.is_some() || opts.fixture_stream.is_some();
+        (ui.events)(UiEvent::Account { signed_in });
 
         // A crash or a killed process leaves buffered audio behind.
         let cleared = featherplay_audio::clear_stale_temp(&paths.cache.join("tmp"));
         if cleared > 0 {
             log!("removed {cleared} stale temp file(s)");
         }
-        let audio = AudioEngine::new(settings.output_device.as_deref(), paths.cache.join("tmp"))?;
+        let audio_tx = tx.clone();
+        let audio = AudioEngine::with_runtime_and_sink(
+            settings.output_device.as_deref(),
+            paths.cache.join("tmp"),
+            tokio::runtime::Handle::current(),
+            move |ev| {
+                let _ = audio_tx.send(Msg::Audio(ev));
+            },
+        )?;
         let player = Player::new(prefs(&settings));
 
         if let Some(seed) = opts.play {
@@ -237,20 +260,6 @@ impl Controller {
         if let Some(at) = opts.start_at {
             initial.push(Input::SeekTo(at));
         }
-
-        let events = audio.events();
-        let audio_tx = tx.clone();
-        std::thread::Builder::new()
-            .name("featherplay-audio-events".into())
-            .spawn(move || {
-                // Ends when the engine (the sender) is dropped.
-                while let Ok(ev) = events.recv() {
-                    if audio_tx.send(Msg::Audio(ev)).is_err() {
-                        break;
-                    }
-                }
-            })
-            .map_err(|e| format!("audio event thread: {e}"))?;
 
         let scrobble_tx = tx.clone();
         let scrobblers = Scrobblers::new(
@@ -289,9 +298,11 @@ impl Controller {
             shown: None,
             shown_state: None,
             shown_upcoming: Default::default(),
+            shown_upcoming_key: None,
             buffering: false,
             crossfade: None,
             likes: HashMap::new(),
+            likes_rev: 0,
             playing_from,
             account: Default::default(),
             unreachable,

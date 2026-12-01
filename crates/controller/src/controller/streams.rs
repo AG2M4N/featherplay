@@ -520,9 +520,11 @@ impl Controller {
         self.show_refused();
     }
 
-    /// "Look up YouTube directly" changed: the streams and refusals of the old route go
-    /// (`Streams::route_changed`), so the queue tries the refused songs again.
+    /// The route to YouTube changed (DoH, proxy): the resolver's per-route state and the
+    /// old route's streams and refusals go, so anonymous native and refused songs are tried
+    /// again.
     pub(super) fn route_changed(&mut self) {
+        self.resolver.route_changed();
         let ids = self.streams.route_changed();
         log!(
             "route to YouTube changed: streams dropped, {} refused songs tried again",

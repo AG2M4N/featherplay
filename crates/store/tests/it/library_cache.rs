@@ -29,9 +29,7 @@ fn track(id: &str) -> Track {
 
 #[test]
 fn each_identity_keeps_its_own_lists() {
-    let Some(home) = TestHome::new("library-identities") else {
-        return;
-    };
+    let home = TestHome::new("library-identities");
     let cache = home.cache();
     let own = vec![track("own")];
     let brand = vec![track("brand")];
@@ -50,9 +48,7 @@ fn each_identity_keeps_its_own_lists() {
 
 #[test]
 fn clearing_forgets_every_identity() {
-    let Some(home) = TestHome::new("library-clear") else {
-        return;
-    };
+    let home = TestHome::new("library-clear");
     let cache = home.cache();
     cache
         .save("", LibraryList::Playlists, &vec![track("a")])
@@ -69,9 +65,7 @@ fn clearing_forgets_every_identity() {
 
 #[test]
 fn a_damaged_file_reads_as_nothing() {
-    let Some(home) = TestHome::new("library-damaged") else {
-        return;
-    };
+    let home = TestHome::new("library-damaged");
     let cache = home.cache();
     cache
         .save("", LibraryList::Liked, &vec![track("a")])
@@ -89,9 +83,7 @@ fn a_damaged_file_reads_as_nothing() {
 
 #[test]
 fn forgetting_a_list_drops_it_for_every_identity_and_keeps_the_others() {
-    let Some(home) = TestHome::new("library-forget-list") else {
-        return;
-    };
+    let home = TestHome::new("library-forget-list");
     let cache = home.cache();
     for identity in ["", "2"] {
         cache

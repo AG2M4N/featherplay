@@ -12,9 +12,7 @@ fn read_log(dir: &std::path::Path) -> String {
 
 #[test]
 fn log_lines_reach_the_file_without_their_secrets() {
-    let Some(dir) = crate::test_home("diagnostics-log") else {
-        return;
-    };
+    let dir = crate::test_home("diagnostics-log");
     diagnostics::init(&dir).expect("init");
     featherplay_controller::log!("plain line {}", 42);
     featherplay_controller::log!(
@@ -59,9 +57,7 @@ fn log_lines_reach_the_file_without_their_secrets() {
 #[test]
 #[cfg(not(windows))]
 fn log_lines_name_no_home_folder() {
-    let Some(dir) = crate::test_home("diagnostics-home") else {
-        return;
-    };
+    let dir = crate::test_home("diagnostics-home");
     diagnostics::init(&dir).expect("init");
     // This machine's own home, so no path is written into the test.
     let home = std::env::var("HOME").expect("HOME");
@@ -84,9 +80,7 @@ fn log_lines_name_no_home_folder() {
 #[test]
 #[cfg(windows)]
 fn log_lines_name_no_users_folder() {
-    let Some(dir) = crate::test_home("diagnostics-profile") else {
-        return;
-    };
+    let dir = crate::test_home("diagnostics-profile");
     diagnostics::init(&dir).expect("init");
     // This machine's own folders, so no path is written into the test.
     let local = std::env::var("LOCALAPPDATA").expect("LOCALAPPDATA");
@@ -117,9 +111,7 @@ fn log_lines_name_no_users_folder() {
 
 #[test]
 fn a_failed_resolve_logs_the_exit_code_and_the_stderr_tail() {
-    let Some(dir) = crate::test_home("diagnostics-resolve") else {
-        return;
-    };
+    let dir = crate::test_home("diagnostics-resolve");
     diagnostics::init(&dir).expect("init");
     diagnostics::resolve_failed(
         "h46YpWrg55Q",
@@ -139,11 +131,9 @@ fn a_failed_resolve_logs_the_exit_code_and_the_stderr_tail() {
 /// naming it; another user's folder in the message is masked in both.
 #[test]
 fn a_panic_writes_a_crash_file_and_a_log_line() {
-    let Some(dir) = crate::test_home("diagnostics-crash") else {
-        return;
-    };
+    let dir = crate::test_home("diagnostics-crash");
     diagnostics::init(&dir).expect("init");
-    diagnostics::install_panic_hook(dir.clone());
+    diagnostics::install_panic_hook(dir.to_path_buf());
     let joined = std::thread::Builder::new()
         .name("forced-panic".into())
         .spawn(|| panic!(r"can't open C:\Users\fp-other-user\AppData\Local\x"))
