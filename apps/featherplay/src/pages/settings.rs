@@ -34,7 +34,8 @@ use crate::controller::{
 };
 use crate::router::Page;
 use crate::ui::{
-    Frame, LyricsData, Player, SettingKey, SettingsData, SettingsDialog, Theme, Tooltips,
+    Frame, LyricsData, Player, SettingKey, SettingsData, SettingsDialog, SidebarData, Theme,
+    Tooltips,
 };
 use crate::{desktop_lyrics, follow, language, lyrics, shell, updates};
 
@@ -103,6 +104,8 @@ thread_local! {
     static API_TOKEN: RefCell<Option<Token>> = const { RefCell::new(None) };
     /// The settings `app::run` read at startup, for `init`: the file is read once.
     static AT_START: RefCell<Option<Settings>> = const { RefCell::new(None) };
+    /// Whether Settings-page-only data (swatches, language list) has been populated yet.
+    static PAGE_POPULATED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The settings as `app::run` read them at startup: `init` takes them instead of reading the
@@ -317,6 +320,16 @@ pub fn backdrop() -> Backdrop {
     SETTINGS.with(|s| s.borrow().backdrop)
 }
 
+/// Whether in-app frosted glass (and Acrylic on popups when Background is Solid) is enabled.
+pub fn frosted_glass() -> bool {
+    SETTINGS.with(|s| s.borrow().frosted_glass)
+}
+
+/// Whether lyrics depth-of-field blur and glow effects are enabled.
+pub fn lyrics_effects() -> bool {
+    SETTINGS.with(|s| s.borrow().lyrics_effects)
+}
+
 /// Once at startup: load the settings, apply the theme and the accent, connect
 /// `SettingsData`.
 pub fn init(ctx: &Rc<Ctx>) {
@@ -347,10 +360,16 @@ pub fn init(ctx: &Rc<Ctx>) {
 
     let data = ui.global::<SettingsData>();
     data.set_lastfm_builtin_key(build_keys().is_some());
-    // The swatches' names and the language list are made here, so a language change
-    // makes them again.
+    PAGE_POPULATED.set(false);
+    language::install();
+    language::apply(&language::for_setting(&language_setting));
+    // The swatches' names and the language list are populated on first Settings open, and
+    // refreshed on later language changes once populated.
     let weak = Rc::downgrade(ctx);
     language::on_change(move || {
+        if !PAGE_POPULATED.get() {
+            return;
+        }
         if let Some(c) = weak.upgrade() {
             if let Some(ui) = c.window() {
                 ui.global::<SettingsData>().set_accents(accent_swatches());
@@ -358,10 +377,9 @@ pub fn init(ctx: &Rc<Ctx>) {
             show_languages(&c);
         }
     });
-    language::install();
-    language::apply(&language::for_setting(&language_setting));
     search::init(ctx);
-    show(ctx);
+    show_shell(ctx);
+    crate::backdrop::sync_visual_effects(&ui);
 
     let c = ctx.clone();
     data.on_toggled(move |key, on| toggled(&c, key, on));
@@ -447,6 +465,10 @@ pub fn init(ctx: &Rc<Ctx>) {
         discord_options(&c, |o| o.status_text = status_text_choice(i));
     });
     let c = ctx.clone();
+    data.on_discord_custom_app_id_entered(move |text| discord_custom_app_id_entered(&c, &text));
+    let c = ctx.clone();
+    data.on_proxy_entered(move |text| proxy_entered(&c, &text));
+    let c = ctx.clone();
     data.on_local_api_port_entered(move |text| local_api_port_entered(&c, &text));
     data.on_local_api_copy(copy_api_token);
     let c = ctx.clone();
@@ -488,11 +510,17 @@ pub fn init(ctx: &Rc<Ctx>) {
 
 /// The page is being shown: refresh the devices and the Last.fm state.
 pub fn open(ctx: &Rc<Ctx>) {
+    if !PAGE_POPULATED.replace(true) {
+        if let Some(ui) = ctx.window() {
+            ui.global::<SettingsData>().set_accents(accent_swatches());
+        }
+        show_languages(ctx);
+    }
     show(ctx);
     crate::pages::stats::show_brought_in(ctx);
+    // Windows' Startup apps may have turned featherplay off since; read off the UI thread.
+    startup::show(ctx);
     if let Some(ui) = ctx.window() {
-        // Windows' Startup apps may have turned featherplay off since.
-        startup::show(ctx, &ui.global::<SettingsData>());
         // No option is under the pointer yet (one hovered as the page was left is gone).
         unlight(&ui.global::<SettingsData>());
         // A search left behind is gone: the page opens whole.
@@ -577,6 +605,46 @@ fn clear_fields(data: &SettingsData) {
     data.set_dialog_error("".into());
 }
 
+/// Populates only the properties read outside the Settings page at startup (frame, bar,
+/// tooltips, sidebar, lyrics menu, top-bar setting suggestions). Settings-page-only setters
+/// wait until `open`.
+fn show_shell(ctx: &Ctx) {
+    let Some(ui) = ctx.window() else { return };
+    let data = ui.global::<SettingsData>();
+    let s = SETTINGS.with(|s| s.borrow().clone());
+    ui.global::<Frame>()
+        .set_own_bar(crate::title_bar::wanted(s.system_title_bar));
+    ui.global::<Tooltips>().set_on(s.tooltips);
+    ui.global::<SidebarData>()
+        .set_show_stats(s.keep_listening_stats);
+    show_speed(ctx, s.playback_speed);
+    ui.global::<Player>()
+        .set_volume_step(i32::from(s.volume_step));
+    let lyrics_data = ui.global::<LyricsData>();
+    lyrics_data.set_translation_on(s.lyrics_translation);
+    lyrics_data.set_romanization_on(s.lyrics_romanization);
+    show_lyrics_size(ctx, s.lyrics_size);
+    data.set_sleep_timer(s.sleep_timer);
+    data.set_crossfade(crossfade_index(s.crossfade));
+    data.set_close_action(close_action_index(s.close_action));
+    data.set_has_notifications(supports(Feature::Notifications));
+    data.set_has_tray(supports(Feature::Tray));
+    data.set_has_hotkeys(supports(Feature::GlobalHotkeys));
+    data.set_on_windows(cfg!(windows));
+    data.set_offer_languages(language::offered());
+    data.set_frosted_glass(s.frosted_glass);
+    data.set_settings_in_suggestions(s.settings_in_suggestions);
+    data.set_signed_in(ctx.signed_in());
+    data.set_lyrics(s.lyrics);
+    data.set_lyrics_word_timed(s.lyrics_word_timed);
+    data.set_lyrics_effects(s.lyrics_effects);
+    data.set_desktop_lyrics(s.desktop_lyrics.on);
+    data.set_desktop_lyrics_here(desktop_lyrics::available());
+    data.set_discord(s.discord);
+    data.set_local_api(s.local_api);
+    data.set_amuse(s.amuse);
+}
+
 /// Fills the page from the window's copy of the settings.
 fn show(ctx: &Ctx) {
     let Some(ui) = ctx.window() else { return };
@@ -606,6 +674,10 @@ fn show(ctx: &Ctx) {
     data.set_alternative_artists(s.alternative_artists);
     data.set_discord(s.discord);
     show_discord(&data, &s.discord_options);
+    let custom_id = s.discord_options.valid_custom_app_id().unwrap_or("");
+    data.set_discord_custom_app_id(custom_id.into());
+    data.set_discord_custom_app_id_input(custom_id.into());
+    data.set_discord_custom_app_id_error("".into());
     show_preview(ctx, &s.discord_options, ctx.player().as_ref());
     show_custom(&data, s.custom_accent);
     data.set_notifications(s.notifications);
@@ -622,6 +694,8 @@ fn show(ctx: &Ctx) {
     ui.global::<Tooltips>().set_on(s.tooltips);
     data.set_system_title_bar(s.system_title_bar);
     data.set_backdrop(crate::backdrop::index(s.backdrop));
+    data.set_frosted_glass(s.frosted_glass);
+    data.set_lyrics_effects(s.lyrics_effects);
     data.set_processor_draws(s.renderer == Renderer::Software);
     data.set_drawing_fallback(crate::app::gpu_unavailable());
     crate::app::show_drawing(&data);
@@ -631,6 +705,8 @@ fn show(ctx: &Ctx) {
     data.set_home_shortcuts(s.shortcuts);
     data.set_shortcut_suggestions(s.shortcut_suggestions);
     data.set_keep_listening_stats(s.keep_listening_stats);
+    ui.global::<SidebarData>()
+        .set_show_stats(s.keep_listening_stats);
     data.set_accent(accent_index(s.accent));
     data.set_appearance(appearance(s.theme));
     data.set_hotkeys(s.hotkeys.is_some());
@@ -654,6 +730,9 @@ fn show(ctx: &Ctx) {
     data.set_play_history(s.play_history);
     data.set_check_for_updates(s.check_for_updates);
     data.set_install_updates(s.install_updates);
+    data.set_proxy(s.proxy.as_str().into());
+    data.set_proxy_input(s.proxy.as_str().into());
+    data.set_proxy_error("".into());
     data.set_dns_over_https(s.dns_over_https);
     // A proxy looks the names up itself: the setting does nothing then.
     data.set_youtube_proxied(featherplay_proxy::for_url(featherplay_proxy::YOUTUBE).is_some());
@@ -672,6 +751,46 @@ fn commit(ctx: &Ctx, change: Change) {
     ctx.send(Action::Account(AccountAction::Set(change)));
     if let Some(ui) = ctx.window() {
         search::refresh(&ui);
+    }
+}
+
+fn discord_custom_app_id_entered(ctx: &Ctx, text: &str) {
+    let Some(ui) = ctx.window() else { return };
+    let data = ui.global::<SettingsData>();
+    if featherplay_store::settings::is_valid_discord_app_id(text) {
+        let trimmed = text.trim().to_string();
+        data.set_discord_custom_app_id_error("".into());
+        data.set_discord_custom_app_id(trimmed.as_str().into());
+        data.set_discord_custom_app_id_input(trimmed.as_str().into());
+        discord_options(ctx, |o| o.custom_app_id = trimmed);
+        search::refresh(&ui);
+    } else {
+        data.set_discord_custom_app_id_error(
+            tr!("Enter a 17 to 20 digit Discord application ID, or leave blank for default.")
+                .into(),
+        );
+        search::refresh(&ui);
+    }
+}
+
+fn proxy_entered(ctx: &Ctx, text: &str) {
+    let Some(ui) = ctx.window() else { return };
+    let data = ui.global::<SettingsData>();
+    let trimmed = text.trim().to_string();
+    match featherplay_proxy::set_custom(&trimmed) {
+        Ok(_) => {
+            data.set_proxy_error("".into());
+            data.set_proxy(trimmed.as_str().into());
+            data.set_proxy_input(trimmed.as_str().into());
+            data.set_youtube_proxied(
+                featherplay_proxy::for_url(featherplay_proxy::YOUTUBE).is_some(),
+            );
+            commit(ctx, Change::Proxy(trimmed));
+        }
+        Err(err) => {
+            data.set_proxy_error(err.into());
+            search::refresh(&ui);
+        }
     }
 }
 
@@ -800,6 +919,18 @@ fn toggled(ctx: &Rc<Ctx>, key: SettingKey, on: bool) {
             crate::title_bar::switch(ctx, !on);
             Change::SystemTitleBar(on)
         }
+        SettingKey::FrostedGlass => {
+            data.set_frosted_glass(on);
+            commit(ctx, Change::FrostedGlass(on));
+            crate::backdrop::sync_visual_effects(&ui);
+            return;
+        }
+        SettingKey::LyricsEffects => {
+            data.set_lyrics_effects(on);
+            commit(ctx, Change::LyricsEffects(on));
+            crate::backdrop::sync_visual_effects(&ui);
+            return;
+        }
         SettingKey::Drawing => {
             data.set_processor_draws(on);
             let renderer = if on {
@@ -822,7 +953,13 @@ fn toggled(ctx: &Rc<Ctx>, key: SettingKey, on: bool) {
         }
         SettingKey::KeepListeningStats => {
             data.set_keep_listening_stats(on);
+            let sidebar = ui.global::<SidebarData>();
+            sidebar.set_stats_animate(true);
+            sidebar.set_show_stats(on);
             commit(ctx, Change::KeepListeningStats(on));
+            if !on {
+                ctx.drop_page(&Page::Stats);
+            }
             return;
         }
         SettingKey::ShortcutSuggestions => {

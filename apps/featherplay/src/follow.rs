@@ -138,6 +138,8 @@ struct State {
     cover_shown: bool,
     /// Bumped per cover, so a late extraction for an old track is dropped.
     generation: u64,
+    /// Cover extraction for the current `url`/`generation` was deferred while hidden.
+    deferred: bool,
     fade: Option<Rc<Timer>>,
     /// A theme switch's crossfade, while it runs (`theme_changed`), and the timer that steps
     /// it, kept from one switch to the next (it stops itself, from its own callback).
@@ -326,6 +328,7 @@ pub fn theme_changed(ctx: &Rc<Ctx>) {
     crate::mini::theme_changed(ctx);
     crate::desktop_lyrics::theme_changed(ctx);
     crate::quick_search::theme_changed(ctx);
+    crate::pages::sign_in::theme_changed(ctx);
 
     let began = i_slint_core::animations::current_tick();
     let weak = ui.as_weak();
@@ -406,7 +409,10 @@ fn step(ui: &crate::ui::AppWindow, eased: f32) {
     });
     match next {
         None => return,
-        Some(Step::End) => theme.set_switching(false),
+        Some(Step::End) => {
+            theme.set_switching(false);
+            crate::quick_search::follow_changed(&theme);
+        }
         Some(Step::At {
             shade,
             follow,
@@ -499,6 +505,7 @@ pub fn player_changed(ctx: &Rc<Ctx>, state: &PlayerState) {
         }
         s.url = url.clone();
         s.generation += 1;
+        s.deferred = false;
         s.shown_dark = None;
         s.colours = match url.as_deref() {
             None => Colours::Plain,
@@ -558,7 +565,42 @@ fn cover_colour(ctx: &Rc<Ctx>, url: &str, found: Option<(Lch, [backdrop::Field; 
     crate::pages::now_playing::set_field(ctx, url, fields);
 }
 
+/// Whether cover colour extraction can wait: the main window is hidden and neither the mini
+/// player nor desktop lyrics need cover colours right now.
+fn should_defer() -> bool {
+    crate::memory::is_hidden() && !crate::mini::is_open() && !crate::desktop_lyrics::is_open()
+}
+
+/// The main window, mini player, or desktop lyrics now show: run any cover colour extraction
+/// that was deferred while hidden.
+pub fn showing(ctx: &Rc<Ctx>) {
+    if should_defer() {
+        return;
+    }
+    let pending = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if !std::mem::take(&mut s.deferred) {
+            return None;
+        }
+        let url = s.url.clone().filter(|u| !u.is_empty())?;
+        Some((url, s.generation))
+    });
+    if let Some((url, generation)) = pending {
+        extract(ctx, url, generation);
+    }
+}
+
 fn extract(ctx: &Rc<Ctx>, url: String, generation: u64) {
+    if should_defer() {
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            if s.generation == generation {
+                s.deferred = true;
+            }
+        });
+        return;
+    }
+    STATE.with(|s| s.borrow_mut().deferred = false);
     let c = ctx.clone();
     let wanted = url.clone();
     ctx.covers.try_load(&wanted, COVER_PX, move |img| {
@@ -655,6 +697,9 @@ fn adopt(ctx: &Rc<Ctx>, url: &str, (seed, (dark, light), fields): Found, turning
 /// A crossfade is bringing in the song whose cover is at `url` (`crate::turn`): its colours
 /// and its field are worked out now, off the UI thread, so its turn can start on time.
 pub fn prepare(ctx: &Rc<Ctx>, url: &str) {
+    if should_defer() {
+        return;
+    }
     STATE.with(|s| {
         s.borrow_mut().ahead = Some(Ahead {
             url: url.to_owned(),

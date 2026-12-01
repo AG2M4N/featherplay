@@ -604,3 +604,54 @@ pub fn snapshot(window: &Window, width: u32, height: u32, out: &Path) -> Result<
         .map_err(|e| format!("encode {}: {e}", out.display()))?;
     std::fs::write(out, png).map_err(|e| format!("write {}: {e}", out.display()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::coalesce_damage;
+
+    fn area(r: &[[u32; 4]]) -> u64 {
+        r.iter()
+            .map(|[x0, y0, x1, y1]| u64::from(x1 - x0) * u64::from(y1 - y0))
+            .sum()
+    }
+
+    /// `coalesce_damage` on each case's rectangles: what comes out (sorted), or, where any
+    /// split will do, only that it copies no more pixels than went in.
+    #[test]
+    fn overlaps_merge_only_where_the_bounding_box_costs_no_more() {
+        type Rects = Vec<[u32; 4]>;
+        let cases: [(&str, Rects, Option<Rects>); 4] = [
+            (
+                "overlapping rectangles become their bounding box when it costs no more",
+                vec![[0, 0, 100, 100], [10, 0, 110, 100]],
+                Some(vec![[0, 0, 110, 100]]),
+            ),
+            (
+                "a rectangle inside another goes",
+                vec![[20, 20, 40, 40], [0, 0, 100, 100], [200, 0, 210, 10]],
+                Some(vec![[0, 0, 100, 100], [200, 0, 210, 10]]),
+            ),
+            (
+                "rectangles that don't touch stay apart",
+                vec![[0, 0, 10, 10], [50, 50, 60, 60]],
+                Some(vec![[0, 0, 10, 10], [50, 50, 60, 60]]),
+            ),
+            // An L: the box would add the empty corner (100 × 90 px) and cost more than the
+            // overlap (10 × 10) saves.
+            (
+                "an overlap whose bounding box costs more is never copied beyond its pixels",
+                vec![[0, 0, 100, 10], [90, 0, 100, 100]],
+                None,
+            ),
+        ];
+        for (label, mut r, expected) in cases {
+            let before = area(&r);
+            coalesce_damage(&mut r);
+            r.sort_unstable();
+            match expected {
+                Some(expected) => assert_eq!(r, expected, "{label}"),
+                None => assert!(area(&r) <= before, "{label}: {r:?} copies more than before"),
+            }
+        }
+    }
+}

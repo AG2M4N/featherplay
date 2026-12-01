@@ -46,11 +46,13 @@ pub fn install(ui: &AppWindow, h: Handle) {
         return;
     }
     let on = ui.global::<Frame>().get_own_bar();
+    let height = ui.global::<Theme>().get_top_bar_h();
     let read = ui.as_weak();
     let show = ui.as_weak();
     let installed = window::own_title_bar(
         h,
         on,
+        height,
         move || read.upgrade().map(|ui| bar(&ui)).unwrap_or_default(),
         // From the window procedure: the row hears of it on the event loop's next turn.
         move |state| {
@@ -100,8 +102,9 @@ pub fn colours(ui: &AppWindow, window: &dyn NativeWindow) {
 }
 
 /// The row as the hit test reads it, physical pixels: its controls (`caption-hits`) and the
-/// window buttons at the right. Asked on every pointer move over the window: the controls go
-/// into one allocation of the size they need, rather than a list grown as they come.
+/// window buttons at the right. Asked on pointer moves inside the bar (points below `top-bar-h`
+/// return `HTCLIENT` in the window procedure without calling this): the controls go into one
+/// allocation of the size they need, rather than a list grown as they come.
 fn bar(ui: &AppWindow) -> TitleBar {
     let window = ui.window();
     let scale = window.scale_factor();
@@ -137,6 +140,7 @@ fn shown(ui: &AppWindow, state: CaptionState) {
     };
     let frame = ui.global::<Frame>();
     let contrast = window::contrast();
+    let contrast_changed = frame.get_contrast() != contrast.is_some();
     frame.set_contrast(contrast.is_some());
     if let Some(c) = contrast {
         let colour = |c: window::Rgb| slint::Color::from_rgb_u8(c.red, c.green, c.blue);
@@ -144,6 +148,9 @@ fn shown(ui: &AppWindow, state: CaptionState) {
         frame.set_hc_text(colour(c.text));
         frame.set_hc_highlight(colour(c.highlight));
         frame.set_hc_on_highlight(colour(c.on_highlight));
+    }
+    if contrast_changed {
+        crate::backdrop::sync_visual_effects(ui);
     }
     frame.set_caption_hover(index(state.hover));
     frame.set_caption_down(index(state.pressed));

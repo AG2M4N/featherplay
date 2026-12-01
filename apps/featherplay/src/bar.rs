@@ -21,7 +21,7 @@ use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::app::Ctx;
 use crate::controller::{Action, Mark, PlayerState, now_playing};
-use crate::ui::{AppWindow, Player, Repeat, SilenceSpan, Theme};
+use crate::ui::{AppWindow, PageKind, Player, Repeat, SilenceSpan, Theme};
 use crate::ui_bridge::{artist_names, shown, shown_duration};
 use crate::{mini, not_for_me, shell};
 
@@ -36,9 +36,20 @@ struct Clock {
     duration: Cell<Option<Duration>>,
     has_track: Cell<bool>,
     timer: Timer,
-    /// The whole second of the song the times last showed (`elapsed`).
-    secs: Cell<u64>,
+    /// The whole second of the song the bar's `elapsed` text last showed (`None` before first
+    /// set or after a track change).
+    secs: Cell<Option<u64>>,
+    /// The whole second of the song the mini player last received while minimised.
+    mini_secs: Cell<Option<u64>>,
     cover_url: RefCell<String>,
+    /// The current track's cover decode was deferred while the window was hidden and the mini
+    /// player closed; reloaded in `showing`.
+    cover_deferred: Cell<bool>,
+    /// The last `upcoming[0]` thumbnail URL prefetched for the bar.
+    next_cover_url: RefCell<String>,
+    /// The last `(page, upcoming[0] thumbnail URL)` prefetched for a page with a large cover
+    /// (`PageKind::NowPlaying` or `PageKind::Home`).
+    next_page_cover: RefCell<Option<(PageKind, String)>>,
     /// The track whose names and length the bar shows: they're made again only when it
     /// changes, not with every state (a pause, a seek, a like).
     shown: RefCell<Option<Track>>,
@@ -50,17 +61,21 @@ impl Clock {
         if s > 0.0 { s } else { 1.0 }
     }
 
-    fn now(&self) -> Duration {
+    fn at_time(&self, now: Duration) -> Duration {
         let played = self
             .since
             .get()
-            .map(|s| slint_now().saturating_sub(s))
+            .map(|s| now.saturating_sub(s))
             .unwrap_or_default();
         let at = self.at.get() + played.mul_f32(self.speed());
         match self.duration.get() {
             Some(d) => at.min(d),
             None => at,
         }
+    }
+
+    fn now(&self) -> Duration {
+        self.at_time(slint_now())
     }
 }
 
@@ -84,6 +99,12 @@ fn slint_now() -> Duration {
 }
 
 pub fn init(ctx: &Rc<Ctx>) {
+    CLOCK.with(|k| {
+        k.secs.set(None);
+        k.mini_secs.set(None);
+        k.cover_deferred.set(false);
+        k.shown.borrow_mut().take();
+    });
     let Some(ui) = ctx.window() else { return };
     let player = ui.global::<Player>();
     let c = ctx.clone();
@@ -186,7 +207,12 @@ pub fn apply(ctx: &Rc<Ctx>, state: &PlayerState) {
         clock.timer.stop();
         crate::memory::playing(false);
         clock.cover_url.borrow_mut().clear();
+        clock.cover_deferred.set(false);
+        clock.next_cover_url.borrow_mut().clear();
+        clock.next_page_cover.borrow_mut().take();
         clock.shown.borrow_mut().take();
+        clock.secs.set(None);
+        clock.mini_secs.set(None);
         clock.has_track.set(false);
         shell::idle();
         shell::set_tray_menu(&p);
@@ -196,6 +222,10 @@ pub fn apply(ctx: &Rc<Ctx>, state: &PlayerState) {
     };
     p.set_has_track(true);
     if clock.shown.borrow().as_ref() != Some(track) {
+        if clock.shown.borrow().as_ref().map(|t| &t.id) != Some(&track.id) {
+            clock.secs.set(None);
+            clock.mini_secs.set(None);
+        }
         show_track(&p, track);
         *clock.shown.borrow_mut() = Some(track.clone());
     }
@@ -206,10 +236,18 @@ pub fn apply(ctx: &Rc<Ctx>, state: &PlayerState) {
     let url = track.thumbnail.clone().unwrap_or_default();
     if *clock.cover_url.borrow() != url {
         *clock.cover_url.borrow_mut() = url.clone();
-        p.set_cover(Default::default());
         p.set_cover_url(url.as_str().into());
-        load_cover(ctx, &ui, &url);
+        if url.is_empty() {
+            clock.cover_deferred.set(false);
+            p.set_cover(Default::default());
+        } else {
+            if crate::memory::is_hidden() && !mini::is_open() {
+                p.set_cover(Default::default());
+            }
+            load_cover(ctx, &ui, &url);
+        }
     }
+    prefetch_next(ctx, &ui, state);
 
     clock.has_track.set(true);
     clock.at.set(state.position);
@@ -234,22 +272,115 @@ pub fn cover_px(ui: &AppWindow) -> u32 {
     ui.global::<Theme>().get_bar_cover().round().max(1.0) as u32
 }
 
-/// Loads the bar's cover at `url`; set if it's still the song's when it comes.
+/// Loads the bar's cover at `url`; set if it's still the song's when it comes. Deferred while
+/// the main window is hidden and the mini player is closed (`showing` catches up).
 fn load_cover(ctx: &Ctx, ui: &AppWindow, url: &str) {
+    if crate::memory::is_hidden() && !mini::is_open() {
+        CLOCK.with(|k| k.cover_deferred.set(true));
+        return;
+    }
+    CLOCK.with(|k| k.cover_deferred.set(false));
     let weak = ui.as_weak();
     let wanted = url.to_string();
-    ctx.covers.load(url, cover_px(ui), move |img| {
+    ctx.covers.try_load(url, cover_px(ui), move |img| {
         let still = CLOCK.with(|k| *k.cover_url.borrow() == wanted);
         if still && let Some(ui) = weak.upgrade() {
-            ui.global::<Player>().set_cover(img);
+            ui.global::<Player>().set_cover(img.unwrap_or_default());
         }
     });
+}
+
+/// Prefetches `url` at the bar's cover size so the next track hits memory at once.
+pub fn prefetch_cover(ctx: &Ctx, url: &str) {
+    if !url.is_empty()
+        && let Some(ui) = ctx.window()
+    {
+        ctx.covers.load(url, cover_px(&ui), |_| {});
+    }
+}
+
+/// Prefetches `upcoming[0]`'s cover art once per next-track change (while the window is
+/// visible), so manual Next skips hit memory synchronously alongside the preloaded audio.
+fn prefetch_next(ctx: &Rc<Ctx>, ui: &AppWindow, state: &PlayerState) {
+    if crate::memory::is_hidden() {
+        return;
+    }
+    let url = state
+        .upcoming
+        .first()
+        .and_then(|t| t.thumbnail.as_deref())
+        .filter(|u| !u.is_empty());
+    let Some(url) = url else {
+        CLOCK.with(|k| {
+            k.next_cover_url.borrow_mut().clear();
+            k.next_page_cover.borrow_mut().take();
+        });
+        return;
+    };
+    let need_bar = CLOCK.with(|k| {
+        let mut last = k.next_cover_url.borrow_mut();
+        if *last == url {
+            false
+        } else {
+            last.clear();
+            last.push_str(url);
+            true
+        }
+    });
+    if need_bar {
+        ctx.covers.load(url, cover_px(ui), |_| {});
+    }
+    prefetch_next_page(ctx, url);
+}
+
+/// Prefetches `url` at the current page's cover size (`NowPlaying` or `Home`), once per
+/// `(page, url)`.
+fn prefetch_next_page(ctx: &Rc<Ctx>, url: &str) {
+    let page = ctx.current_page().kind();
+    if !matches!(page, PageKind::NowPlaying | PageKind::Home) {
+        return;
+    }
+    let need_page = CLOCK.with(|k| {
+        let mut last = k.next_page_cover.borrow_mut();
+        if last.as_ref().is_some_and(|(p, u)| *p == page && u == url) {
+            false
+        } else {
+            *last = Some((page, url.to_string()));
+            true
+        }
+    });
+    if need_page {
+        match page {
+            PageKind::NowPlaying => crate::pages::now_playing::prefetch_cover(ctx, url),
+            PageKind::Home => crate::pages::home::prefetch_cover(ctx, url),
+            _ => {}
+        }
+    }
+}
+
+/// A page opened (`pages::open`): if `upcoming[0]` isn't prefetched for it yet, load it now.
+pub fn prefetch_next_for_page(ctx: &Rc<Ctx>) {
+    if crate::memory::is_hidden() {
+        return;
+    }
+    let url = ctx.with_player(|s| {
+        s.and_then(|s| s.upcoming.first())
+            .and_then(|t| t.thumbnail.clone())
+            .filter(|u| !u.is_empty())
+    });
+    if let Some(url) = url {
+        prefetch_next_page(ctx, &url);
+    }
 }
 
 /// A new scale (`Ctx::set_scale`): the song's cover is asked for at it, the one shown kept
 /// until it comes.
 pub fn cover_again(ctx: &Ctx) {
-    let url = CLOCK.with(|k| k.cover_url.borrow().clone());
+    let url = CLOCK.with(|k| {
+        k.next_cover_url.borrow_mut().clear();
+        k.next_page_cover.borrow_mut().take();
+        k.cover_url.borrow().clone()
+    });
     if let Some(ui) = ctx.window()
         && !url.is_empty()
     {
@@ -343,14 +474,21 @@ pub fn position() -> Option<Duration> {
     CLOCK.with(|k| k.has_track.get().then(|| k.now()))
 }
 
-/// Sets the position properties (one redraw).
+/// Sets the position properties (one redraw), skipping `set_elapsed` when the whole second
+/// matches what's already shown.
 fn show_position(ctx: &Ctx, at: Duration) {
-    CLOCK.with(|k| k.secs.set(at.as_secs()));
+    let secs = at.as_secs();
+    let changed = CLOCK.with(|k| {
+        k.mini_secs.set(Some(secs));
+        k.secs.replace(Some(secs)) != Some(secs)
+    });
     let Some(ui) = ctx.window() else { return };
     let p = ui.global::<Player>();
     p.set_position_s(at.as_secs_f32());
     p.set_line_s(at.as_secs_f32());
-    p.set_elapsed(shown_duration(at));
+    if changed {
+        p.set_elapsed(shown_duration(at));
+    }
 }
 
 /// The seek line's next step never comes sooner than a frame at 30 Hz: a pixel at a time still
@@ -382,12 +520,31 @@ fn line_px(ctx: &Ctx, minimized: bool) -> f32 {
     bar.max(mini::line_px())
 }
 
-/// The window shows again, or the mini player opened: the time shown is brought up to date
-/// and ticks on while sound plays (`schedule` stops while nothing shows it).
+/// Stops the bar's clock timer immediately when nothing shows the time (the main window is
+/// hidden and the mini player is closed).
+pub fn stop_timer_if_hidden() {
+    if crate::memory::is_hidden() && !mini::is_open() {
+        CLOCK.with(|k| k.timer.stop());
+    }
+}
+
+/// The window shows again, or the mini player opened: any deferred cover is loaded, the time
+/// shown is brought up to date, and the clock ticks on while sound plays (`schedule` stops while
+/// nothing shows it).
 pub fn showing(ctx: &Rc<Ctx>) {
     let clock = CLOCK.with(Rc::clone);
     if !clock.has_track.get() {
         return;
+    }
+    if clock.cover_deferred.get() {
+        let url = clock.cover_url.borrow().clone();
+        if !url.is_empty()
+            && let Some(ui) = ctx.window()
+        {
+            load_cover(ctx, &ui, &url);
+        } else {
+            clock.cover_deferred.set(false);
+        }
     }
     let at = clock.now();
     show_position(ctx, at);
@@ -410,18 +567,62 @@ fn schedule(ctx: &Rc<Ctx>) {
     let wait = step.div_f32(clock.speed()).max(MIN_STEP) + Duration::from_millis(5);
     let weak = Rc::downgrade(ctx);
     clock.timer.start(TimerMode::SingleShot, wait, move || {
+        if crate::memory::is_hidden() && !mini::is_open() {
+            CLOCK.with(|k| k.timer.stop());
+            return;
+        }
         let Some(ctx) = weak.upgrade() else { return };
         let minimized = ctx.window().is_some_and(|ui| ui.window().is_minimized());
         let at = CLOCK.with(|k| k.now());
-        let second = CLOCK.with(|k| k.secs.replace(at.as_secs())) != at.as_secs();
-        if !minimized {
+        let secs = at.as_secs();
+        let mini_second = if !minimized {
+            let second = CLOCK.with(|k| k.secs.get() != Some(secs));
             if second {
                 show_position(&ctx, at);
             } else if let Some(ui) = ctx.window() {
                 ui.global::<Player>().set_line_s(at.as_secs_f32());
             }
-        }
-        mini::tick(at, second);
+            second
+        } else {
+            CLOCK.with(|k| k.mini_secs.replace(Some(secs)) != Some(secs))
+        };
+        mini::tick(at, mini_second);
         schedule(&ctx);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn at_1_5x_the_clock_runs_one_and_a_half_seconds_a_second() {
+        let clock = Clock::default();
+        let from = Duration::from_secs(10);
+        let start = Duration::from_secs(100);
+        clock.at.set(from);
+        clock.since.set(Some(start));
+        clock.speed.set(1.5);
+        clock.duration.set(Some(Duration::from_secs(200)));
+
+        let wait = Duration::from_millis(400);
+        let at = clock.at_time(start + wait) - from;
+        assert_eq!(at, Duration::from_millis(600));
+
+        // Paused: position does not advance.
+        clock.since.set(None);
+        assert_eq!(clock.at_time(start + Duration::from_secs(50)), from);
+
+        // Unset speed (0.0) defaults to 1.0x, and position clamps at duration.
+        clock.since.set(Some(start));
+        clock.speed.set(0.0);
+        assert_eq!(
+            clock.at_time(start + Duration::from_secs(5)),
+            Duration::from_secs(15)
+        );
+        assert_eq!(
+            clock.at_time(start + Duration::from_secs(500)),
+            Duration::from_secs(200)
+        );
+    }
 }

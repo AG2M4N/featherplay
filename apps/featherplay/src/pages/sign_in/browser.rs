@@ -327,9 +327,57 @@ fn profile_place(
 #[cfg(target_os = "linux")]
 fn seed(browser: &Browser, profile: &Path, prefs: &str) -> std::io::Result<()> {
     if browser.kind == browsers::Kind::Firefox {
-        return std::fs::write(profile.join("user.js"), prefs);
+        let mut content = prefs.to_string();
+        if let Some(proxy) = featherplay_proxy::custom()
+            && let Some(extra) = firefox_proxy_prefs(&proxy)
+        {
+            if !content.is_empty() && !content.ends_with('\n') {
+                content.push('\n');
+            }
+            content.push_str(&extra);
+        }
+        return std::fs::write(profile.join("user.js"), content);
     }
     profile::seed(profile, prefs)
+}
+
+/// Firefox `user.js` preferences for an unauthenticated custom proxy; `None` when credentials
+/// are present or host/port cannot be extracted.
+#[cfg_attr(windows, allow(dead_code, reason = "Firefox sign-in is Linux-only"))]
+fn firefox_proxy_prefs(proxy: &featherplay_proxy::Proxy) -> Option<String> {
+    if proxy.has_auth() {
+        return None;
+    }
+    let host = proxy.host()?.trim_start_matches('[').trim_end_matches(']');
+    let port = proxy.port()?;
+    let escaped = host.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut out = String::from("user_pref(\"network.proxy.type\", 1);\n");
+    match proxy.scheme() {
+        "http" | "https" => {
+            out.push_str(&format!(
+                "user_pref(\"network.proxy.http\", \"{escaped}\");\n\
+                 user_pref(\"network.proxy.http_port\", {port});\n\
+                 user_pref(\"network.proxy.ssl\", \"{escaped}\");\n\
+                 user_pref(\"network.proxy.ssl_port\", {port});\n"
+            ));
+        }
+        "socks4" | "socks4a" | "socks5" | "socks5h" => {
+            let version = if proxy.scheme().starts_with("socks4") {
+                4
+            } else {
+                5
+            };
+            let remote_dns = matches!(proxy.scheme(), "socks4a" | "socks5h");
+            out.push_str(&format!(
+                "user_pref(\"network.proxy.socks\", \"{escaped}\");\n\
+                 user_pref(\"network.proxy.socks_port\", {port});\n\
+                 user_pref(\"network.proxy.socks_version\", {version});\n\
+                 user_pref(\"network.proxy.socks_remote_dns\", {remote_dns});\n"
+            ));
+        }
+        _ => return None,
+    }
+    Some(out)
 }
 
 /// A Chromium one's `Default/Preferences`.
@@ -408,14 +456,31 @@ enum Ended {
 /// The sign-in window: the temporary profile, its own switches, the page. No pipe, and
 /// nothing that marks the browser as automated or hides that mark.
 fn window_args(b: &Browser, profile: &Path, url: &str) -> Vec<OsString> {
+    window_args_with_proxy(
+        b,
+        profile,
+        url,
+        featherplay_proxy::custom_browser_arg().as_deref(),
+    )
+}
+
+fn window_args_with_proxy(
+    b: &Browser,
+    profile: &Path,
+    url: &str,
+    proxy: Option<&str>,
+) -> Vec<OsString> {
     #[cfg(target_os = "linux")]
-    let mut out = match b.kind {
-        browsers::Kind::Chromium => vec![user_data_dir(profile)],
-        browsers::Kind::Firefox => vec!["--profile".into(), profile.into()],
+    let (mut out, is_chromium) = match b.kind {
+        browsers::Kind::Chromium => (vec![user_data_dir(profile)], true),
+        browsers::Kind::Firefox => (vec!["--profile".into(), profile.into()], false),
     };
     #[cfg(windows)]
-    let mut out = vec![user_data_dir(profile)];
+    let (mut out, is_chromium) = (vec![user_data_dir(profile)], true);
     out.extend(b.switches.iter().map(OsString::from));
+    if is_chromium && let Some(p) = proxy {
+        out.push(format!("--proxy-server={p}").into());
+    }
     out.push(url.into());
     out
 }

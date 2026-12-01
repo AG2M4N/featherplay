@@ -2,9 +2,8 @@
 import { Theme } from "../../theme.slint";
 import { Body, TextLink } from "../../parts.slint";
 import { SettingId, SettingKey, SettingsData, SettingsSearch } from "data.slint";
-import { Group, SettingRow, Topic, ToggleRow } from "rows.slint";
+import { Group, Segmented, SettingRow, Topic, ToggleRow } from "rows.slint";
 import { LyricsData } from "../lyrics.slint";
-import { Chips } from "../content.slint";
 
 export component LyricsSection inherits Group {
     // How many of the sections below the fold the page has made (`SettingsPage.made`).
@@ -73,12 +72,21 @@ export component LyricsSection inherits Group {
                 label: @tr("Text size");
                 search: SettingId.lyrics-size;
                 detail: @tr("The lines on Now playing and in the Lyrics tab.");
-                Chips {
-                    height: 32px;
+                Segmented {
                     labels: [@tr("Small"), @tr("Medium"), @tr("Large")];
                     active: LyricsData.size;
                     selected(i) => { LyricsData.pick-size(i); }
                 }
+            }
+            if SettingsData.on-windows: ToggleRow {
+                label: @tr("Lyrics glow and depth");
+                search: SettingId.lyrics-effects;
+                detail: !SettingsData.gpu-drawing && SettingsData.lyrics-effects
+                    ? @tr("Off for now: needs graphics card drawing.")
+                    : @tr("Soft glow on the words being sung and a gentle blur on surrounding lines. Hover or scroll to bring them into focus.");
+                detail-error: !SettingsData.gpu-drawing && SettingsData.lyrics-effects;
+                key: SettingKey.lyrics-effects;
+                checked: SettingsData.lyrics-effects;
             }
             if SettingsData.desktop-lyrics-here: ToggleRow {
                 label: @tr("Desktop lyrics");
@@ -113,7 +121,7 @@ export component LyricsSection inherits Group {
                         width: min(460px, parent.width);
                         height: parent.height - Theme.s4;
                         border-radius: Theme.r-m;
-                        background: Theme.card;
+                        background: Theme.page-card;
                         border-width: 1px;
                         border-color: Theme.card-edge;
                         note := Body {

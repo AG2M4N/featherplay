@@ -77,6 +77,8 @@ struct QuickBox {
     /// The last request failed: nothing can play without a connection, so the recent picks
     /// hide too, until an answer comes.
     offline: Cell<bool>,
+    /// Its window's handle, once it shows on screen (none on the offscreen platform).
+    handle: Cell<Option<Handle>>,
 }
 
 #[derive(Default)]
@@ -255,6 +257,7 @@ pub fn create(ctx: &Rc<Ctx>) -> Result<QuickSearch, String> {
         previous: window::foreground().map(|f| f.window),
         last_next: RefCell::new(None),
         offline: Cell::new(false),
+        handle: Cell::new(None),
     });
     BOX.with_borrow_mut(|b| *b = Some(quick.clone()));
     wire(ctx, &ui);
@@ -316,10 +319,43 @@ fn open(ctx: &Rc<Ctx>) -> Result<(), String> {
             );
         }
     }
+    let native = ctx.native();
     shell::when_handle(
         &ui,
         move |ui, handle| {
+            BOX.with_borrow(|b| {
+                if let Some(quick) = b {
+                    quick.handle.set(Some(handle));
+                }
+            });
             popup::dress(handle, border);
+            let theme = ui.global::<Theme>();
+            let was = theme.get_backdrop();
+            crate::backdrop::apply_popup(
+                &theme,
+                handle,
+                native.as_deref(),
+                crate::pages::settings::backdrop(),
+                crate::pages::settings::frosted_glass(),
+            );
+            // Winit resets DWMWA_USE_IMMERSIVE_DARK_MODE to Windows' app mode on every
+            // WM_SETTINGCHANGE; put the app's own theme back right afterwards.
+            let weak = ui.as_weak();
+            if let Err(e) = window::when_colours_change(
+                handle,
+                || {},
+                move || {
+                    if let Some(ui) = weak.upgrade() {
+                        let _ = window::dark_mode(handle, ui.global::<Theme>().get_dark());
+                    }
+                },
+            ) {
+                log!("quick search: colours hook: {e}");
+            }
+            if theme.get_backdrop() != was {
+                crate::repaint::all(ui.window());
+            }
+            window::bring_forward(handle);
             if cfg!(not(windows)) {
                 ui.window().with_winit_window(|w| w.focus_window());
             }
@@ -369,6 +405,63 @@ pub fn theme_changed(ctx: &Ctx) {
     };
     if let Some(main) = ctx.window() {
         sync_theme(&quick.ui, &main);
+    }
+    if let Some(handle) = quick.handle.get() {
+        let own = quick.ui.global::<Theme>();
+        let _ = crate::chrome::popup_border(handle, popup::border(&own));
+        let was = own.get_backdrop();
+        crate::backdrop::apply_popup(
+            &own,
+            handle,
+            ctx.native().as_deref(),
+            crate::pages::settings::backdrop(),
+            crate::pages::settings::frosted_glass(),
+        );
+        if own.get_backdrop() != was {
+            crate::repaint::all(quick.ui.window());
+        }
+    }
+}
+
+/// The background or frosted glass setting, or Transparency effects, changed: update the open
+/// quick search box's system backdrop and frosted flag live.
+pub fn backdrop_changed() {
+    let Some(quick) = BOX.with_borrow(Clone::clone) else {
+        return;
+    };
+    let Some(ctx) = Ctx::get() else { return };
+    let own = quick.ui.global::<Theme>();
+    let was_frosted = own.get_frosted();
+    if let Some(main) = ctx.window() {
+        own.set_frosted(main.global::<Theme>().get_frosted());
+    }
+    let mut changed = own.get_frosted() != was_frosted;
+    if let Some(handle) = quick.handle.get() {
+        let was = own.get_backdrop();
+        crate::backdrop::apply_popup(
+            &own,
+            handle,
+            ctx.native().as_deref(),
+            crate::pages::settings::backdrop(),
+            crate::pages::settings::frosted_glass(),
+        );
+        changed |= own.get_backdrop() != was;
+    }
+    if changed {
+        crate::repaint::all(quick.ui.window());
+    }
+}
+
+/// The main window's cover colours or theme crossfade settled: keep the open box's cover
+/// colours and window border in sync.
+pub fn follow_changed(main: &Theme) {
+    let Some(quick) = BOX.with_borrow(Clone::clone) else {
+        return;
+    };
+    let own = quick.ui.global::<Theme>();
+    popup::sync_follow(main, &own);
+    if let Some(handle) = quick.handle.get() {
+        let _ = crate::chrome::popup_border(handle, popup::border(&own));
     }
 }
 

@@ -52,7 +52,10 @@ pub fn open(ctx: &Rc<Ctx>, page: &Page) {
         home::closed();
     }
     match page {
-        Page::Home => home::open(ctx),
+        Page::Home => {
+            home::open(ctx);
+            crate::bar::prefetch_next_for_page(ctx);
+        }
         Page::Explore { tab } => explore::open(ctx, *tab),
         Page::Mood { params, title } => explore::open_mood(ctx, params, title),
         Page::History => history::open(ctx),
@@ -66,7 +69,10 @@ pub fn open(ctx: &Rc<Ctx>, page: &Page) {
         }
         Page::Discography(d) => discography::open(ctx, d),
         Page::Search { query } => search::open(ctx, query),
-        Page::NowPlaying => now_playing::open(ctx),
+        Page::NowPlaying => {
+            now_playing::open(ctx);
+            crate::bar::prefetch_next_for_page(ctx);
+        }
         Page::Settings => settings::open(ctx),
         Page::About => about::open(ctx),
         Page::SignIn => sign_in::open(ctx),

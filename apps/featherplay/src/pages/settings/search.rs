@@ -58,16 +58,16 @@ fn topic(id: SettingId) -> usize {
         S::SkipSilence | S::Crossfade | S::FadeOnSkip => 1,
         S::SleepTimer | S::SleepFade => 2,
         S::PlaybackSpeed | S::VolumeStep => 3,
-        S::DnsOverHttps => 4,
+        S::Proxy | S::DnsOverHttps => 4,
         S::Equalizer | S::Loudness | S::MatchVolumes => 5,
         S::StreamingQuality | S::OutputDevice => 6,
         S::Lyrics | S::LyricsLrclib | S::LyricsWordTimed => 7,
         S::LyricsTranslation | S::LyricsRomanization => 8,
-        S::LyricsSize | S::DesktopLyrics => 9,
+        S::LyricsSize | S::LyricsEffects | S::DesktopLyrics => 9,
         S::Scrobbling | S::ScrobbleOtherMedia | S::AlternativeTitles | S::AlternativeArtists => 10,
         S::Lastfm | S::ScrobbleLastfm | S::Listenbrainz | S::ScrobbleListenbrainz => 11,
         S::KeepListeningStats | S::PastListens | S::ClearStats => 12,
-        S::Discord | S::DiscordAutoReconnect => 13,
+        S::Discord | S::DiscordAutoReconnect | S::DiscordCustomAppId => 13,
         S::DiscordPlayButton | S::DiscordLinks | S::DiscordTime | S::DiscordStatusText => 14,
         S::DiscordClear | S::DiscordClearOnPause => 15,
         S::LocalApi | S::LocalApiPort | S::LocalApiToken | S::Amuse => 16,
@@ -76,7 +76,7 @@ fn topic(id: SettingId) -> usize {
         | S::StartMinimised
         | S::CloseAction
         | S::TrayClickOpensWindow => 17,
-        S::Appearance | S::TitleBar | S::Backdrop | S::Language | S::Accent => 18,
+        S::Appearance | S::TitleBar | S::Backdrop | S::FrostedGlass | S::Language | S::Accent => 18,
         S::DrawWith => 19,
         S::Notifications | S::Tooltips | S::SettingsInSuggestions => 20,
         S::Shortcuts | S::Hotkeys | S::QuickSearch => 21,
@@ -144,7 +144,7 @@ fn table() -> Vec<Row> {
         options: options.to_vec(),
         keywords,
     };
-    vec![
+    let mut rows = vec![
         // Playback.
         row(
             SettingId::PreferSongVersions,
@@ -229,6 +229,13 @@ fn table() -> Vec<Row> {
             tr!("Volume step"),
             &[],
             tr!("search keywords" => "mouse wheel, arrow keys"),
+        ),
+        row(
+            SettingId::Proxy,
+            0,
+            tr!("Proxy"),
+            &[],
+            tr!("search keywords" => "proxy, socks, socks4, socks5, http, https, vpn, network"),
         ),
         row(
             SettingId::DnsOverHttps,
@@ -323,6 +330,13 @@ fn table() -> Vec<Row> {
             tr!("search keywords" => "font, bigger, smaller, lyrics"),
         ),
         row(
+            SettingId::LyricsEffects,
+            2,
+            tr!("Lyrics glow and depth"),
+            &[],
+            tr!("search keywords" => "blur, glow, depth of field, DoF, GPU, lyrics, effects"),
+        ),
+        row(
             SettingId::DesktopLyrics,
             2,
             tr!("Desktop lyrics"),
@@ -390,9 +404,9 @@ fn table() -> Vec<Row> {
         row(
             SettingId::KeepListeningStats,
             3,
-            tr!("Keep listening stats"),
+            tr!("Listening stats"),
             &[],
-            tr!("search keywords" => "stats, statistics, listening time, top songs, plays, privacy"),
+            tr!("search keywords" => "stats, statistics, keep, listening time, top songs, plays, privacy"),
         ),
         row(
             SettingId::PastListens,
@@ -422,6 +436,13 @@ fn table() -> Vec<Row> {
             tr!("Reconnect automatically"),
             &[],
             tr!("search keywords" => "rich presence"),
+        ),
+        row(
+            SettingId::DiscordCustomAppId,
+            4,
+            tr!("Custom app ID"),
+            &[],
+            tr!("search keywords" => "Discord, application ID, client ID, custom, rich presence"),
         ),
         row(
             SettingId::DiscordPlayButton,
@@ -579,6 +600,13 @@ fn table() -> Vec<Row> {
             tr!("search keywords" => "Mica, backdrop, transparency, transparent, see-through, blur, glass, Windows 11, wallpaper"),
         ),
         row(
+            SettingId::FrostedGlass,
+            6,
+            tr!("Frosted glass"),
+            &[],
+            tr!("search keywords" => "blur, glass, translucent, translucency, Acrylic, backdrop, GPU, effects"),
+        ),
+        row(
             SettingId::Language,
             6,
             tr!("Language"),
@@ -702,7 +730,10 @@ fn table() -> Vec<Row> {
             &[],
             tr!("search keywords" => "version, licence, license, credits"),
         ),
-    ]
+    ];
+    // Match `SettingId`'s enum order so `row.id as usize == i + 1`.
+    rows.sort_by_key(|r| r.id as usize);
+    rows
 }
 
 /// The sections' names, as the index shows them.
@@ -727,6 +758,7 @@ struct View {
     crossfade: bool,
     start_with_system: bool,
     sleep_timer: bool,
+    proxy_error: bool,
     proxied: bool,
     has_tray: bool,
     has_notifications: bool,
@@ -746,6 +778,7 @@ struct View {
     listenbrainz_message: bool,
     discord: bool,
     discord_unavailable: bool,
+    discord_custom_app_id_error: bool,
     local_api: bool,
     port_error: bool,
     amuse: bool,
@@ -758,6 +791,7 @@ impl View {
             crossfade: data.get_crossfade() != 0,
             start_with_system: data.get_start_with_system(),
             sleep_timer: data.get_sleep_timer(),
+            proxy_error: !data.get_proxy_error().is_empty(),
             proxied: data.get_youtube_proxied(),
             has_tray: data.get_has_tray(),
             has_notifications: data.get_has_notifications(),
@@ -781,6 +815,7 @@ impl View {
             listenbrainz_message: !data.get_listenbrainz_message().is_empty(),
             discord: data.get_discord(),
             discord_unavailable: data.get_discord_state() == crate::ui::DiscordState::Unavailable,
+            discord_custom_app_id_error: !data.get_discord_custom_app_id_error().is_empty(),
             local_api: data.get_local_api(),
             port_error: !data.get_local_api_port_error().is_empty(),
             amuse: data.get_amuse(),
@@ -795,6 +830,7 @@ impl View {
             S::FadeOnSkip => self.crossfade,
             S::SleepFade => self.sleep_timer,
             S::LyricsSize => self.lyrics,
+            S::LyricsEffects => self.lyrics && self.on_windows,
             S::ScrobbleLastfm => self.lastfm == LastfmState::SignedIn && !self.lastfm_stopped,
             S::ScrobbleListenbrainz => self.listenbrainz == ListenBrainzState::SignedIn,
             S::DiscordAutoReconnect
@@ -811,7 +847,7 @@ impl View {
             S::Notifications => self.has_notifications,
             S::Hotkeys => self.has_hotkeys,
             S::Language => self.languages,
-            S::TitleBar | S::DrawWith => self.on_windows,
+            S::TitleBar | S::DrawWith | S::FrostedGlass => self.on_windows,
             S::Backdrop => self.backdrop,
             S::DesktopLyrics => self.lyrics,
             _ => true,
@@ -865,6 +901,9 @@ impl View {
             S::VolumeStep => {
                 tr!("How much the mouse wheel and the Up and Down keys change the volume.")
             }
+            S::Proxy if !self.proxy_error => tr!(
+                "Route requests through an http://, https://, or socks5:// proxy (e.g. socks5://127.0.0.1:1080). Leave blank to use your system proxy."
+            ),
             S::DnsOverHttps if self.proxied => {
                 tr!("A proxy is set, and it finds YouTube's servers itself, so this has no effect.")
             }
@@ -900,6 +939,9 @@ impl View {
                 "Lyrics in another script, such as Japanese or Korean, also in Latin letters. Sent to Google Translate too."
             ),
             S::LyricsSize => tr!("The lines on Now playing and in the Lyrics tab."),
+            S::LyricsEffects => tr!(
+                "Soft glow on the words being sung and a gentle blur on surrounding lines. Hover or scroll to bring them into focus."
+            ),
             S::DesktopLyrics if !self.desktop_lyrics_here => tr!("Not available on Wayland."),
             S::DesktopLyrics => tr!(
                 "The line being sung, in a small strip that stays on top of other apps. Drag it where you like; lock it to let clicks through."
@@ -963,6 +1005,9 @@ impl View {
             S::DiscordAutoReconnect => {
                 tr!("When Discord isn't running or restarts, try again while music plays.")
             }
+            S::DiscordCustomAppId if !self.discord_custom_app_id_error => tr!(
+                "Use your own Discord application ID so your status shows its name. Leave blank for featherplay's default."
+            ),
             S::DiscordClear => {
                 tr!("Remove the track from your profile until the next one starts or you resume.")
             }
@@ -1011,6 +1056,9 @@ impl View {
             S::Backdrop => {
                 tr!("Mica tints the window with your wallpaper, Mica Alt more strongly.")
             }
+            S::FrostedGlass => tr!(
+                "Translucent blur on the player bar, menus, toasts, mini player and quick search."
+            ),
             S::Language if win => tr!(
                 "System follows Windows' display language when featherplay has it, and English otherwise."
             ),
@@ -1244,8 +1292,8 @@ enum Shown {
 }
 
 struct State {
-    /// The language the table is in (`i18n::selected`).
-    language: &'static str,
+    /// The language the table is in (`i18n::selected`), or `None` before it's built lazily.
+    language: Option<&'static str>,
     table: Vec<Row>,
     /// One per `SettingId`, `none` first.
     hits: Rc<VecModel<RowHit>>,
@@ -1260,25 +1308,31 @@ thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
 }
 
-/// Runs `f` with the state, its table in the language shown.
+/// Runs `f` with the state, building its table lazily in the language shown.
 fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> Option<T> {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let state = s.as_mut()?;
         let language = featherplay_core::i18n::selected();
-        if state.language != language {
-            state.language = language;
+        if state.language != Some(language) {
+            state.language = Some(language);
             state.table = table();
+            let want_hits = state.table.len() + 1;
+            if state.hits.row_count() != want_hits {
+                state.hits.set_vec(vec![RowHit::default(); want_hits]);
+            }
+            if state.shown.len() != state.table.len() {
+                state.shown = (0..state.table.len()).map(|_| Shown::Plain).collect();
+            }
         }
         Some(f(state))
     })
 }
 
-/// Connects the field and the rows' hits.
+/// Connects the field and the rows' hits; the 70-row search table is built lazily on first use.
 pub fn init(ctx: &Rc<Ctx>) {
     let Some(ui) = ctx.window() else { return };
-    let table = table();
-    let hits = Rc::new(VecModel::from(vec![RowHit::default(); table.len() + 1]));
+    let hits = Rc::new(VecModel::default());
     let counts = Rc::new(VecModel::from(vec![0; SECTIONS]));
     let topics = Rc::new(VecModel::from(topics_plain().to_vec()));
     let search = ui.global::<SettingsSearch>();
@@ -1293,13 +1347,12 @@ pub fn init(ctx: &Rc<Ctx>) {
             filter(&ui, &text);
         }
     });
-    let shown = (0..table.len()).map(|_| Shown::Plain).collect();
     STATE.with(|s| {
         *s.borrow_mut() = Some(State {
-            language: featherplay_core::i18n::selected(),
-            table,
+            language: None,
+            table: Vec::new(),
             hits,
-            shown,
+            shown: Vec::new(),
             counts,
             topics,
             active: false,
@@ -1721,6 +1774,7 @@ mod tests {
             crossfade: false,
             start_with_system: false,
             sleep_timer: false,
+            proxy_error: false,
             proxied: false,
             has_tray: false,
             has_notifications: true,
@@ -1739,6 +1793,7 @@ mod tests {
             listenbrainz_message: false,
             discord: false,
             discord_unavailable: false,
+            discord_custom_app_id_error: false,
             local_api: false,
             port_error: false,
             amuse: false,
@@ -1762,6 +1817,7 @@ mod tests {
             assert!(!view.has(id), "{id:?}");
         }
         assert!(view.has(SettingId::Crossfade));
+        assert!(view.has(SettingId::DiscordCustomAppId));
         view.crossfade = true;
         assert!(view.has(SettingId::FadeOnSkip));
         // "Start in the tray" shows once featherplay starts by itself; without a tray it's

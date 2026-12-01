@@ -115,6 +115,14 @@ component Strip inherits Rectangle {
     in property <length> bar-w: 10px;
     in property <length> chart-h: 130px;
     property <length> slot: root.width / max(1, root.bars.length);
+    // Single shared tooltip driven by `hovered-index`; `shown-index` keeps the last non-future
+    // bar's position and text intact while `BarTip` fades out.
+    property <int> hovered-index: -1;
+    property <int> shown-index: -1;
+    changed bars => {
+        root.hovered-index = -1;
+        root.shown-index = -1;
+    }
     height: root.chart-h + 28px;
     Rectangle {
         y: root.chart-h;
@@ -126,7 +134,18 @@ component Strip inherits Rectangle {
         y: 0;
         width: root.slot;
         height: root.chart-h;
-        ta := TouchArea { }
+        ta := TouchArea {
+            changed has-hover => {
+                if self.has-hover {
+                    root.hovered-index = i;
+                    if !b.future {
+                        root.shown-index = i;
+                    }
+                } else if root.hovered-index == i {
+                    root.hovered-index = -1;
+                }
+            }
+        }
         // The bar, or nothing for a slot still to come or without plays.
         Rectangle {
             x: (parent.width - root.bar-w) / 2;
@@ -156,13 +175,15 @@ component Strip inherits Rectangle {
             color: Theme.text3;
             horizontal-alignment: center;
         }
-        BarTip {
-            width: parent.width;
-            height: parent.height;
-            over: ta.has-hover && !b.future;
-            name: b.name;
-            hint: b.value;
-        }
+    }
+    BarTip {
+        x: clamp(root.shown-index, 0, max(0, root.bars.length - 1)) * root.slot;
+        y: 0;
+        width: root.slot;
+        height: root.chart-h;
+        over: root.hovered-index >= 0 && root.hovered-index < root.bars.length && !root.bars[root.hovered-index].future;
+        name: root.shown-index >= 0 && root.shown-index < root.bars.length ? root.bars[root.shown-index].name : "";
+        hint: root.shown-index >= 0 && root.shown-index < root.bars.length ? root.bars[root.shown-index].value : "";
     }
 }
 
@@ -407,7 +428,7 @@ component When inherits Rectangle {
 component Moments inherits Rectangle {
     height: StatsData.moments.length * 72px;
     border-radius: Theme.r-l;
-    background: Theme.panel;
+    background: Theme.page-card;
     border-width: 1px;
     border-color: Theme.card-edge;
     for m[i] in StatsData.moments: Rectangle {
@@ -469,7 +490,7 @@ component YearCard inherits Rectangle {
     property <length> cover: root.width >= 560px ? 112px : 0px;
     height: max(lines.preferred-height, root.cover) + 2 * Theme.s5;
     border-radius: Theme.r-l;
-    background: Theme.panel;
+    background: Theme.page-card;
     border-width: 1px;
     border-color: Theme.card-edge;
     lines := VerticalLayout {
@@ -616,7 +637,7 @@ export component StatsPage inherits Rectangle {
                         width: 56px;
                         height: 56px;
                         border-radius: Theme.r-l;
-                        background: Theme.panel;
+                        background: Theme.page-card;
                         border-width: 1px;
                         border-color: Theme.card-edge;
                         Icon {

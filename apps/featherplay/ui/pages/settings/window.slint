@@ -3,11 +3,11 @@
 // background on Windows, the language, the accent and its custom colour), Performance (what draws the window, Windows only), Notifications and hints (notifications, tooltips, the search's
 // suggestions), Keyboard (the shortcuts, the global hotkeys and the quick search's key); and
 // the Home group after it.
-import { Theme, Appearance } from "../../theme.slint";
+import { Theme, Appearance, Curves } from "../../theme.slint";
 import { Body, KeyReveal, TextLink, Pill } from "../../parts.slint";
 import { Chips } from "../content.slint";
 import { SettingId, SettingKey, SettingsData, SettingsDialog, SettingsSearch } from "data.slint";
-import { ExpanderBody, ExpandSwitch, Field, Group, DropdownRow, Rows, SettingRow, Topic, ToggleRow } from "rows.slint";
+import { ExpanderBody, ExpandSwitch, Field, Group, DropdownRow, Rows, Segmented, SettingRow, Switch, Topic, ToggleRow } from "rows.slint";
 import { QuickKeyRows } from "quick_key.slint";
 
 // An accent: a dot of its colour, ringed in `text1` when it's the one picked.
@@ -35,6 +35,13 @@ component Swatch inherits Rectangle {
         height: 22px;
         border-radius: self.height / 2;
         background: root.colour;
+        border-width: 1px;
+        border-color: Theme.pick(#FFFFFF24, #00000018);
+        transform-scale: ta.pressed ? 0.9 : (ta.has-hover && Theme.moving ? 1.08 : 1.0);
+        animate transform-scale {
+            duration: ta.pressed ? Theme.t-press : (ta.has-hover ? Theme.t-hover : Theme.t-release);
+            easing: ta.pressed ? Curves.ease-out : (ta.has-hover ? Curves.ease-out : Curves.release);
+        }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -125,6 +132,11 @@ component HueSlider inherits Rectangle {
         background: oklch(0.65, 0.16, root.hue);
         border-width: 2px;
         border-color: Theme.text1;
+        transform-scale: ta.pressed ? 1.12 : (ta.has-hover && Theme.moving ? 1.06 : 1.0);
+        animate transform-scale {
+            duration: ta.pressed ? Theme.t-press : Theme.t-hover;
+            easing: Curves.ease-out;
+        }
     }
     Rectangle {
         visible: focus.has-focus;
@@ -217,13 +229,14 @@ component CustomPicker inherits VerticalLayout {
             text <=> SettingsData.custom-hex;
             label: @tr("Colour code");
             placeholder: "#4390EE";
+            edited => { SettingsData.custom-error = ""; }
             committed(t) => { SettingsData.custom-hex-entered(t); }
         }
     }
     if SettingsData.custom-error != "": Body {
         text: SettingsData.custom-error;
         font-size: Theme.t-meta;
-        color: Theme.text1;
+        color: Theme.error;
         wrap: word-wrap;
     }
     if SettingsData.custom-error == "" && root.note != "": Body {
@@ -255,6 +268,7 @@ component HotkeyRow inherits Rectangle {
         text <=> root.text;
         placeholder: root.placeholder;
         label: @tr("{} hotkey", root.label);
+        edited => { SettingsData.hotkeys-error = ""; }
         committed(t) => { SettingsData.hotkey-edited(root.index, t); }
     }
 }
@@ -276,18 +290,27 @@ component LinkStatus inherits Rectangle {
     in property <bool> expanded;
     callback link-clicked();
     height: max(line.preferred-height, root.link != "" ? 24px : 0px);
+    property <length> dot-y: (root.height - 6px) / 2 + 1px;
+    Rectangle {
+        x: -2px;
+        y: root.dot-y - 2px;
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: (root.error ? Theme.error : Theme.ok).transparentize(0.74);
+    }
     Rectangle {
         x: 0;
         // On the middle of the lower-case letters, a little under the line's middle.
-        y: (root.height - self.height) / 2 + 1px;
+        y: root.dot-y;
         width: 6px;
         height: 6px;
         border-radius: 3px;
         background: root.error ? Theme.error : Theme.ok;
     }
     HorizontalLayout {
-        x: 12px;
-        width: root.width - 12px;
+        x: 13px;
+        width: root.width - 13px;
         spacing: Theme.s2;
         alignment: start;
         line := Text {
@@ -297,6 +320,7 @@ component LinkStatus inherits Rectangle {
             text: root.text;
             font-size: Theme.t-meta;
             color: Rows.detail;
+            wrap: no-wrap;
             overflow: elide;
         }
         if root.link != "": TextLink {
@@ -381,7 +405,7 @@ export component WindowSection inherits Group {
                 label: @tr("Appearance");
                 search: SettingId.appearance;
                 detail: SettingsData.on-windows ? @tr("System follows Windows' light or dark mode.") : @tr("System follows your desktop's light or dark mode.");
-                Chips {
+                Segmented {
                     labels: [@tr("appearance" => "Dark"), @tr("appearance" => "Light"), @tr("appearance" => "System")];
                     active: SettingsData.appearance == Appearance.dark ? 0 : (SettingsData.appearance == Appearance.light ? 1 : 2);
                     selected(i) => {
@@ -393,7 +417,7 @@ export component WindowSection inherits Group {
                 label: @tr("Title bar");
                 search: SettingId.title-bar;
                 detail: @tr("Integrated puts search, Back and the window buttons in one row. System is the plain bar Windows draws.");
-                Chips {
+                Segmented {
                     labels: [@tr("title bar" => "Integrated"), @tr("title bar" => "System")];
                     active: SettingsData.system-title-bar ? 1 : 0;
                     selected(i) => { SettingsData.toggled(SettingKey.system-title-bar, i == 1); }
@@ -412,7 +436,7 @@ export component WindowSection inherits Group {
                     search: SettingId.backdrop;
                     detail: @tr("Mica tints the window with your wallpaper, Mica Alt more strongly.");
                     under-h: SettingsData.transparency-off ? off.gap + off.height : 0px;
-                    Chips {
+                    Segmented {
                         labels: [@tr("background" => "Solid"), @tr("background" => "Mica"), @tr("background" => "Mica Alt")];
                         active: SettingsData.backdrop;
                         selected(i) => { SettingsData.pick-backdrop(i); }
@@ -434,12 +458,22 @@ export component WindowSection inherits Group {
                     link-clicked => { SettingsData.open-colour-settings(); }
                 }
             }
+            if SettingsData.on-windows: ToggleRow {
+                label: @tr("Frosted glass");
+                search: SettingId.frosted-glass;
+                detail: !SettingsData.gpu-drawing && SettingsData.frosted-glass
+                    ? @tr("Solid for now: needs graphics card drawing.")
+                    : @tr("Translucent blur on the player bar, menus, toasts, mini player and quick search.");
+                detail-error: !SettingsData.gpu-drawing && SettingsData.frosted-glass;
+                key: SettingKey.frosted-glass;
+                checked: SettingsData.frosted-glass;
+            }
             if SettingsData.offer-languages: SettingRow {
                 label: @tr("Language");
                 search: SettingId.language;
                 detail: SettingsData.on-windows ? @tr("System follows Windows' display language when featherplay has it, and English otherwise.")
                     : @tr("System follows your system's language when featherplay has it, and English otherwise.");
-                Chips {
+                Segmented {
                     labels: SettingsData.language-names;
                     active: SettingsData.language;
                     selected(i) => { SettingsData.pick-language(i); }
@@ -469,7 +503,7 @@ export component WindowSection inherits Group {
                     search: SettingId.draw-with;
                     detail: @tr("Graphics card scrolls and animates most smoothly. Processor uses less memory.");
                     under-h: status.gap + status.height;
-                    Chips {
+                    Segmented {
                         labels: [@tr("draw with" => "Graphics card"), @tr("draw with" => "Processor")];
                         active: SettingsData.processor-draws ? 1 : 0;
                         selected(i) => { SettingsData.toggled(SettingKey.drawing, i == 1); }
@@ -514,7 +548,7 @@ export component WindowSection inherits Group {
                     width: draw-with.label-w;
                     height: parent.height - Theme.s4;
                     border-radius: Theme.r-m;
-                    background: Theme.card;
+                    background: Theme.page-card;
                     border-width: 1px;
                     border-color: Theme.card-edge;
                     why := Body {
@@ -614,7 +648,7 @@ export component WindowSection inherits Group {
                         if SettingsData.hotkeys-error != "": Body {
                             text: SettingsData.hotkeys-error;
                             font-size: Theme.t-meta;
-                            color: Theme.text1;
+                            color: Theme.error;
                             overflow: clip;
                             wrap: word-wrap;
                         }

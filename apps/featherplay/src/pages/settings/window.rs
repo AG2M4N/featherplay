@@ -29,12 +29,14 @@ pub(super) fn pick_backdrop(ctx: &Ctx, i: i32) {
     else {
         return;
     };
+    // Update `SETTINGS` before `backdrop::apply` so open popups (Mini Player, Quick Search,
+    // Sign-in) read the new choice rather than the previous one.
+    if SETTINGS.with(|s| s.borrow().backdrop) != b {
+        commit(ctx, Change::Backdrop(b));
+    }
     if let Some(ui) = ctx.window() {
         ui.global::<SettingsData>().set_backdrop(i);
         crate::backdrop::apply(&ui, ctx.native().as_deref(), b);
-    }
-    if SETTINGS.with(|s| s.borrow().backdrop) != b {
-        commit(ctx, Change::Backdrop(b));
     }
 }
 
@@ -167,15 +169,29 @@ pub(super) fn show_custom(data: &SettingsData, c: AccentColour) {
 }
 
 fn show_custom_notes(data: &SettingsData, c: AccentColour) {
-    data.set_custom_note_dark(custom_note(c, true).into());
-    data.set_custom_note_light(custom_note(c, false).into());
+    let (d, l) = follow::custom(c);
+    show_custom_notes_for(data, c, AccentColour(d), AccentColour(l));
+}
+
+fn show_custom_notes_for(
+    data: &SettingsData,
+    c: AccentColour,
+    dark: AccentColour,
+    light: AccentColour,
+) {
+    data.set_custom_note_dark(custom_note_for(c, dark, true).into());
+    data.set_custom_note_light(custom_note_for(c, light, false).into());
+}
+
+fn color_to_accent(color: slint::Color) -> AccentColour {
+    AccentColour(
+        (u32::from(color.red()) << 16) | (u32::from(color.green()) << 8) | u32::from(color.blue()),
+    )
 }
 
 /// What the picker says under the colour when the theme shows it differently: empty, or
 /// the colour it shows and why.
-fn custom_note(c: AccentColour, dark: bool) -> String {
-    let (d, l) = follow::custom(c);
-    let shown = AccentColour(if dark { d } else { l });
+fn custom_note_for(c: AccentColour, shown: AccentColour, dark: bool) -> String {
     if shown == c {
         return String::new();
     }
@@ -192,18 +208,32 @@ fn custom_note(c: AccentColour, dark: bool) -> String {
     }
 }
 
+#[cfg(test)]
+fn custom_note(c: AccentColour, dark: bool) -> String {
+    let (d, l) = follow::custom(c);
+    custom_note_for(c, AccentColour(if dark { d } else { l }), dark)
+}
+
 /// The hue slider moved to `degrees`: the accent follows at once; `done` (the button let
 /// go, or a key step) saves it.
 pub(super) fn custom_hue_moved(ctx: &Rc<Ctx>, degrees: f32, done: bool) {
     let c = follow::hue_colour(degrees);
+    // Compute the adjusted dark/light pair once inside `follow::set_accent`, then reuse them
+    // from `Theme` for the picker notes instead of recomputing `follow::custom(c)` 3× per tick.
+    follow::set_accent(ctx, Accent::Custom, c);
     if let Some(ui) = ctx.window() {
         let data = ui.global::<SettingsData>();
+        let theme = ui.global::<Theme>();
         data.set_custom_hue(degrees.rem_euclid(360.0));
         data.set_custom_hex(c.to_string().into());
         data.set_custom_error("".into());
-        show_custom_notes(&data, c);
+        show_custom_notes_for(
+            &data,
+            c,
+            color_to_accent(theme.get_preset_dark()),
+            color_to_accent(theme.get_preset_light()),
+        );
     }
-    follow::set_accent(ctx, Accent::Custom, c);
     if done {
         save_custom(ctx, c);
     }
@@ -219,8 +249,17 @@ pub(super) fn custom_hex_entered(ctx: &Rc<Ctx>, text: &str) {
         );
         return;
     };
-    show_custom(&data, c);
     follow::set_accent(ctx, Accent::Custom, c);
+    let theme = ui.global::<Theme>();
+    data.set_custom_hex(c.to_string().into());
+    data.set_custom_hue(follow::hue(c));
+    data.set_custom_error("".into());
+    show_custom_notes_for(
+        &data,
+        c,
+        color_to_accent(theme.get_preset_dark()),
+        color_to_accent(theme.get_preset_light()),
+    );
     save_custom(ctx, c);
 }
 

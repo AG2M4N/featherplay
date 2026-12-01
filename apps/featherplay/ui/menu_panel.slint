@@ -45,12 +45,23 @@ export component MenuPanel inherits Rectangle {
         y: root.up ? root.content-h - self.height : 0px;
         clip: true;
         border-radius: Theme.r-l;
-        background: Theme.menu;
+        backdrop-blur: Theme.glass-blur;
+        background: Theme.frosted ? Theme.glass-menu : Theme.menu;
         border-width: 1px;
-        border-color: Theme.card-edge;
+        border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
         drop-shadow-blur: 24px;
         drop-shadow-offset-y: 8px;
         drop-shadow-color: Theme.cover-shadow;
+        Rectangle {
+            visible: Theme.frosted;
+            x: 1px;
+            y: 1px;
+            width: max(0px, parent.width - 2px);
+            height: max(0px, parent.height - 2px);
+            border-radius: max(0px, parent.border-radius - 1px);
+            border-width: 1px;
+            border-color: Theme.glass-rim;
+        }
         // What's inside rides the edge that moves.
         Rectangle {
             y: root.up ? 0px : card.height - root.content-h;

@@ -38,11 +38,41 @@ import { Sleep, SleepButton } from "sleep_timer.slint";
 // its `past`, 3:1. `cut` stands in for the bar's colour where a mark is cut out of the seek
 // line: the field's mean, toned as the field is. Off the field, the theme's.
 global BarField {
-    out property <bool> on: Player.has-track && NowPlayingData.backdrop.width > 0 && NowPlayingData.backdrop-dark == Theme.dark && !Theme.bar-layer;
+    out property <bool> on: Player.has-track && NowPlayingData.backdrop.width > 0 && NowPlayingData.backdrop-dark == Theme.dark && !Theme.bar-layer && !Theme.frosted;
     out property <color> text1: self.on ? Theme.pick(#FFFFFF, LyricsData.field-light.current) : Theme.text1;
     out property <color> text2: self.on ? Theme.pick(LyricsData.field-dark.next, LyricsData.field-light.next) : Theme.text2;
     out property <color> track: self.on ? Theme.pick(LyricsData.field-dark.past, LyricsData.field-light.past) : Theme.track;
-    out property <color> cut: self.on ? Theme.on-field(Theme.pick(LyricsData.field-dark.ground, LyricsData.field-light.ground)) : Theme.float-bar;
+    out property <color> cut: self.on ? Theme.on-field(Theme.pick(LyricsData.field-dark.ground, LyricsData.field-light.ground)) : Theme.bar-cut;
+}
+
+// Static skip-silence marks for one colour (unplayed ahead or played accent): each span is cut
+// out of the line in `cut` and dashed inside in `dash`, with zero dependency on playback position.
+component SilenceMarks inherits Rectangle {
+    in property <length> min-mark;
+    in property <color> cut;
+    in property <color> dash;
+    for s in Player.silences: Rectangle {
+        // On whole pixels, so the line doesn't show a fringe at the cuts.
+        property <length> from: round(root.width * s.start / 1px) * 1px;
+        property <length> to: round(root.width * s.end / 1px) * 1px;
+        property <bool> short: self.to - self.from < root.min-mark;
+        x: !self.short ? self.from : (s.start <= 0 ? 0 : (s.end >= 1 ? self.to - root.min-mark : clamp(round((self.from + self.to - root.min-mark) / 2px) * 1px, 0, root.width - root.min-mark)));
+        y: 0;
+        width: max(root.min-mark, self.to - self.from);
+        height: parent.height;
+        border-radius: 1px;
+        background: root.cut;
+        // As many dashes as the inside holds (the last one may be cut short), within
+        // reason: the line is 600 px at most.
+        for i in min(120, ceil((self.width - 4px) / 6px)): Rectangle {
+            x: 2px + i * 6px;
+            y: 1px;
+            width: min(3px, parent.width - 2px - self.x);
+            height: parent.height - 2px;
+            border-radius: 1px;
+            background: root.dash;
+        }
+    }
 }
 
 // The seek line, between the time and the length: 4 px, 6 px while hovered, with round ends;
@@ -59,7 +89,7 @@ export component SeekLine inherits Rectangle {
     // The rail's colour, and the colour a mark is cut out in (the surface's): the bar's on the
     // cover's field (`BarField`).
     in property <color> rail: Theme.track;
-    in property <color> cut: Theme.float-bar;
+    in property <color> cut: Theme.bar-cut;
     property <bool> can-seek: Player.has-track && Player.duration-s > 0;
     out property <bool> dragging: ta.pressed && self.can-seek;
     property <bool> active: (ta.has-hover || self.dragging) && self.can-seek;
@@ -126,33 +156,35 @@ export component SeekLine inherits Rectangle {
     // accent once played and a pale track colour ahead. A mark is `min-mark` long at least,
     // from the line's start or to its end when the span touches one, else centred on it
     // (`bar::silence_end` hits them the same way, to within a pixel). A song's marks fade in together when they
-    // arrive. Rectangles rather than a tiled image: a dozen or so per mark, drawn only
-    // while there are marks, with no asset or image shader.
+    // arrive. Unplayed dashes are rendered statically and played dashes sit in a single clipped
+    // overlay of width `root.width * root.shown`, avoiding up to 120 per-dash bindings every tick.
     Rectangle {
         opacity: Player.silences.length > 0 ? 1 : 0;
         visible: self.opacity > 0;
+        y: root.mid - self.height / 2;
+        height: root.thickness + 2px;
+        animate height { duration: Theme.t-hover; }
         animate opacity { duration: Theme.fading ? 150ms : 0ms; easing: Curves.ease-out; }
-        for s in Player.silences: Rectangle {
-            // On whole pixels, so the line doesn't show a fringe at the cuts.
-            property <length> from: round(root.width * s.start / 1px) * 1px;
-            property <length> to: round(root.width * s.end / 1px) * 1px;
-            property <bool> short: self.to - self.from < root.min-mark;
-            x: !self.short ? self.from : (s.start <= 0 ? 0 : (s.end >= 1 ? self.to - root.min-mark : clamp(round((self.from + self.to - root.min-mark) / 2px) * 1px, 0, root.width - root.min-mark)));
-            y: root.mid - self.height / 2;
-            width: max(root.min-mark, self.to - self.from);
-            height: root.thickness + 2px;
-            border-radius: 1px;
-            background: root.cut;
-            animate height { duration: Theme.t-hover; }
-            // As many dashes as the inside holds (the last one may be cut short), within
-            // reason: the line is 600 px at most.
-            for i in min(120, ceil((self.width - 4px) / 6px)): Rectangle {
-                x: 2px + i * 6px;
-                y: 1px;
-                width: min(3px, parent.width - 2px - self.x);
-                height: parent.height - 2px;
-                border-radius: 1px;
-                background: parent.x + self.x + 1.5px < root.width * root.shown ? Theme.accent : root.dash-ahead;
+        SilenceMarks {
+            width: parent.width;
+            height: parent.height;
+            min-mark: root.min-mark;
+            cut: root.cut;
+            dash: root.dash-ahead;
+        }
+        if Player.silences.length > 0: Rectangle {
+            visible: root.shown > 0;
+            x: 0;
+            y: 0;
+            width: root.width * root.shown;
+            height: parent.height;
+            clip: true;
+            SilenceMarks {
+                width: root.width;
+                height: parent.height;
+                min-mark: root.min-mark;
+                cut: root.cut;
+                dash: Theme.accent;
             }
         }
     }
@@ -207,8 +239,11 @@ export component SeekLine inherits Rectangle {
         width: self.w;
         height: tip.preferred-height;
         border-radius: Theme.r-s;
-        background: Theme.card;
+        background: Theme.frosted ? Theme.glass-popover : Theme.card;
+        border-width: 1px;
+        border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
         drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 2px;
         drop-shadow-color: Theme.cover-shadow;
         opacity: root.active ? 1 : 0;
         visible: self.opacity > 0;
@@ -388,8 +423,11 @@ component VolumeSlider inherits Rectangle {
         width: self.w;
         height: value.preferred-height + 8px;
         border-radius: Theme.r-s;
-        background: Theme.card;
+        background: Theme.frosted ? Theme.glass-popover : Theme.card;
+        border-width: 1px;
+        border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
         drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 2px;
         drop-shadow-color: Theme.cover-shadow;
         opacity: root.tip && root.tip-shown ? 1 : 0;
         visible: self.opacity > 0;
@@ -534,6 +572,8 @@ component SpeedPill inherits Rectangle {
         width: t.preferred-width + 2 * Theme.s3;
         border-radius: self.height / 2;
         background: Theme.tonal(ta.pressed, ta.has-hover || Player.speed-open);
+        border-width: Theme.frosted ? 1px : 0px;
+        border-color: Theme.glass-pill-edge;
         accessible-role: button;
         accessible-label: @tr("Playback speed, {}", Player.speed-labels[Player.speed]);
         accessible-action-default => { Player.speed-open = true; }
@@ -570,9 +610,27 @@ export component SpeedLayer inherits Rectangle {
     in property <length> anchor;
     callback closed();
     property <bool> open: Player.speed-open;
+    property <bool> entered: false;
     changed open => {
         if self.open {
+            root.entered = false;
             keys.focus();
+            if Theme.fading {
+                enter.running = true;
+            } else {
+                root.entered = true;
+            }
+        } else {
+            enter.running = false;
+            root.entered = false;
+        }
+    }
+    enter := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.entered = true;
         }
     }
     function close() {
@@ -591,19 +649,34 @@ export component SpeedLayer inherits Rectangle {
         }
     }
     Rectangle {
+        property <length> dy: root.entered ? 0px : Theme.nudge;
         width: chips.preferred-width + 2 * Theme.s4;
         height: 2 * Theme.s4 + 20px + Theme.s3 + chips.height;
         x: max(8px, min(root.anchor - self.width / 2, root.width - self.width - 8px));
-        y: root.bottom - Theme.s2 - self.height;
+        y: root.bottom - Theme.s2 - self.height + self.dy;
         border-radius: Theme.r-l;
-        background: Theme.panel;
+        backdrop-blur: Theme.glass-blur;
+        background: Theme.frosted ? Theme.glass-popover : Theme.panel;
         border-width: 1px;
-        border-color: Theme.card-edge;
+        border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
+        opacity: root.entered ? 1 : 0;
+        transform-scale: root.entered ? 1 : (Theme.moving ? 0.98 : 1);
+        animate opacity, transform-scale, dy { duration: root.entered ? Theme.t-menu : 0ms; easing: Curves.ease-out; }
         drop-shadow-blur: 24px;
         drop-shadow-offset-y: 8px;
         drop-shadow-color: Theme.cover-shadow;
         accessible-role: list;
         accessible-label: @tr("Playback speed");
+        Rectangle {
+            visible: Theme.frosted;
+            x: 1px;
+            y: 1px;
+            width: max(0px, parent.width - 2px);
+            height: max(0px, parent.height - 2px);
+            border-radius: max(0px, parent.border-radius - 1px);
+            border-width: 1px;
+            border-color: Theme.glass-rim;
+        }
         // Swallows clicks on the panel's padding.
         TouchArea { }
         keys := FocusScope {
@@ -725,9 +798,27 @@ export component VolumeLayer inherits Rectangle {
     in property <length> anchor;
     callback closed();
     property <bool> open: Frame.volume-open;
+    property <bool> entered: false;
     changed open => {
         if self.open {
+            root.entered = false;
             keys.focus();
+            if Theme.fading {
+                enter.running = true;
+            } else {
+                root.entered = true;
+            }
+        } else {
+            enter.running = false;
+            root.entered = false;
+        }
+    }
+    enter := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.entered = true;
         }
     }
     function close() {
@@ -746,17 +837,32 @@ export component VolumeLayer inherits Rectangle {
         }
     }
     Rectangle {
+        property <length> dy: root.entered ? 0px : Theme.nudge;
         width: 264px;
         height: 36px + 2 * Theme.s3;
         x: max(8px, min(root.anchor - self.width / 2, root.width - self.width - 8px));
-        y: root.bottom - Theme.s2 - self.height;
+        y: root.bottom - Theme.s2 - self.height + self.dy;
         border-radius: Theme.r-l;
-        background: Theme.panel;
+        backdrop-blur: Theme.glass-blur;
+        background: Theme.frosted ? Theme.glass-popover : Theme.panel;
         border-width: 1px;
-        border-color: Theme.card-edge;
+        border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
+        opacity: root.entered ? 1 : 0;
+        transform-scale: root.entered ? 1 : (Theme.moving ? 0.98 : 1);
+        animate opacity, transform-scale, dy { duration: root.entered ? Theme.t-menu : 0ms; easing: Curves.ease-out; }
         drop-shadow-blur: 24px;
         drop-shadow-offset-y: 8px;
         drop-shadow-color: Theme.cover-shadow;
+        Rectangle {
+            visible: Theme.frosted;
+            x: 1px;
+            y: 1px;
+            width: max(0px, parent.width - 2px);
+            height: max(0px, parent.height - 2px);
+            border-radius: max(0px, parent.border-radius - 1px);
+            border-width: 1px;
+            border-color: Theme.glass-rim;
+        }
         // Swallows clicks on the panel's padding.
         TouchArea { }
         keys := FocusScope {
@@ -912,15 +1018,41 @@ export component BottomBar inherits Rectangle {
     // window passes Now playing's own clock (app.slint's `np-k`), so the bar turns with it.
     in property <float> card-k: Frame.full-page ? 1 : 0;
     border-radius: Theme.see-through ? Theme.page-layer-r + (Theme.r-xl - Theme.page-layer-r) * root.card-k : Theme.r-xl;
-    drop-shadow-blur: 24px;
+    drop-shadow-blur: 14px;
     drop-shadow-offset-y: 4px;
-    drop-shadow-color: Theme.see-through ? Theme.cover-shadow.transparentize(1 - root.card-k) : Theme.cover-shadow;
+    drop-shadow-color: Theme.frosted || (Theme.see-through && root.card-k <= 0) ? transparent : (Theme.see-through ? Theme.bar-shadow.transparentize(1 - root.card-k) : Theme.bar-shadow);
     // The flat colour fades from song to song, but not on Now playing: there it takes the
     // card's tint, which changes with the song in one frame with the page's field
     // (`src/pages/now_playing/landing.rs`). On the field there's none, at once.
     property <color> flat: Theme.float-bar;
     animate flat { duration: Frame.full-page ? 0ms : Theme.t-colour; }
-    background: Theme.see-through ? (BarField.on ? Theme.page-layer.transparentize(root.card-k) : Theme.page-layer.mix(root.flat, 1 - root.card-k)) : (BarField.on ? transparent : root.flat);
+    background: Theme.frosted ? transparent : (Theme.see-through ? (BarField.on ? Theme.page-layer.transparentize(root.card-k) : Theme.page-layer.mix(root.flat, 1 - root.card-k)) : (BarField.on ? Theme.bar-cut : root.flat));
+
+    // Frosted glass backdrop (Calm Glass):
+    // - Solid off Now playing: cached-backdrop marker (border-color #00000001, border-width =
+    //   blur radius) handled by the Skia renderer so seek-bar ticks don't re-blur the bar.
+    // - Mica / Mica Alt off Now playing: airy translucent glass preserving DWM wallpaper tint
+    //   without wasting Skia blur on transparent pixels.
+    // - Now playing: translucent glass over the already blurred ambient cover field.
+    Rectangle {
+        visible: Theme.frosted && !Theme.see-through && !Frame.full-page;
+        border-radius: root.border-radius;
+        border-width: Theme.glass-blur;
+        border-color: #00000001;
+        background: Theme.glass-bar;
+    }
+    Rectangle {
+        visible: Theme.frosted && (Theme.see-through || Frame.full-page);
+        border-radius: root.border-radius;
+        background: Theme.see-through ? Theme.glass-bar-mica.mix(Theme.glass-bar, 1 - root.card-k) : Theme.glass-bar;
+    }
+    // Subtle cover tint wash over the frosted bar while the accent follows the cover.
+    Rectangle {
+        visible: Theme.frosted;
+        border-radius: root.border-radius;
+        background: Theme.glass-bar-tint;
+        animate background { duration: Theme.t-colour; }
+    }
 
     // The song's cover field (`BarField`), the slice of Now playing's that lies under the bar
     // there, so going to Now playing changes nothing in it: its two ends clip round, each `2r`
@@ -969,17 +1101,28 @@ export component BottomBar inherits Rectangle {
     }
     // On a backdrop, the cover's colour over the layer (`Theme.bar-tint`), fading with it.
     Rectangle {
-        visible: root.card-k < 1;
+        visible: !Theme.frosted && root.card-k < 1;
         border-radius: root.border-radius;
         background: Theme.bar-tint;
         opacity: 1 - root.card-k;
         animate background { duration: Theme.t-colour; }
     }
-    // The bar's 1 px edge, over the field.
+    // The bar's 1 px edge, over the field or glass.
     Rectangle {
         border-radius: root.border-radius;
         border-width: 1px;
-        border-color: BarField.on ? Theme.on-field-edge : (Theme.bar-layer ? Theme.page-layer-edge : Theme.card-edge);
+        border-color: Theme.frosted ? Theme.glass-edge : (BarField.on ? Theme.on-field-edge : (Theme.bar-layer ? Theme.page-layer-edge : Theme.card-edge));
+    }
+    // Seamless inner optical catch-light rim curving around the frosted glass bar.
+    Rectangle {
+        visible: Theme.frosted;
+        x: 1px;
+        y: 1px;
+        width: max(0px, parent.width - 2px);
+        height: max(0px, parent.height - 2px);
+        border-radius: max(0px, root.border-radius - 1px);
+        border-width: 1px;
+        border-color: Theme.glass-rim;
     }
 
     // The wheel over the bar sets the volume, as over the slider, wherever nothing in the bar
@@ -1230,9 +1373,9 @@ export component BottomBar inherits Rectangle {
         width: 136px;
         height: 32px;
         border-radius: Theme.r-s;
-        background: Theme.card;
+        background: Theme.frosted ? Theme.glass-popover : Theme.card;
         border-width: 1px;
-        border-color: Theme.card-edge;
+        border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
         drop-shadow-blur: 8px;
         drop-shadow-offset-y: 2px;
         drop-shadow-color: Theme.cover-shadow;

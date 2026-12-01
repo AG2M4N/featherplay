@@ -375,6 +375,22 @@ impl Ctx {
         }
     }
 
+    /// Removes `page` from Back/Forward history (and leaves it if it is currently shown).
+    pub fn drop_page(self: &Rc<Self>, page: &Page) {
+        let (moved, can_back, can_forward) = {
+            let mut h = self.history.borrow_mut();
+            let moved = h.drop_page(page);
+            (moved, h.can_back(), h.can_forward())
+        };
+        if moved {
+            self.show_current();
+        } else if let Some(ui) = self.window() {
+            let nav = ui.global::<Nav>();
+            nav.set_can_back(can_back);
+            nav.set_can_forward(can_forward);
+        }
+    }
+
     /// Whether the page opening is one Back or Forward moved to: it may show what it showed
     /// when it was left (`pages::ahead`).
     pub fn revisiting(&self) -> bool {
@@ -411,6 +427,7 @@ impl Ctx {
         if !memory::is_hidden() {
             self.covers.show(Some(page.kind()));
         }
+        crate::pages::content::release_other_pages(Some(page.kind()));
         // The rows the last page showed are no longer resolved ahead.
         prepare::page_changed(self);
         pages::open(self, &page);
@@ -842,7 +859,7 @@ fn restore_pending(window: &dyn NativeWindow) {
 /// unless the setting picks the processor; the processor too when the GPU can't make the
 /// window a surface (`gpu_fell_back`). A perf-harness build reads another of Slint's renderer
 /// names from `FEATHERPLAY_RENDERER`, for measuring.
-fn renderer_name(setting: featherplay_store::Renderer, start: Start) -> String {
+fn renderer_name(setting: featherplay_store::Renderer, warm_effects: bool, start: Start) -> String {
     set_renderer(setting);
     i_slint_renderer_skia::on_gpu_fallback(gpu_fell_back);
     i_slint_renderer_skia::on_drawing(drawn_with);
@@ -858,6 +875,7 @@ fn renderer_name(setting: featherplay_store::Renderer, start: Start) -> String {
     // until shown).
     if cfg!(feature = "gpu") && setting == featherplay_store::Renderer::Gpu && start != Start::Tray
     {
+        i_slint_renderer_skia::warm_visual_effects(warm_effects);
         i_slint_renderer_skia::prepare_gpu();
     }
     if cfg!(feature = "gpu") {
@@ -899,6 +917,9 @@ thread_local! {
 /// Settings › Window › Performance says so.
 pub fn drawn_with(adapter: Option<&str>) {
     DRAWN_WITH.set(adapter.map(adapter_label));
+    if adapter.is_some() {
+        crate::memory::gpu_rebuilt();
+    }
     crate::backdrop::clear_under();
     // On the GPU, covers decoded from now on are kept once, as textures (the renderer's
     // change 40); any whose texture was lost before it could be read back are decoded again.
@@ -910,8 +931,14 @@ pub fn drawn_with(adapter: Option<&str>) {
         crate::mini::cover_again(&ctx);
         crate::pages::home::cover_again(&ctx);
     }
-    if let Some(ui) = Ctx::get().and_then(|ctx| ctx.window()) {
-        show_drawing(&ui.global::<crate::ui::SettingsData>());
+    if let Some(ctx) = Ctx::get()
+        && let Some(ui) = ctx.window()
+    {
+        show_drawing_for_page(
+            &ui.global::<crate::ui::SettingsData>(),
+            ctx.current_page() == Page::Settings,
+        );
+        crate::backdrop::sync_visual_effects(&ui);
     }
 }
 
@@ -923,11 +950,16 @@ pub fn draws_on_gpu() -> bool {
 /// Settings' status line: what drew the main window last, by its name: the graphics card's,
 /// or the processor's.
 pub(crate) fn show_drawing(data: &crate::ui::SettingsData) {
+    show_drawing_for_page(data, true);
+}
+
+fn show_drawing_for_page(data: &crate::ui::SettingsData, on_settings: bool) {
     DRAWN_WITH.with_borrow(|adapter| {
         data.set_gpu_drawing(adapter.is_some());
         let name = match adapter {
             Some(adapter) => adapter.clone(),
-            None => processor_label(),
+            None if on_settings => processor_label(),
+            None => String::new(),
         };
         data.set_drawing_adapter(name.into());
     });
@@ -1004,15 +1036,22 @@ pub fn run(opts: Options, app: AppOptions) -> ExitCode {
     // Before the GPU's thread compiles its first shader (`renderer_name`).
     #[cfg(all(windows, feature = "gpu"))]
     featherplay_platform::shader_cache::set_dir(paths.cache.join("shaders"));
-    // The controller loads them too. The UI thread reads them once, here: the renderer, the
-    // hotkeys, and the language before the controller shows any string; the window's part
-    // follows in `settings::init`, from this copy.
+    // Read once here and cloned into the controller: the renderer, the hotkeys, and the
+    // language before the controller shows any string; the window's part follows in
+    // `settings::init`, from this copy.
     let settings = Settings::load(&paths);
+    if let Err(e) = featherplay_proxy::set_custom(&settings.proxy) {
+        log!("proxy: stored proxy setting ignored: {e}");
+    }
     let start = crate::autostart::Start::new(app.autostart, settings.start_in_tray);
     // Before anything posts to the event loop.
     if let Err(e) = slint::BackendSelector::new()
         .backend_name("winit".into())
-        .renderer_name(renderer_name(settings.renderer, start))
+        .renderer_name(renderer_name(
+            settings.renderer,
+            settings.frosted_glass || settings.lyrics_effects,
+            start,
+        ))
         .with_winit_window_attributes_hook(|attrs| {
             crate::autostart::window_attributes(popup::window_attributes(attrs))
         })
@@ -1088,11 +1127,12 @@ pub fn run(opts: Options, app: AppOptions) -> ExitCode {
     // A browser sign-in's temporary profile a crash or a kill left behind, in the
     // background.
     crate::pages::sign_in::sweep_browser_profiles(&paths.cache);
+    let controller_settings = settings.clone();
     let handle = runtime.handle().clone();
     let controller = match std::thread::Builder::new()
         .name("featherplay-controller".into())
         .spawn(move || {
-            let code = handle.block_on(run_controller(opts, link));
+            let code = handle.block_on(run_controller(opts, link, controller_settings));
             // Startup failed, or Quit / Ctrl+C: the session is saved, close the UI.
             closing();
             shell::quit();
@@ -1250,6 +1290,9 @@ fn run_window(
         if let Some(ui) = weak.upgrade() {
             crate::title_bar::install(&ui, handle);
             crate::backdrop::install(&ui, &*native, crate::pages::settings::backdrop());
+            ui.global::<Frame>()
+                .set_contrast(window::contrast().is_some());
+            crate::backdrop::sync_visual_effects(&ui);
             c.set_scale(ui.window().scale_factor());
             if let Err(e) = chrome::set_icon(handle, ui.window().scale_factor()) {
                 log!("window icon: {e}");
@@ -1288,7 +1331,8 @@ fn run_window(
         let was_minimised = Rc::new(Cell::new(false));
         let watched = window::when_minimised(handle, move |minimised| {
             let parked = parked.clone();
-            let restored = !minimised && was_minimised.replace(minimised);
+            let was = was_minimised.replace(minimised);
+            let restored = !minimised && was;
             // Back on screen: before its first frame, in this WM_SIZE (`memory::restored`).
             if restored
                 && let Some(ctx) = parked.upgrade()
@@ -1356,8 +1400,11 @@ fn run_window(
                 if let Err(e) = chrome::set_icon(handle, ui.window().scale_factor()) {
                     log!("window icon: {e}");
                 }
-                // Transparency effects switched in Windows come with it too.
+                // Transparency effects or contrast theme switched in Windows come with it too.
+                ui.global::<Frame>()
+                    .set_contrast(window::contrast().is_some());
                 crate::backdrop::apply(&ui, Some(&*native), crate::pages::settings::backdrop());
+                crate::backdrop::sync_visual_effects(&ui);
             },
             move || {
                 if let Some(ui) = mode.upgrade() {
@@ -1411,8 +1458,8 @@ fn run_window(
     res
 }
 
-async fn run_controller(opts: Options, link: UiLink) -> ExitCode {
-    match Controller::start(opts, link).await {
+async fn run_controller(opts: Options, link: UiLink, settings: Settings) -> ExitCode {
+    match Controller::start(opts, link, Some(settings)).await {
         Ok(c) => {
             c.run().await;
             ExitCode::SUCCESS

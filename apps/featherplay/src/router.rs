@@ -272,6 +272,28 @@ impl History {
         self.back.push(current);
         true
     }
+
+    /// Removes every occurrence of `target` from Back, Forward and the current page (leaving
+    /// Back/Forward without adjacent duplicates). Returns `true` if the current page changed.
+    pub fn drop_page(&mut self, target: &Page) -> bool {
+        self.back.retain(|p| p != target);
+        self.back.dedup();
+        self.forward.retain(|p| p != target);
+        self.forward.dedup();
+        let moved = if &self.current == target {
+            self.current = self.back.pop().unwrap_or(Page::Home);
+            true
+        } else {
+            false
+        };
+        while self.back.last() == Some(&self.current) {
+            self.back.pop();
+        }
+        while self.forward.last() == Some(&self.current) {
+            self.forward.pop();
+        }
+        moved
+    }
 }
 
 #[cfg(test)]
@@ -394,5 +416,22 @@ mod tests {
         h.forward();
         h.forward();
         assert_eq!(h.current().query(), Some("moby"));
+    }
+
+    #[test]
+    fn drop_page_removes_entries_from_history_and_leaves_current() {
+        let mut h = History::new(Page::Home);
+        h.push(Page::Stats);
+        h.push(Page::Settings);
+        assert!(!h.drop_page(&Page::Stats));
+        assert!(h.back());
+        assert_eq!(h.current(), &Page::Home, "Stats skipped in Back");
+        assert!(h.forward());
+        assert_eq!(h.current(), &Page::Settings);
+
+        h.push(Page::Stats);
+        assert!(h.drop_page(&Page::Stats));
+        assert_eq!(h.current(), &Page::Settings, "leaves Stats when current");
+        assert!(!h.can_forward());
     }
 }

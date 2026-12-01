@@ -133,6 +133,22 @@ export global LyricsData {
     in property <bool> lrclib: true;
     // Lyrictified and Unison are asked too (Settings' "Lyrics timed by the word").
     in property <bool> word-timed;
+    // Soft glow on sung words and depth-of-field blur on surrounding lines (Settings › Lyrics
+    // › Lyrics glow and depth): on while the setting is on and the graphics card draws.
+    in property <bool> effects: false;
+    // Currently inside a >= 10 s instrumental / non-lyric break while playing synced lyrics:
+    // the lines fade out until the mouse moves over them or vocals are about to return.
+    in property <bool> instrumental: false;
+    // Past the active line in a >= 10 s instrumental break (including its short lead-in before
+    // the next line starts): keeps the previous line from re-lighting, glowing or blurring.
+    in property <bool> instrumental-gap: false;
+    // The `current` index Rust computed `instrumental` / `instrumental-gap` for (-2 when unset),
+    // so callers stepping `current` directly never leave another line stuck faded.
+    in property <int> instrumental-line: -2;
+    out property <bool> in-instrumental: self.state == LyricsState.synced && self.instrumental
+        && (self.instrumental-line == -2 || self.current == self.instrumental-line);
+    out property <bool> in-gap: self.state == LyricsState.synced && self.instrumental-gap
+        && (self.instrumental-line == -2 || self.current == self.instrumental-line);
     // Lyrictified or Unison may still answer for the lines showing (Rust's lookup, up to its
     // 15 s): nobody says yet that they have no timing by the word.
     in property <bool> words-pending;
@@ -331,7 +347,8 @@ component LyricSyllable inherits Rectangle {
         wrap: no-wrap;
         overflow: clip;
     }
-    if root.playing && root.fill > 0: Rectangle {
+    if root.playing: Rectangle {
+        visible: root.fill > 0;
         x: 0;
         width: root.width * root.fill;
         height: root.height;
@@ -350,6 +367,31 @@ component LyricSyllable inherits Rectangle {
             stroke: root.heavy ? self.color : transparent;
             stroke-width: 0.35px;
         }
+    }
+}
+
+// One sung piece inside the active line's unified back-layer glow buffer: plain unblurred
+// glyphs in `glow-color` (feathered across the sweeping edge while `0 < fill < 1`), blurred
+// once as a single line by the parent group-glow container.
+component LyricGlowSyllable inherits Rectangle {
+    in property <string> text;
+    in property <length> size;
+    in property <float> fill;
+    in property <color> glow-color;
+    width: glyph.preferred-width;
+    height: glyph.preferred-height;
+    property <float> p1: max(0, root.fill - 0.14);
+    property <float> p2: min(1, root.fill + 0.10);
+    property <color> gc: root.glow-color.transparentize(1 - clamp(root.fill * 2.2, 0, 1));
+    property <brush> gc-solid: self.gc;
+    glyph := Display {
+        visible: root.fill > 0;
+        text: root.text;
+        font-size: root.size;
+        font-weight: Theme.lyric-weight;
+        color: root.fill >= 1 ? root.gc-solid : @linear-gradient(90deg, root.gc 0%, root.gc root.p1 * 100%, transparent root.p2 * 100%);
+        wrap: no-wrap;
+        overflow: clip;
     }
 }
 
@@ -373,6 +415,9 @@ component LyricLine inherits Rectangle {
     // The English is on its way: a bar stands in for it.
     in property <bool> waiting;
     in property <int> level: 1;
+    // Matches `LyricsData.current` even when `no-focus` suppresses active styling (gap / break),
+    // so the list still tracks scroll position when seeking directly into a break.
+    in property <bool> current-line: false;
     in property <bool> plain;
     in property <length> size;
     // The pointer moved onto this line since the lines last glided (`SyncedLines.hot`): a
@@ -382,9 +427,15 @@ component LyricLine inherits Rectangle {
     in property <float> reveal: 1;
     // The line is on screen: hidden, its colour steps at once (nothing animates out of sight).
     in property <bool> on-screen: true;
+    // Line distance from the current line (0 while current or before the first line), and
+    // whether depth-of-field blur is temporarily lifted (hover or manual scroll).
+    in property <int> distance: 0;
+    in property <bool> unblur: false;
     callback clicked();
     // The pointer moved over this line, to this point (window coordinates).
     callback pointer-moved(length, length);
+    // The pointer entered or left this line (`SyncedLines` clears depth-of-field blur).
+    callback hovered-changed(bool);
     property <bool> gap: root.text == "";
     property <bool> live: !root.gap && !root.plain;
     // A verse break: a little more than the gap between lines.
@@ -396,7 +447,10 @@ component LyricLine inherits Rectangle {
     property <int> level-at: root.level;
     property <int> lit: 1;
     changed level-at => { root.lit = root.level-at; }
-    init => { root.lit = root.level; }
+    init => {
+        root.lit = root.level;
+        root.dof-set = root.target-dof;
+    }
     // The line's level eases on its own; the toggle's fade is applied over it, every frame.
     property <color> ink: root.plain || root.lit == 0 ? LyricsData.ink.current : (root.lit < 0 ? LyricsData.ink.past : LyricsData.ink.next);
     animate ink { duration: root.on-screen ? Theme.t-line : 0ms; easing: Curves.ease-out; }
@@ -424,18 +478,42 @@ component LyricLine inherits Rectangle {
     }
     property <length> shift: root.lagged - root.scroll;
     // Animated as a private property: a root animating a public one is copied into each use.
-    property <brush> ground: !root.live ? transparent : Theme.panel-state(ta.pressed, ta.has-hover && root.hot);
+    property <brush> ground: !root.live || root.reveal <= 0 ? transparent : Theme.panel-state(ta.pressed, ta.has-hover && root.hot);
     animate ground { duration: Theme.t-hover; }
-    // The line playing is drawn at full size and the others a little smaller, eased with the
-    // scroll and rippling with it. It scales what is
+    // The line playing is drawn at full size (with a gentle lift when effects are on) and the
+    // others a little smaller, eased with the scroll and rippling with it. It scales what is
     // drawn, never the type's size, so a line becoming current doesn't wrap again; it scales
     // from the text's left edge, which stays where it is. Plain lyrics are all one size.
-    property <float> zoom: root.live && root.lit != 0 ? Theme.lyric-rest-scale : 1.0;
+    property <float> zoom: root.live ? (root.lit != 0 ? Theme.lyric-rest-scale : (LyricsData.effects && Theme.moving ? 1.015 : 1.0)) : 1.0;
     animate zoom {
         duration: root.on-screen ? Theme.t-follow : 0ms;
         delay: root.on-screen ? root.lag : 0ms;
         easing: Curves.lyric;
     }
+    // Depth-of-field group text blur on surrounding lines; clears smoothly on hover or
+    // manual scroll. `dof-set` compares values via its `changed` handler (like `level-at -> lit`)
+    // so lines staying at distance >= 3 never dirty `dof-blur` when `current` advances.
+    property <length> target-dof: (!root.live || !LyricsData.effects || root.unblur || root.lit == 0 || root.distance <= 0) ? 0px : (root.distance == 1 ? 1.4px : (root.distance == 2 ? 2.4px : 3.4px));
+    property <length> dof-set: 0px;
+    changed target-dof => { root.dof-set = root.target-dof; }
+    property <length> dof-blur: root.dof-set;
+    animate dof-blur {
+        duration: root.on-screen && Theme.fading ? 220ms : 0ms;
+        easing: Curves.ease-out;
+    }
+    // While blurred, `reveal` is applied by the outer group-blur `Opacity`, keeping the cached
+    // blurred line texture valid across reveal and instrumental fade-outs.
+    property <float> text-reveal: root.dof-blur > 0px ? 1.0 : root.reveal;
+    // Sung-word bloom strength (faded smoothly on line transition; tracks `reveal` directly
+    // during toggle and instrumental fades without lagging behind it), colour, and Gaussian sigma.
+    property <float> glow-active: (root.live && root.lit == 0 && LyricsData.effects) ? 1 : 0;
+    animate glow-active {
+        duration: root.on-screen && Theme.fading ? 260ms : 0ms;
+        easing: Curves.ease-out;
+    }
+    property <float> glow-k: root.on-screen ? root.glow-active * root.reveal : 0;
+    property <color> glow-color: Theme.lyric-glow;
+    property <length> glow-sigma: Theme.dark ? 8.5px : 5.0px;
     accessible-role: button;
     accessible-enabled: root.live;
     accessible-label: root.text
@@ -452,104 +530,204 @@ component LyricLine inherits Rectangle {
             border-radius: Theme.r-m;
             background: root.ground;
         }
-        // Under the line, plain text in its ink, so it lights up with it: the romanization in
-        // 400, then the English in 600, both at `LyricsData.extra-size`, `s1` apart. While the
-        // English is on its way (`waiting`), a bar holds its place, so nothing jumps when it lands.
-        lay := VerticalLayout {
-            padding-left: Theme.s3;
-            padding-right: Theme.s3;
-            // A sixth of the type above and below: the lines keep their spacing at any size.
-            padding-top: root.size / 6;
-            padding-bottom: root.size / 6;
-            spacing: Theme.s1;
-            // Timed by the word: the words flow and wrap as the text would, a space between
-            // them, and each piece lights up as it is sung. Only the line playing reads the
-            // clock, so only its pieces are drawn again as it runs.
-            // A flexbox doesn't know its height for the width it'll get (it reports the height
-            // of a narrow one), so the line is as tall as the words lay out: the last word's
-            // bottom once they are placed, and until then the rows the same text takes
-            // wrapped at this width (`guess`).
-            if !root.gap && root.words.length > 0: Rectangle {
-                height: root.flow-h > 0 ? root.flow-h : guess.preferred-height;
-                guess := Display {
-                    visible: false;
-                    width: parent.width;
-                    text: root.text;
-                    font-size: root.size;
-                    font-weight: Theme.lyric-weight;
-                    wrap: word-wrap;
-                }
-                FlexboxLayout {
-                    spacing-horizontal: 0px;
-                    spacing-vertical: 0px;
-                    cross-axis-alignment: CrossAxisAlignment.start;
-                    for word[wi] in root.words: HorizontalLayout {
-                        // The space after the word is its own room at its end, not an element.
-                        padding-right: word.space ? root.space : 0px;
-                        changed y => { root.flowed(wi, self.y + self.height); }
-                        changed height => { root.flowed(wi, self.y + self.height); }
-                        for part in word.parts: LyricSyllable {
-                            text: part.text;
-                            size: root.size;
-                            ink: root.ink;
-                            quiet: root.quiet;
-                            playing: root.lit == 0;
-                            fill: root.lit == 0 ? clamp((LyricsData.progress - part.start) / max(part.end - part.start, 1), 0, 1) : 1;
-                            reveal: root.reveal;
-                            heavy: root.heavy;
+        // Group text blur wrapper for depth-of-field on inactive lines (0×0 sentinel with
+        // `border-radius: 0px`, zero-cost passthrough on the active line where `dof-blur == 0px`).
+        Rectangle {
+            x: -12px;
+            y: -12px;
+            width: parent.width + 24px;
+            height: parent.height + 24px;
+            opacity: root.dof-blur > 0px ? root.reveal * 0.9999 : 1.0;
+            Rectangle {
+                width: 0px;
+                height: 0px;
+                border-width: root.dof-blur;
+                border-color: #00000001;
+                border-radius: 0px;
+            }
+            Rectangle {
+                background: rgba(0, 0, 0, 0 * root.dof-blur / 1px);
+            }
+            // Under the line, plain text in its ink, so it lights up with it: the romanization in
+            // 400, then the English in 600, both at `LyricsData.extra-size`, `s1` apart. While the
+            // English is on its way (`waiting`), a bar holds its place, so nothing jumps when it lands.
+            lay := VerticalLayout {
+                x: 12px;
+                y: 12px;
+                width: parent.width - 24px;
+                height: parent.height - 24px;
+                padding-left: Theme.s3;
+                padding-right: Theme.s3;
+                // A sixth of the type above and below: the lines keep their spacing at any size.
+                padding-top: root.size / 6;
+                padding-bottom: root.size / 6;
+                spacing: Theme.s1;
+                // Timed by the word: the words flow and wrap as the text would, a space between
+                // them, and each piece lights up as it is sung. Only the line playing reads the
+                // clock, so only its pieces are drawn again as it runs.
+                // A flexbox doesn't know its height for the width it'll get (it reports the height
+                // of a narrow one), so the line is as tall as the words lay out: the last word's
+                // bottom once they are placed, and until then the rows the same text takes
+                // wrapped at this width (`guess`).
+                if !root.gap && root.words.length > 0: Rectangle {
+                    height: root.flow-h > 0 ? root.flow-h : guess.preferred-height;
+                    guess := Display {
+                        visible: false;
+                        width: parent.width;
+                        text: root.text;
+                        font-size: root.size;
+                        font-weight: Theme.lyric-weight;
+                        wrap: word-wrap;
+                    }
+                    // Unified back-layer glow: all sung pieces paint unblurred into one line
+                    // buffer and blur once strictly behind the crisp foreground glyphs.
+                    if root.glow-k > 0: Rectangle {
+                        x: -32px;
+                        y: -32px;
+                        width: parent.width + 64px;
+                        height: parent.height + 64px;
+                        // Keep strictly below 1.0 so Slint always routes through `visit_opacity`
+                        // even once `glow-k` settles at 1.0.
+                        opacity: root.glow-k * 0.9999;
+                        Rectangle {
+                            width: 0px;
+                            height: 0px;
+                            border-width: root.glow-sigma;
+                            border-color: #00000001;
+                            border-radius: 1px;
+                        }
+                        Rectangle {
+                            background: rgba(0, 0, 0, 0 * (root.on-screen && root.lit == 0 ? LyricsData.progress : 0));
+                        }
+                        Rectangle {
+                            x: 32px;
+                            y: 32px;
+                            width: parent.width - 64px;
+                            height: parent.height - 64px;
+                            FlexboxLayout {
+                                spacing-horizontal: 0px;
+                                spacing-vertical: 0px;
+                                cross-axis-alignment: CrossAxisAlignment.start;
+                                for word in root.words: HorizontalLayout {
+                                    padding-right: word.space ? root.space : 0px;
+                                    for part in word.parts: LyricGlowSyllable {
+                                        text: part.text;
+                                        size: root.size;
+                                        fill: root.on-screen && root.lit == 0 ? clamp((LyricsData.progress - part.start) / max(part.end - part.start, 1), 0, 1) : (root.lit < 0 ? 1 : 0);
+                                        glow-color: root.glow-color;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    FlexboxLayout {
+                        spacing-horizontal: 0px;
+                        spacing-vertical: 0px;
+                        cross-axis-alignment: CrossAxisAlignment.start;
+                        for word[wi] in root.words: HorizontalLayout {
+                            // The space after the word is its own room at its end, not an element.
+                            padding-right: word.space ? root.space : 0px;
+                            changed y => { root.flowed(wi, self.y + self.height); }
+                            changed height => { root.flowed(wi, self.y + self.height); }
+                            for part in word.parts: LyricSyllable {
+                                text: part.text;
+                                size: root.size;
+                                ink: root.ink;
+                                quiet: root.quiet;
+                                playing: root.lit == 0;
+                                fill: root.on-screen && root.lit == 0 ? clamp((LyricsData.progress - part.start) / max(part.end - part.start, 1), 0, 1) : (root.lit < 0 ? 1 : 0);
+                                reveal: root.text-reveal;
+                                heavy: root.heavy;
+                            }
                         }
                     }
                 }
-            }
-            if !root.gap && root.words.length == 0: Display {
-                text: root.text;
-                font-size: root.size;
-                font-weight: Theme.lyric-weight;
-                color: root.ink.transparentize(1 - root.reveal);
-                wrap: word-wrap;
-                overflow: clip;
-                // On the light tint the line playing is a touch heavier too, dark text on a light
-                // ground reading thinner than light on deep: a hairline of its own colour round
-                // its glyphs, which changes no metrics, so it never re-wraps. It takes the line's
-                // easing colour; transparent, on the other lines and in the dark theme, it isn't
-                // drawn.
-                stroke: root.heavy ? self.color : transparent;
-                stroke-width: 0.35px;
-            }
-            if !root.gap && root.romanization != "": Body {
-                text: root.romanization;
-                font-size: LyricsData.extra-size;
-                color: root.ink.transparentize(1 - root.reveal);
-                wrap: word-wrap;
-                overflow: clip;
-            }
-            if !root.gap && root.translation != "": Body {
-                text: root.translation;
-                font-size: LyricsData.extra-size;
-                font-weight: 600;
-                color: root.ink.transparentize(1 - root.reveal);
-                wrap: word-wrap;
-                overflow: clip;
-            }
-            if !root.gap && root.translation == "" && root.waiting: Rectangle {
-                height: LyricsData.extra-size * 1.375;
-                Rectangle {
-                    x: 0;
-                    // Roughly the English's width: more per character of another script than
-                    // of a Latin one.
-                    width: min(parent.width, root.text.character-count * LyricsData.extra-size * (LyricsData.has-non-latin ? 1.6 : 0.5));
-                    height: 12px;
-                    border-radius: Theme.r-s;
-                    background: Theme.panel-skeleton.transparentize(1 - root.reveal);
+                if !root.gap && root.words.length == 0: Rectangle {
+                    height: main-line.preferred-height;
+                    if root.glow-k > 0: Rectangle {
+                        x: -32px;
+                        y: -32px;
+                        width: parent.width + 64px;
+                        height: parent.height + 64px;
+                        // Keep strictly below 1.0 so Slint always routes through `visit_opacity`
+                        // even once `glow-k` settles at 1.0.
+                        opacity: root.glow-k * 0.9999;
+                        Rectangle {
+                            width: 0px;
+                            height: 0px;
+                            border-width: root.glow-sigma;
+                            border-color: #00000001;
+                            border-radius: 1px;
+                        }
+                        Display {
+                            x: 32px;
+                            y: 32px;
+                            width: parent.width - 64px;
+                            height: parent.height - 64px;
+                            text: root.text;
+                            font-size: root.size;
+                            font-weight: Theme.lyric-weight;
+                            color: root.glow-color;
+                            wrap: word-wrap;
+                            overflow: clip;
+                        }
+                    }
+                    main-line := Display {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text: root.text;
+                        font-size: root.size;
+                        font-weight: Theme.lyric-weight;
+                        color: root.ink.transparentize(1 - root.text-reveal);
+                        wrap: word-wrap;
+                        overflow: clip;
+                        // On the light tint the line playing is a touch heavier too, dark text on a light
+                        // ground reading thinner than light on deep: a hairline of its own colour round
+                        // its glyphs, which changes no metrics, so it never re-wraps. It takes the line's
+                        // easing colour; transparent, on the other lines and in the dark theme, it isn't
+                        // drawn.
+                        stroke: root.heavy ? self.color : transparent;
+                        stroke-width: 0.35px;
+                    }
+                }
+                if !root.gap && root.romanization != "": Body {
+                    text: root.romanization;
+                    font-size: LyricsData.extra-size;
+                    color: root.ink.transparentize(1 - root.text-reveal);
+                    wrap: word-wrap;
+                    overflow: clip;
+                }
+                if !root.gap && root.translation != "": Body {
+                    text: root.translation;
+                    font-size: LyricsData.extra-size;
+                    font-weight: 600;
+                    color: root.ink.transparentize(1 - root.text-reveal);
+                    wrap: word-wrap;
+                    overflow: clip;
+                }
+                if !root.gap && root.translation == "" && root.waiting: Rectangle {
+                    height: LyricsData.extra-size * 1.375;
+                    Rectangle {
+                        x: 0;
+                        // Roughly the English's width: more per character of another script than
+                        // of a Latin one.
+                        width: min(parent.width, root.text.character-count * LyricsData.extra-size * (LyricsData.has-non-latin ? 1.6 : 0.5));
+                        height: 12px;
+                        border-radius: Theme.r-s;
+                        background: Theme.panel-skeleton.transparentize(1 - root.text-reveal);
+                    }
                 }
             }
         }
     }
     ta := TouchArea {
         y: root.shift;
-        enabled: root.live;
-        mouse-cursor: root.live ? pointer : default;
+        enabled: root.live && root.reveal > 0;
+        mouse-cursor: root.live && root.reveal > 0 ? pointer : default;
         clicked => { root.clicked(); }
+        changed has-hover => { root.hovered-changed(self.has-hover); }
         pointer-event(e) => {
             if e.kind == PointerEventKind.move {
                 root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
@@ -591,13 +769,14 @@ component LyricsCreditLink inherits Rectangle {
         accessible-role: none;
     }
     Rectangle {
-        visible: ta.has-hover;
+        visible: ta.has-hover && root.reveal > 0;
         y: parent.height - 1px;
         height: 1px;
-        background: LyricsData.ink.current;
+        background: LyricsData.ink.current.transparentize(1 - root.reveal);
     }
     ta := TouchArea {
-        mouse-cursor: pointer;
+        enabled: root.reveal > 0;
+        mouse-cursor: root.reveal > 0 ? pointer : default;
         clicked => { LyricsData.open-page(root.url); }
     }
 }
@@ -710,7 +889,7 @@ component NoLyrics inherits Rectangle {
                 width: 56px;
                 height: 56px;
                 border-radius: Theme.r-l;
-                background: root.on-panel ? Theme.panel-skeleton : Theme.card;
+                background: root.on-panel ? Theme.panel-skeleton : Theme.page-card;
                 border-width: root.on-panel ? 0px : 1px;
                 border-color: Theme.card-edge;
                 Icon {
@@ -799,6 +978,10 @@ component SyncedLines inherits Rectangle {
     in property <bool> waiting;
     // On screen. Hidden (a view kept alive out of sight), it follows the song without gliding.
     in property <bool> live: true;
+    // Whether this lyrics view should populate its lines. Hidden/closed side-panel tabs stay
+    // empty (`shown-lines: []`) so they don't materialize hundreds of `LyricLine`/`LyricSyllable`
+    // items or run `follow()` on every song/line change while inactive.
+    in property <bool> active: true;
     // In the side tab, which has no header to say the lines are timed by line: the credit
     // says it.
     in property <bool> side;
@@ -835,27 +1018,100 @@ component SyncedLines inherits Rectangle {
     property <int> hot: -1;
     property <length> pointer-x: -1px;
     property <length> pointer-y: -1px;
+    // How many lines currently report `has-hover`: > 0 clears depth-of-field blur smoothly.
+    property <int> hover-count: 0;
+    // Temporarily revealed by pointer movement while inside a >= 10 s instrumental break.
+    property <bool> peek: false;
+    // The lines shown: none while inactive or while the next song's are looked up (`LyricsView`
+    // keeps this list mounted through the lookup, under the skeleton).
+    property <[string]> shown-lines: root.active && LyricsData.state == LyricsState.synced ? LyricsData.lines : [];
+    // No line is actively sung right now (before the first line, on an empty gap line, or
+    // during a >= 10 s instrumental break and its lead-in): nothing should blur or glow.
+    property <bool> no-focus: !root.active
+        || LyricsData.current < 0
+        || root.shown-lines[LyricsData.current] == ""
+        || LyricsData.in-instrumental
+        || LyricsData.in-gap;
+    // Faded out during a >= 10 s instrumental break unless the user moved the pointer over
+    // the lyrics to peek or is manually scrolling.
+    property <bool> instrumental-hidden: root.active && LyricsData.in-instrumental && !root.peek && root.following;
+    property <float> instrumental-fade: root.instrumental-hidden ? 0 : 1;
+    animate instrumental-fade {
+        duration: root.live && Theme.fading ? (root.instrumental-hidden ? 500ms : (root.peek ? 200ms : 450ms)) : 0ms;
+        easing: root.instrumental-hidden ? Curves.ease-in-out : Curves.ease-out;
+    }
+    property <float> line-reveal: root.reveal * root.instrumental-fade;
+    property <bool> inst: LyricsData.in-instrumental;
+    changed inst => {
+        if !self.inst {
+            root.peek = false;
+            peek-hide.running = false;
+        }
+    }
+    changed instrumental-hidden => {
+        if self.instrumental-hidden {
+            root.hover-count = 0;
+            root.hot = -1;
+        }
+    }
+    property <bool> is-live: root.live;
+    changed is-live => {
+        if !self.is-live {
+            root.hover-count = 0;
+            root.peek = false;
+            peek-hide.running = false;
+        }
+    }
+    // Reset scroll/follow state on deactivation so reactivating starts clean without clobbering
+    // the newly materialized lines' `init` follow.
+    property <bool> is-active: root.active;
+    changed is-active => {
+        if !self.is-active {
+            root.following = true;
+            root.gliding = false;
+            root.hot = -1;
+            root.hover-count = 0;
+            root.peek = false;
+            peek-hide.running = false;
+            resume.running = false;
+            flick.content-y = 0;
+        }
+    }
     // Another song's lines: start from the top, following again.
     property <[string]> lines: LyricsData.lines;
     changed lines => {
+        if !root.active {
+            return;
+        }
         root.following = true;
         root.gliding = false;
         root.hot = -1;
+        root.hover-count = 0;
+        root.peek = false;
+        peek-hide.running = false;
         resume.running = false;
         flick.content-y = 0;
     }
-    // The lines shown: none while the next song's are looked up (`LyricsView` keeps this list
-    // through the lookup, under the skeleton).
-    property <[string]> shown-lines: LyricsData.state == LyricsState.synced ? LyricsData.lines : [];
+    function note-pointer(x: length, y: length) -> bool {
+        let moved = x != root.pointer-x || y != root.pointer-y;
+        root.pointer-x = x;
+        root.pointer-y = y;
+        if moved && LyricsData.in-instrumental && root.live {
+            root.peek = true;
+            peek-hide.running = true;
+            peek-hide.restart();
+        }
+        return moved;
+    }
 
     function follow(glide: bool) {
-        if !root.following || LyricsData.current < 0 {
+        if !root.active || !root.following || LyricsData.current < 0 {
             return;
         }
         let target = clamp(root.height / 3 - root.line-y - root.line-h / 2, min(0px, flick.height - flick.content-height), 0px);
         // A jump of more than the view's height (a click on a line far off) isn't a ripple:
-        // the lines would fly across the view. It lands at once.
-        root.gliding = glide && Theme.moving && root.live && abs(target - flick.content-y) < root.height;
+        // the lines would fly across the view. It lands at once. Same while faded out.
+        root.gliding = glide && Theme.moving && root.live && !root.instrumental-hidden && abs(target - flick.content-y) < root.height;
         root.back = target > flick.content-y;
         if glide {
             root.hot = -1;
@@ -891,6 +1147,21 @@ component SyncedLines inherits Rectangle {
         // line's text (an `if` in it) after the line itself, so the end `follow` clamps to
         // was short and the view stopped above the line. Place it again, at once.
         changed content-height => { root.follow(false); }
+        // Catches pointer movement anywhere over the lyrics view during an instrumental break
+        // (both when lines are faded out and over empty gaps/padding while peeking) without
+        // sitting over `lines-lay` or `flick`, so line clicks and wheel scrolling are never blocked.
+        TouchArea {
+            x: 0;
+            y: 0;
+            width: flick.width;
+            height: max(flick.height, lines-lay.height);
+            enabled: LyricsData.in-instrumental && root.live;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.move {
+                    root.note-pointer(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
         lines-lay := VerticalLayout {
             // A pixel taller than the lines need and laid out from the top, so each line's
             // place and height are its own and those above it, to the last bit: filling its
@@ -917,9 +1188,12 @@ component SyncedLines inherits Rectangle {
                 translation: LyricsData.translation-on ? LyricsData.decorations[i].translation : "";
                 waiting: root.waiting;
                 size: root.size;
-                level: i == LyricsData.current ? 0 : (i < LyricsData.current ? -1 : 1);
+                level: root.no-focus ? (i <= LyricsData.current ? -1 : 1) : (i == LyricsData.current ? 0 : (i < LyricsData.current ? -1 : 1));
+                current-line: i == LyricsData.current;
+                distance: LyricsData.current < 0 || (root.no-focus && !root.instrumental-hidden) ? 0 : min(3, abs(i - LyricsData.current));
+                unblur: !root.following || root.hover-count > 0 || (root.no-focus && !root.instrumental-hidden);
                 hot: i == root.hot;
-                reveal: root.reveal;
+                reveal: root.line-reveal;
                 on-screen: root.live;
                 scroll: flick.content-y;
                 glide: root.gliding;
@@ -927,42 +1201,43 @@ component SyncedLines inherits Rectangle {
                 // The line sung and those ahead of it in the glide's direction move first; each
                 // one behind starts a little after the one before, up to `ripple` lines.
                 lag: Theme.t-lyric-stagger * clamp(root.back ? LyricsData.current - i : i - LyricsData.current, 0, root.ripple);
+                hovered-changed(over) => {
+                    root.hover-count = max(0, root.hover-count + (over ? 1 : -1));
+                }
                 init => {
-                    if self.level == 0 {
+                    if self.current-line {
                         root.line-is(self.y, self.height, false);
                     }
                 }
-                changed level => {
-                    if self.level == 0 {
+                changed current-line => {
+                    if self.current-line {
                         root.line-is(self.y, self.height, true);
                     }
                 }
                 // The layout settled or the panel was resized: stay on the line, at once.
                 changed y => {
-                    if self.level == 0 {
+                    if self.current-line {
                         root.line-is(self.y, self.height, false);
                     }
                 }
                 // Its text laid out (see `changed content-height`).
                 changed height => {
-                    if self.level == 0 {
+                    if self.current-line {
                         root.line-is(self.y, self.height, false);
                     }
                 }
                 pointer-moved(x, y) => {
-                    if x != root.pointer-x || y != root.pointer-y {
+                    if root.note-pointer(x, y) {
                         root.hot = i;
                     }
-                    root.pointer-x = x;
-                    root.pointer-y = y;
                 }
                 clicked => {
                     root.following = true;
                     LyricsData.seek-line(i);
                 }
             }
-            if (LyricsData.credit != "" || (root.side && LyricsData.timed-by-line)) && LyricsData.state == LyricsState.synced: LyricsCredit {
-                reveal: root.reveal;
+            if root.active && (LyricsData.credit != "" || (root.side && LyricsData.timed-by-line)) && LyricsData.state == LyricsState.synced: LyricsCredit {
+                reveal: root.line-reveal;
                 extra: root.side && LyricsData.timed-by-line ? @tr("timed by line") : "";
             }
         }
@@ -973,6 +1248,16 @@ component SyncedLines inherits Rectangle {
         interval: Theme.t-follow + Theme.t-lyric-stagger * root.ripple;
         running: root.gliding;
         triggered => { root.gliding = false; }
+    }
+    // After a pointer move reveals lyrics during an instrumental break, hide them again once
+    // the pointer has rested for 2.5 s.
+    peek-hide := Timer {
+        interval: 2500ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.peek = false;
+        }
     }
     // A manual scroll holds the view for 5 s, then it follows the song again.
     resume := Timer {
@@ -1026,6 +1311,9 @@ export component LyricsView inherits Rectangle {
     // The view is on screen (the side tabs keep it alive while another tab shows): the
     // loading skeleton, which moves by itself, exists only then.
     in property <bool> shown: true;
+    // Whether the view is active (visible or pre-warmed). Closed or non-Lyrics side-panel tabs
+    // set this false so `SyncedLines` / plain lyrics stay empty while out of sight.
+    in property <bool> active: true;
     // How far the lyrics have faded in: the full view's toggle fades them in over its second
     // half, once the stage is the panel's colour (now_playing.slint), through their colours.
     // Until then nothing of them shows.
@@ -1043,11 +1331,11 @@ export component LyricsView inherits Rectangle {
     // The side tab's panel, crossfading when the song's colour changes. In Now playing's Up
     // next card, the card's own colour: the field's mean, toned (`Theme.float-card`).
     property <color> panel: Frame.full-page && root.card ? Theme.on-field(LyricsData.ink.ground) : LyricsData.ink.ground;
-    animate panel { duration: Theme.t-turn; easing: Curves.ease-hover; }
+    animate panel { duration: root.card && root.active ? Theme.t-turn : 0ms; easing: Curves.ease-hover; }
     property <length> list-h: root.height - root.bottom;
     // The English is on its way: after `t-skeleton-delay`, so a quick answer never flashes
     // them, bars hold its lines' places.
-    property <bool> translating: LyricsData.awaiting-english;
+    property <bool> translating: root.active && LyricsData.awaiting-english;
     property <bool> waited: false;
     property <bool> waiting: root.translating && (root.waited || Theme.still);
     changed translating => {
@@ -1064,6 +1352,9 @@ export component LyricsView inherits Rectangle {
     property <length> box-x: root.card ? Theme.s4 : 0;
     property <length> box-w: root.card ? root.width - 2 * Theme.s4 : root.width;
     property <length> box-h: root.card ? root.list-h - Theme.s2 : root.list-h;
+    // Horizontal clip breathing room in the full view so the active line's ±32 px glow halo
+    // never clips against `body` while text stays at the exact same X coordinate.
+    property <length> bleed: root.card ? 0px : 32px;
     property <bool> moving: LyricsData.has-lines;
     // No lines to show (none found, a failed lookup, nothing playing): the side tab says why
     // (`NoLyrics`); the full view shows then only for a song the user chose no lyrics for
@@ -1082,20 +1373,20 @@ export component LyricsView inherits Rectangle {
     }
 
     body := Rectangle {
-        x: root.box-x;
+        x: root.box-x - root.bleed;
         y: 0;
-        width: root.box-w;
+        width: root.box-w + 2 * root.bleed;
         height: root.box-h;
         border-radius: root.card ? Theme.r-l : 0;
         clip: true;
 
         // Plain lyrics: the same type, all readable, under a quiet note: "Not synced", or
         // after an LRCLIB outage, that synced lyrics are unavailable for now.
-        if LyricsData.state == LyricsState.plain: Flickable {
+        if root.active && LyricsData.state == LyricsState.plain: Flickable {
             content-height: plain-lay.preferred-height;
             plain-lay := VerticalLayout {
-                padding-left: root.pad-x - Theme.s3;
-                padding-right: root.pad-x - Theme.s3;
+                padding-left: root.pad-x + root.bleed - Theme.s3;
+                padding-right: root.pad-x + root.bleed - Theme.s3;
                 padding-top: Theme.s5;
                 padding-bottom: Theme.s6;
                 spacing: LyricsData.extras ? Theme.s4 : root.size * 0.18;
@@ -1127,9 +1418,10 @@ export component LyricsView inherits Rectangle {
         if LyricsData.state == LyricsState.synced || LyricsData.state == LyricsState.loading: SyncedLines {
             size: root.size;
             waiting: root.waiting;
-            pad-x: root.pad-x;
+            pad-x: root.pad-x + root.bleed;
             reveal: root.reveal;
             live: root.shown;
+            active: root.active;
             side: root.card;
         }
 
@@ -1149,17 +1441,17 @@ export component LyricsView inherits Rectangle {
             ground: root.card ? root.panel : root.edge-bottom-ground;
         }
         fade-top := BakedImage {
-            x: 0;
+            x: root.bleed;
             y: 0;
-            width: parent.width;
+            width: root.box-w;
             height: Theme.lyric-edge;
             visible: root.pictured && root.moving && root.reveal > 0;
             source: root.edge-top;
         }
         fade-bottom := BakedImage {
-            x: 0;
+            x: root.bleed;
             y: parent.height - self.height;
-            width: parent.width;
+            width: root.box-w;
             height: Theme.lyric-edge;
             visible: root.pictured && root.moving && root.reveal > 0;
             source: root.edge-bottom;
@@ -1167,9 +1459,9 @@ export component LyricsView inherits Rectangle {
         // Last, over the list kept empty under it: going, it moves no item after it in the
         // stacking order, and a moved one repaints whole (the list's scroller: the panel).
         if LyricsData.state == LyricsState.loading && root.shown && root.reveal > 0: sk := Skeleton {
-            x: root.pad-x;
+            x: root.pad-x + root.bleed;
             y: Theme.s5;
-            width: parent.width - 2 * root.pad-x;
+            width: root.box-w - 2 * root.pad-x;
             // As tall as its bars, not the panel: going, it repaints only where they were.
             height: min(parent.height - self.y, 8 * root.size * 1.6);
             // Shaped like the lines that replace it: one bar per line, at the lines' height
@@ -1188,7 +1480,7 @@ export component LyricsView inherits Rectangle {
         }
     }
 
-    if root.card && root.empty: NoLyrics {
+    if root.active && root.card && root.empty: NoLyrics {
         x: Theme.s5;
         y: Theme.s5;
         width: min(root.width - 2 * Theme.s5, 460px);

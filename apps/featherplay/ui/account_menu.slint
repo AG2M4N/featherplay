@@ -437,9 +437,10 @@ export component AccountPickerDialog inherits Rectangle {
             // A touch above the middle, as the sign-in block sits.
             y: max(Theme.s5, (root.room-h - self.height) * 0.45);
             border-radius: Theme.r-l;
-            background: Theme.panel;
+            backdrop-blur: Theme.glass-blur;
+            background: Theme.frosted ? Theme.glass-dialog : Theme.panel;
             border-width: 1px;
-            border-color: Theme.card-edge;
+            border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
             transform-scale: root.shown ? 1 : (Theme.moving ? 0.98 : 1);
             animate transform-scale { duration: Theme.t-menu; easing: Curves.ease-out; }
             drop-shadow-blur: 24px;
@@ -447,6 +448,16 @@ export component AccountPickerDialog inherits Rectangle {
             drop-shadow-color: Theme.cover-shadow;
             accessible-role: groupbox;
             accessible-label: @tr("Choose an account");
+            Rectangle {
+                visible: Theme.frosted;
+                x: 1px;
+                y: 1px;
+                width: max(0px, parent.width - 2px);
+                height: max(0px, parent.height - 2px);
+                border-radius: max(0px, parent.border-radius - 1px);
+                border-width: 1px;
+                border-color: Theme.glass-rim;
+            }
             // Clicks on the card don't reach the scrim.
             TouchArea { }
             lay := VerticalLayout {

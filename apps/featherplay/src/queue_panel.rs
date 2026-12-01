@@ -47,6 +47,16 @@ struct Shown {
     rows: Option<Rc<VecModel<TrackRow>>>,
     /// The rows on screen: the frame's panel or the sheet (0), Now playing's side panel (1).
     on_screen: [Option<(usize, usize)>; 2],
+    /// Bumped on `release_covers`, so late decodes don't repopulate reclaimed rows.
+    cover_generation: u64,
+    /// The track last shown in `QueueData.current`.
+    current: Option<Track>,
+    /// The last raw `playing_from.label` set into `QueueData.playing_from`.
+    playing_from_label: Option<String>,
+    /// Last `autoplay_at` written to `QueueData`.
+    autoplay_at: Option<i32>,
+    /// Last `has_current` written to `QueueData`.
+    has_current: Option<bool>,
 }
 
 impl Shown {
@@ -237,6 +247,42 @@ impl Shown {
         }
         self.at.get(id).copied()
     }
+
+    /// The decoded cover already shown for `id` in the upcoming rows, if any.
+    fn cover_of(&self, id: &str) -> Option<Image> {
+        let rows = self.rows.as_ref()?;
+        let at = |i: usize| {
+            rows.row_data(i)
+                .filter(|r| r.id == id && r.cover.size().width > 0)
+                .map(|r| r.cover)
+        };
+        at(0).or_else(|| self.at.get(id).copied().and_then(at))
+    }
+
+    /// Drops decoded covers from the upcoming rows that aren't kept on the GPU, resetting `asked`
+    /// so visible rows reload when restored (`restore_covers`). Visible GPU-drawn rows keep their
+    /// covers across `let_go` so the first restored frame shows them without flashing blank.
+    fn release_covers(&mut self) {
+        self.cover_generation = self.cover_generation.wrapping_add(1);
+        let Some(rows) = self.rows.as_ref() else {
+            return;
+        };
+        for (i, slot) in self.slots.iter_mut().enumerate() {
+            if !slot.asked {
+                continue;
+            }
+            if let Some(mut row) = rows.row_data(i)
+                && row.cover.size().width > 0
+            {
+                if i_slint_renderer_skia::is_cover_on_gpu(&row.cover) {
+                    continue;
+                }
+                row.cover = Image::default();
+                rows.set_row_data(i, row);
+            }
+            slot.asked = false;
+        }
+    }
 }
 
 thread_local! {
@@ -245,7 +291,70 @@ thread_local! {
     static SOURCE: RefCell<Option<Page>> = const { RefCell::new(None) };
 }
 
+/// Drops decoded row covers held by `QueueData.upcoming` (and `QueueData.current` if off-GPU)
+/// after the window has been hidden long enough to reclaim kept memory (`memory::let_go_of_kept`).
+pub fn release_covers(ctx: &Ctx) {
+    SHOWN.with(|s| s.borrow_mut().release_covers());
+    if let Some(ui) = ctx.window() {
+        let data = ui.global::<QueueData>();
+        let mut cur = data.get_current();
+        if cur.cover.size().width > 0 && !i_slint_renderer_skia::is_cover_on_gpu(&cur.cover) {
+            cur.cover = Image::default();
+            data.set_current(cur);
+        }
+    }
+}
+
+/// Reloads covers for currently visible upcoming rows and `QueueData.current` when the window
+/// shows again.
+pub fn restore_covers(ctx: &Ctx) {
+    if crate::memory::is_hidden() {
+        return;
+    }
+    load_shown(ctx);
+    let Some(ui) = ctx.window() else { return };
+    let data = ui.global::<QueueData>();
+    let cur = data.get_current();
+    if cur.cover.size().width > 0 || cur.id.is_empty() {
+        return;
+    }
+    let url = SHOWN.with(|s| {
+        s.borrow()
+            .current
+            .as_ref()
+            .filter(|t| t.id.0.as_str() == cur.id.as_str())
+            .and_then(|t| t.thumbnail.clone())
+    });
+    if let Some(url) = url {
+        load_current_cover(ctx, &ui, cur.id, &url);
+    }
+}
+
+fn load_current_cover(ctx: &Ctx, ui: &crate::ui::AppWindow, id: SharedString, url: &str) {
+    let weak = ui.as_weak();
+    let generation = SHOWN.with(|s| s.borrow().cover_generation);
+    ctx.covers.load(url, COVER, move |img| {
+        if SHOWN.with(|s| s.borrow().cover_generation != generation) {
+            return;
+        }
+        let Some(ui) = weak.upgrade() else { return };
+        let data = ui.global::<QueueData>();
+        let mut row: TrackRow = data.get_current();
+        if row.id == id && row.cover != img {
+            row.cover = img;
+            data.set_current(row);
+        }
+    });
+}
+
 pub fn init(ctx: &Rc<Ctx>) {
+    SHOWN.with(|s| {
+        let generation = s.borrow().cover_generation.wrapping_add(1);
+        *s.borrow_mut() = Shown {
+            cover_generation: generation,
+            ..Shown::default()
+        };
+    });
     let Some(ui) = ctx.window() else { return };
     let data = ui.global::<QueueData>();
     let c = ctx.clone();
@@ -380,11 +489,18 @@ pub fn rows_shown(ctx: &Rc<Ctx>, part: i32, first: i32, last: i32) {
 }
 
 /// Asks for the covers of the rows on screen (and `AHEAD` either side) not asked for yet.
-fn load_shown(ctx: &Rc<Ctx>) {
+fn load_shown(ctx: &Ctx) {
+    if crate::memory::is_hidden() {
+        return;
+    }
     let now_playing = ctx.current_page() == Page::NowPlaying;
-    let (wanted, rows) = SHOWN.with(|s| {
+    let (wanted, rows, generation) = SHOWN.with(|s| {
         let mut s = s.borrow_mut();
-        (s.wanted(now_playing), s.rows.as_ref().map(Rc::downgrade))
+        (
+            s.wanted(now_playing),
+            s.rows.as_ref().map(Rc::downgrade),
+            s.cover_generation,
+        )
     });
     let Some(rows) = rows else { return };
     // Outside the borrow: a cover already in memory comes at once.
@@ -392,7 +508,12 @@ fn load_shown(ctx: &Rc<Ctx>) {
         let rows = rows.clone();
         ctx.covers.load(&url, COVER, move |img| {
             let Some(rows) = rows.upgrade() else { return };
-            let Some(i) = SHOWN.with(|s| s.borrow().find(i, &id)) else {
+            let Some(i) = SHOWN.with(|s| {
+                let s = s.borrow();
+                (s.cover_generation == generation)
+                    .then(|| s.find(i, &id))
+                    .flatten()
+            }) else {
                 return;
             };
             if let Some(mut row) = rows.row_data(i)
@@ -409,43 +530,82 @@ pub fn update(ctx: &Rc<Ctx>, state: &PlayerState) {
     let Some(ui) = ctx.window() else { return };
     let data = ui.global::<QueueData>();
     let from = &state.queue.playing_from;
-    data.set_playing_from(shown(&from.label));
-    SOURCE.with(|s| *s.borrow_mut() = from.page.clone().map(Page::from));
-    data.set_autoplay_at(
-        state
-            .queue
-            .autoplay_at
-            .and_then(|i| i32::try_from(i).ok())
-            .unwrap_or(-1),
-    );
-    if let Some(t) = &state.current {
-        let mut row = to_rows(std::slice::from_ref(t)).remove(0);
-        row.playing = true;
-        // Keep the cover already shown for the same track.
-        let old = data.get_current();
-        let load = if old.id == row.id {
-            row.cover = old.cover;
-            None
+    let label_changed = SHOWN.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.playing_from_label.as_deref() == Some(from.label.as_str()) {
+            false
         } else {
-            t.thumbnail.clone()
-        };
-        let id = row.id.clone();
-        // Set before loading: a cover already in memory arrives at once and finds this row.
-        data.set_current(row);
-        if let Some(url) = load {
-            let weak = ui.as_weak();
-            ctx.covers.load(&url, COVER, move |img| {
-                let Some(ui) = weak.upgrade() else { return };
-                let data = ui.global::<QueueData>();
-                let mut row: TrackRow = data.get_current();
-                if row.id == id {
-                    row.cover = img;
-                    data.set_current(row);
+            s.playing_from_label = Some(from.label.clone());
+            true
+        }
+    });
+    if label_changed {
+        data.set_playing_from(shown(&from.label));
+    }
+    SOURCE.with(|s| *s.borrow_mut() = from.page.clone().map(Page::from));
+    let autoplay_at = state
+        .queue
+        .autoplay_at
+        .and_then(|i| i32::try_from(i).ok())
+        .unwrap_or(-1);
+    let autoplay_changed =
+        SHOWN.with(|s| s.borrow_mut().autoplay_at.replace(autoplay_at)) != Some(autoplay_at);
+    if autoplay_changed {
+        data.set_autoplay_at(autoplay_at);
+    }
+    let current_changed = SHOWN.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.current.as_ref() == state.current.as_ref() {
+            false
+        } else {
+            s.current = state.current.clone();
+            true
+        }
+    });
+    if current_changed {
+        if let Some(t) = &state.current {
+            let mut row = to_rows(std::slice::from_ref(t)).remove(0);
+            row.playing = true;
+            // Keep the cover already shown for the same track, or reuse the one already shown in
+            // Up next so promoting `upcoming[0]` to current never flashes blank.
+            let old = data.get_current();
+            let load = if old.id == row.id {
+                row.cover = if old.cover.size().width > 0 {
+                    old.cover
+                } else {
+                    SHOWN
+                        .with(|s| s.borrow().cover_of(row.id.as_str()))
+                        .unwrap_or_default()
+                };
+                if row.cover.size().width == 0 {
+                    t.thumbnail.clone()
+                } else {
+                    None
                 }
-            });
+            } else {
+                if let Some(cover) = SHOWN.with(|s| s.borrow().cover_of(row.id.as_str())) {
+                    row.cover = cover;
+                }
+                t.thumbnail.clone()
+            };
+            let id = row.id.clone();
+            // Set before loading: a cover already in memory arrives at once and finds this row.
+            data.set_current(row);
+            if let Some(url) = load
+                && !crate::memory::is_hidden()
+            {
+                load_current_cover(ctx, &ui, id, &url);
+            }
+        } else {
+            data.set_current(TrackRow::default());
         }
     }
-    data.set_has_current(state.current.is_some());
+    let has_current = state.current.is_some();
+    let has_current_changed =
+        SHOWN.with(|s| s.borrow_mut().has_current.replace(has_current)) != Some(has_current);
+    if has_current_changed {
+        data.set_has_current(has_current);
+    }
 
     let changed = SHOWN.with(|s| {
         let mut s = s.borrow_mut();

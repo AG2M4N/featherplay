@@ -2,9 +2,8 @@
 // and album menus'.
 import { Theme, Curves } from "../../theme.slint";
 import { Body, Display, Pill } from "../../parts.slint";
-import { Field } from "rows.slint";
 
-// A labelled field in a dialog (Settings', and the playlist menu's Rename).
+// A labelled field in a dialog (Settings', and the playlist menu's Rename / New playlist).
 export component DialogField inherits VerticalLayout {
     in property <string> label;
     in property <string> placeholder;
@@ -12,10 +11,10 @@ export component DialogField inherits VerticalLayout {
     in-out property <string> text;
     callback accepted();
     public function grab-focus() {
-        field.grab-focus();
+        input.focus();
     }
     public function select-all() {
-        field.select-all();
+        input.select-all();
     }
     spacing: Theme.s1;
     Body {
@@ -23,12 +22,57 @@ export component DialogField inherits VerticalLayout {
         font-size: Theme.t-meta;
         color: Theme.text2;
     }
-    field := Field {
-        text <=> root.text;
-        label: root.label;
-        placeholder: root.placeholder;
-        input-type: root.input-type;
-        accepted => { root.accepted(); }
+    Rectangle {
+        height: 36px;
+        border-radius: Theme.r-m;
+        background: Theme.frosted
+            ? (input.has-focus ? Theme.glass-search-focus : (ta.has-hover ? Theme.glass-search-hover : Theme.glass-search))
+            : Theme.field;
+        border-width: input.has-focus ? (Theme.frosted ? 2px : 1px) : (Theme.frosted ? 1px : (Theme.dark ? 0px : 1px));
+        border-color: input.has-focus
+            ? Theme.accent
+            : (Theme.frosted ? (ta.has-hover ? Theme.field-edge-hover : Theme.glass-edge) : Theme.hairline);
+        animate background, border-color { duration: Theme.t-hover; easing: Curves.ease-hover; }
+        Rectangle {
+            visible: Theme.frosted && !input.has-focus;
+            x: 1px;
+            y: 1px;
+            width: max(0px, parent.width - 2px);
+            height: max(0px, parent.height - 2px);
+            border-radius: max(0px, parent.border-radius - 1px);
+            border-width: 1px;
+            border-color: Theme.glass-rim;
+        }
+        ta := TouchArea {
+            mouse-cursor: MouseCursor.text;
+            clicked => { input.focus(); }
+        }
+        Body {
+            visible: input.text == "";
+            // Starts just past the text cursor, so the cursor never draws over its first letter.
+            x: 12px + input.text-cursor-width + 2px;
+            width: parent.width - self.x - 12px;
+            height: parent.height;
+            text: root.placeholder;
+            color: Theme.text3;
+            vertical-alignment: center;
+        }
+        input := TextInput {
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
+            text <=> root.text;
+            input-type: root.input-type;
+            single-line: true;
+            vertical-alignment: center;
+            font-family: Theme.body-font;
+            font-size: Theme.t-body;
+            color: Theme.text1;
+            selection-background-color: Theme.solid;
+            selection-foreground-color: Theme.on-solid;
+            accessible-label: root.label;
+            accepted => { root.accepted(); }
+        }
     }
 }
 
@@ -143,9 +187,10 @@ export component Dialog inherits Rectangle {
                 x: (root.width - self.width) / 2;
                 y: max(Theme.s5, (root.height - self.height) / 2 - Theme.s6);
                 border-radius: Theme.r-l;
-                background: Theme.panel;
+                backdrop-blur: Theme.glass-blur;
+                background: Theme.frosted ? Theme.glass-dialog : Theme.panel;
                 border-width: 1px;
-                border-color: Theme.card-edge;
+                border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
                 transform-scale: root.shown ? 1 : (Theme.moving ? 0.98 : 1);
                 animate transform-scale { duration: Theme.t-menu; easing: Curves.ease-out; }
                 drop-shadow-blur: 24px;
@@ -153,6 +198,16 @@ export component Dialog inherits Rectangle {
                 drop-shadow-color: Theme.cover-shadow;
                 accessible-role: groupbox;
                 accessible-label: root.title;
+                Rectangle {
+                    visible: Theme.frosted;
+                    x: 1px;
+                    y: 1px;
+                    width: max(0px, parent.width - 2px);
+                    height: max(0px, parent.height - 2px);
+                    border-radius: max(0px, parent.border-radius - 1px);
+                    border-width: 1px;
+                    border-color: Theme.glass-rim;
+                }
                 // Clicks on the card don't reach the scrim.
                 TouchArea { }
                 lay := VerticalLayout {

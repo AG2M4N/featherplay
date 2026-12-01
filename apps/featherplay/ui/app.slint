@@ -260,17 +260,21 @@ export component AppWindow inherits Window {
     // where making room for it beside the full sidebar would leave the page narrower than
     // `Theme.page-min-w` (from `wide-min` to 1120 px). Beside the rail there's room down to
     // `panel-fit`; narrower, Up next is the sheet, and below `drawer-below` there's no rail.
-    // It folds with the page's one relayout once the panel is in, and unfolds at once
-    // as the panel leaves (`panel-push`). The width is read first and `panel-in` before
-    // `panel-shown`: read first, the panel's state marked the sidebar and the page dirty in
-    // the slide's first frame though nothing folds, and the whole window repainted there
-    // (`tests/app/first_frames.rs`).
-    property <bool> fold: root.width - Theme.sidebar-w - root.panel-w < Theme.page-min-w && root.panel-in && root.panel-shown;
+    // The width is checked first (`fold-room`) so wider windows never subscribe to the panel's
+    // slide (`queue.out`). Between `wide-min` and 1120 px, the sidebar folds and unfolds in
+    // lockstep with `queue.out` (`fold-sliding`) so the page narrows and widens monotonically
+    // without snapping or dipping below `Theme.page-min-w`.
+    property <bool> fold-room: root.width - Theme.sidebar-w - root.panel-w < Theme.page-min-w;
+    property <bool> fold: root.fold-room && !root.sheet && !root.full-page && queue.out <= 0;
+    property <bool> fold-sliding: root.fold-room && root.wide && !root.sheet && !root.full-page && !root.chosen-rail && !root.over-open && !root.side-sliding && root.panel-sliding;
+    property <float> fold-k: root.fold-sliding ? 1 - queue.out : 0;
     property <bool> forced: !root.wide || root.fold;
     // The page's room beside the sidebar: the rail's where it's forced or the user folded the
-    // sidebar (issue #19).
+    // sidebar (issue #19), easing with `fold-k` during a forced panel fold.
     property <bool> rail: root.forced || Frame.sidebar-collapsed;
-    property <length> side-w: root.full-page || root.drawer ? 0px : (root.rail ? Theme.rail-w : Theme.sidebar-w);
+    property <length> side-w: root.full-page || root.drawer ? 0px
+        : (root.fold-sliding ? Theme.sidebar-w - (Theme.sidebar-w - Theme.rail-w) * root.fold-k
+        : (root.rail ? Theme.rail-w : Theme.sidebar-w));
     // The toggle's slide (a click or Ctrl+B): the page is laid out once, at its new width at
     // the slide's start, and then glides with the sidebar's edge (`glide-x`), so its frames
     // repaint it but never lay it out again. Folding, the labels are gone by 90 ms and the
@@ -286,8 +290,8 @@ export component AppWindow inherits Window {
     // The drawn values follow the eased ones only while a slide runs. An eased property marked
     // dirty (a resize marks `k-rail`, through `forced`) reads the animation clock once, so the
     // next frame would mark everything drawn from it again and repaint the sidebar's column.
-    property <float> side-k: root.side-sliding ? root.k-eased : (root.k-rail ? 1 : 0);
-    property <float> side-o: root.side-sliding ? root.o-eased : (root.k-rail ? 0 : 1);
+    property <float> side-k: root.side-sliding ? root.k-eased : (root.fold-sliding ? root.fold-k : (root.k-rail ? 1 : 0));
+    property <float> side-o: root.side-sliding ? root.o-eased : (root.fold-sliding ? clamp(1 - root.fold-k * 2.5, 0, 1) : (root.k-rail ? 0 : 1));
     // The sidebar's right edge as it's drawn, easing while it folds or unfolds.
     property <length> side-edge: root.full-page || root.drawer ? 0px : Theme.sidebar-w - (Theme.sidebar-w - Theme.rail-w) * root.side-k;
     property <float> k-eased: root.k-rail ? 1 : 0;
@@ -345,18 +349,24 @@ export component AppWindow inherits Window {
     // The Up next panel: as wide as Now playing's side panel on a wide window, so titles
     // aren't cut short; narrower below `panel-wide-min`.
     property <length> panel-w: self.width >= Theme.panel-wide-min ? Theme.nowplaying-side-w : Theme.panel-w;
-    // The page makes room for the panel, laid out once at its new width rather than eased
-    // (that would lay it out and repaint it on every frame of the slide). Opening, the panel
-    // slides in over the page, which narrows when the slide ends; closing, the page widens at
-    // once under the panel as it slides away. Either way nothing shows empty.
-    property <length> panel-push: root.panel-shown && root.panel-in ? root.panel-w : 0px;
-    // The panel has slid all the way in. Set from its slide's end (not bound to it), so the
-    // page's width depends on it alone and isn't re-evaluated on every frame of the slide.
-    property <bool> panel-in;
+    // How far the side panel is in (0 closed, 1 open), in exact lockstep with `queue.out`.
+    property <float> panel-k: !root.sheet && !root.full-page ? 1 - queue.out : 0;
+    // The page makes room for the panel in lockstep with its slide (`panel-k`), so there is
+    // never an empty gap or a layout snap at either end. When motion is off (`Theme.t-panel == 0`)
+    // `panel-k` steps immediately; in sheet or Now playing full-page mode it takes no room.
+    property <length> panel-push: root.panel-w * root.panel-k;
+    // Page widths at both endpoints of the slide so Home's Band and Shortcuts glide smoothly
+    // between their closed and open layouts without mid-slide column snaps.
+    property <length> page-w-closed: root.width - (root.full-page || root.drawer ? 0px : ((!root.wide || Frame.sidebar-collapsed) ? Theme.rail-w : Theme.sidebar-w));
+    property <length> page-w-open: root.width - (root.full-page || root.drawer ? 0px : ((!root.wide || root.fold-room || Frame.sidebar-collapsed) ? Theme.rail-w : Theme.sidebar-w)) - (root.sheet || root.full-page ? 0px : root.panel-w);
+    // True while the side panel is mid-slide: pages defer cover and banner re-decodes and
+    // `Band` uses uncached `BandFieldBody` until `queue.out` settles at 0 or 1.
+    property <bool> panel-sliding: !root.sheet && !root.full-page && queue.out > 0 && queue.out < 1;
     // The page's room: from the sidebar's edge, `page-width` wide (for the tests, and for
-    // where the sign-in window opens).
+    // where the sign-in window opens), and the panel's left edge beside it (`panel-x`).
     out property <length> page-x: root.side-w;
     out property <length> page-width: root.width - root.side-w - root.panel-push;
+    out property <length> panel-x: !root.sheet && !root.full-page ? queue.x : root.width;
     // The top bar sits above every page but Now playing and Sign in (whose block centres in
     // the page's full height). Album, playlist and artist pages run up under it, clear, so
     // their cover wash or photo reaches the window's top (each draws a `TopScrim` for when
@@ -758,8 +768,11 @@ export component AppWindow inherits Window {
                 width: page-box.width - page-box.cut-r - self.x - (page-box.inside ? 1px : 0px);
                 // The pages end at the bar's top: below it, beside and under the floating bar, the
                 // window's ground shows, and nothing of a page is drawn there. A page is still laid
-                // out the window's height, so its content scrolls up from under the bar.
-                height: root.full-page ? root.height : page-box.end;
+                // out the window's height, so its content scrolls up from under the bar. With
+                // frosted glass on a solid ground, let scrolling content run behind the bar to feed
+                // its blur, stopping flush at the bar's bottom so nothing leaks into the 10 px
+                // bottom window margin.
+                height: root.full-page ? root.height : (Theme.frosted && !Theme.see-through ? root.height - Theme.bar-inset : page-box.end);
                 clip: true;
                 Rectangle {
                     // Only the enter offset eases: where the page starts (below the top bar, or
@@ -771,6 +784,10 @@ export component AppWindow inherits Window {
                     if Nav.page == PageKind.home: HomePage {
                         width: parent.width;
                         height: parent.height;
+                        panel-sliding: root.panel-sliding;
+                        panel-k: root.panel-k;
+                        page-w-closed: root.page-w-closed;
+                        page-w-open: root.page-w-open;
                     }
                     if Nav.page == PageKind.library: LibraryPage {
                         width: parent.width;
@@ -803,6 +820,7 @@ export component AppWindow inherits Window {
                     if Nav.page == PageKind.artist: ArtistPage {
                         width: parent.width;
                         height: parent.height;
+                        panel-sliding: root.panel-sliding;
                     }
                     if Nav.page == PageKind.discography: DiscographyPage {
                         width: parent.width;
@@ -831,11 +849,29 @@ export component AppWindow inherits Window {
                 // gradient with alpha, the costliest fill to draw. On a system backdrop the ground
                 // is see-through and a fade to it would be a layer: there the page is cut.
                 Bands {
-                    visible: !root.full-page && !Theme.see-through;
+                    visible: !root.full-page && !Theme.see-through && !Theme.frosted;
                     y: root.bar-top - root.bar-fade;
                     height: root.bar-fade;
                     top: Theme.ground.transparentize(100%);
                     bottom: Theme.ground;
+                }
+                // With frosted glass on Solid, content runs behind the bar to feed its blur, then
+                // dissolves over the bottom 18 px so nothing pokes sharply around the bar's bottom
+                // rounded corners; the 10 px right gutter beside the bar stays clean ground.
+                Bands {
+                    visible: !root.full-page && !Theme.see-through && Theme.frosted;
+                    y: root.height - Theme.bar-inset - 18px;
+                    height: 18px;
+                    top: Theme.ground.transparentize(100%);
+                    bottom: Theme.ground;
+                }
+                Rectangle {
+                    visible: !root.full-page && !Theme.see-through && Theme.frosted;
+                    x: root.width - Theme.bar-inset - page-box.x - page-box.cut;
+                    y: root.bar-top;
+                    width: Theme.bar-inset;
+                    height: Theme.bar-h;
+                    background: Theme.ground;
                 }
                 // Content scrolling up under the bar fades out rather than being cut. At rest the
                 // pages' top padding is blank ground, so the fade is invisible. On a backdrop it
@@ -896,6 +932,7 @@ export component AppWindow inherits Window {
             width: root.width;
             side-w: root.side-w;
             page-w: root.page-width;
+            panel-edge: !root.sheet && !root.full-page ? queue.x : root.width;
             glide-x: root.glide-x;
             visible: (!root.full-page || Frame.own-bar) && !Immersive.active;
             // Fading in as Now playing comes or goes (Back over the stage, or the page's row).
@@ -969,8 +1006,12 @@ export component AppWindow inherits Window {
             drawer: root.drawer || root.lifted;
             // On a system backdrop the sidebar is the raw material (`Theme.surface`), folding and
             // unfolding too (the page starts at its edge, `page-box.cut`), but as the drawer over
-            // its scrim, or lifted over the page beside the forced rail, it stays solid.
-            background: root.drawer || root.lifted ? Theme.solid-surface : Theme.surface;
+            // its scrim, or lifted over the page beside the forced rail, it takes frosted glass when
+            // enabled, `Theme.menu` on Mica, or `Theme.solid-surface` on Solid.
+            backdrop-blur: (root.drawer || root.lifted) && Theme.frosted ? Theme.glass-blur : 0px;
+            background: root.drawer || root.lifted
+                ? (Theme.frosted ? Theme.glass-sheet : (Theme.see-through ? Theme.menu : Theme.solid-surface))
+                : Theme.surface;
             picked => { root.close-drawer(false); }
             escaped => { root.close-drawer(false); }
         }
@@ -1019,8 +1060,6 @@ export component AppWindow inherits Window {
                 // both sides of Now playing (`twin`) it stays in: it becomes the card, and back.
                 property <float> out: root.panel-open || (root.twin && root.full-page) ? 0 : 1;
                 animate out { duration: root.panel-open ? Theme.t-panel : Theme.t-panel * 0.8; easing: Curves.ease-drawer; }
-                init => { root.panel-in = self.out <= 0; }
-                changed out => { root.panel-in = self.out <= 0; }
                 card: root.sheet;
                 card-k: root.sheet ? 0 : root.card-k;
                 // Beside the page, from the side panel's place to the card's (`card-k`): its
@@ -1041,8 +1080,9 @@ export component AppWindow inherits Window {
                     x: root.sheet ? 0px : -Theme.s2 * root.card-k;
                     y: root.sheet ? 0px : Theme.panel-top * (1 - root.card-k);
                     width: root.sheet ? parent.width : (root.card-laid ? root.panel-w - Theme.bar-inset + 2 * Theme.s2 : root.panel-w);
-                    height: root.sheet ? parent.height + Theme.bar-clear - root.sheet-foot - Theme.s3 : (root.card-laid ? root.card-bottom - root.card-top + Theme.bar-clear - Theme.s2 : root.height - Theme.panel-top);
+                    height: root.sheet ? parent.height + Theme.bar-clear - root.sheet-foot - Theme.s3 : (root.card-laid ? root.card-bottom - root.card-top + Theme.bar-clear - Theme.s2 : root.height - Theme.panel-top + (Theme.frosted && !Theme.see-through ? Theme.bar-h : 0px));
                     shown: root.sheet ? root.sheet-shown : root.panel-shown;
+                    panel-visible: queue.visible;
                     trail: root.sheet ? 36px + Theme.s2 : 0px;
                 }
                 // Closes the sheet, as Escape, a click outside it and the bar's button do. Its
@@ -1054,11 +1094,30 @@ export component AppWindow inherits Window {
                     width: 36px;
                     height: 36px;
                     border-radius: self.height / 2;
-                    background: Theme.tonal(close-ta.pressed, close-ta.has-hover);
+                    background: Theme.frosted
+                        ? (close-ta.pressed ? Theme.glass-pill-pressed : (close-ta.has-hover ? Theme.glass-pill-hover : Theme.glass-pill))
+                        : Theme.tonal(close-ta.pressed, close-ta.has-hover);
+                    border-width: Theme.frosted ? 1px : 0px;
+                    border-color: Theme.glass-pill-edge;
+                    transform-scale: close-ta.pressed ? Theme.press-scale : 1.0;
                     accessible-role: button;
                     accessible-label: @tr("Close Up next");
                     accessible-action-default => { root.close-sheet(false); }
                     animate background { duration: Theme.t-hover; }
+                    animate transform-scale {
+                        duration: close-ta.pressed ? Theme.t-press : Theme.t-release;
+                        easing: close-ta.pressed ? Curves.ease-out : Curves.release;
+                    }
+                    Rectangle {
+                        visible: Theme.frosted;
+                        x: 1px;
+                        y: 1px;
+                        width: max(0px, parent.width - 2px);
+                        height: max(0px, parent.height - 2px);
+                        border-radius: max(0px, parent.border-radius - 1px);
+                        border-width: 1px;
+                        border-color: Theme.glass-rim;
+                    }
                     close-ta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => { root.close-sheet(false); }
@@ -1089,24 +1148,58 @@ export component AppWindow inherits Window {
                         width: parent.width - 2 * Theme.s4 - Theme.s2 - Theme.s3;
                     }
                 }
-                // Beside the page, the panel's foot ends in the ground as the page's does: its
-                // rows dissolve over the same strip above the bar, and under the bar's row it's
-                // the ground, so the bar floats on one ground from edge to edge and its colour
-                // never meets the panel's grey. On a backdrop the panel is the frame's raw
-                // material down to the window's foot, and its rows are cut where the page's are.
-                // Both stay where they are in the window as it morphs; the card has neither.
+                // Beside the page on Solid, the panel runs cleanly down to the window's foot behind
+                // the floating bar (matching the left sidebar), keeping its 1 px left hairline
+                // uninterrupted (`x: 1px`). Its rows dissolve into `Theme.side-panel` above the bar
+                // (or over the bottom 18 px behind the frosted bar so scrolled rows feed its blur
+                // without poking past its rounded corners or into the 10 px bottom/right margins).
+                // On a backdrop the panel is the frame's raw material down to the window's foot.
+                // Both stay where they are in the window as it morphs (`card-k`); the card has neither.
                 Bands {
-                    visible: !root.sheet && !Theme.see-through && root.card-k < 1;
+                    visible: !root.sheet && !Theme.see-through && !Theme.frosted && root.card-k < 1;
+                    x: 1px;
                     y: root.bar-top - root.bar-fade - queue.y;
+                    width: max(0px, parent.width - 1px);
                     height: root.bar-fade;
-                    top: Theme.ground.transparentize(100%);
-                    bottom: Theme.ground.transparentize(root.card-k);
+                    top: Theme.side-panel.transparentize(100%);
+                    bottom: Theme.side-panel.transparentize(root.card-k);
                 }
                 Rectangle {
-                    visible: !root.sheet && !Theme.see-through && root.card-k < 1;
+                    visible: !root.sheet && !Theme.see-through && !Theme.frosted && root.card-k < 1;
+                    x: 1px;
                     y: root.bar-top - queue.y;
-                    height: parent.height - self.y;
-                    background: Theme.solid-ground;
+                    width: max(0px, parent.width - 1px);
+                    height: max(0px, parent.height - self.y);
+                    background: Theme.side-panel.transparentize(root.card-k);
+                }
+                // With frosted glass on Solid, let Up next rows extend behind the bar to feed its
+                // blur, dissolving into `Theme.side-panel` over the bottom 18 px and masking the
+                // 10 px bottom and right margins in `Theme.side-panel` so the docked sidebar runs
+                // cleanly all the way down without a dark cutout.
+                Bands {
+                    visible: !root.sheet && !Theme.see-through && Theme.frosted && root.card-k < 1;
+                    x: 1px;
+                    y: root.height - Theme.bar-inset - 18px - queue.y;
+                    width: max(0px, parent.width - 1px);
+                    height: 18px;
+                    top: Theme.side-panel.transparentize(100%);
+                    bottom: Theme.side-panel.transparentize(root.card-k);
+                }
+                Rectangle {
+                    visible: !root.sheet && !Theme.see-through && Theme.frosted && root.card-k < 1;
+                    x: 1px;
+                    y: root.height - Theme.bar-inset - queue.y;
+                    width: max(0px, parent.width - 1px);
+                    height: max(0px, parent.height - self.y);
+                    background: Theme.side-panel.transparentize(root.card-k);
+                }
+                Rectangle {
+                    visible: !root.sheet && !Theme.see-through && Theme.frosted && root.card-k < 1;
+                    x: parent.width - Theme.bar-inset;
+                    y: root.bar-top - queue.y;
+                    width: Theme.bar-inset;
+                    height: Theme.bar-h;
+                    background: Theme.side-panel.transparentize(root.card-k);
                 }
             }
         }

@@ -381,6 +381,21 @@ global ShortcutSizes {
     public pure function fold-height(n: int, w: length) -> length {
         return ShortcutSizes.fold-rows(n, w) * 64px + (ShortcutSizes.fold-rows(n, w) - 1) * root.fold-gap;
     }
+    // Column width for a grid of width `w` in `beside` or folded mode, shared between the
+    // live layout and the settled slide endpoint (`ShortcutGrid.target-col-w`).
+    public pure function col-w-for(beside: bool, w: length, count: int, hint-wanted: bool) -> length {
+        let gap = beside ? root.gap : root.fold-gap;
+        let fit = beside ? ShortcutSizes.fit(w) : ShortcutSizes.fold-cols(w);
+        let rows = beside ? root.rows : ShortcutSizes.fold-rows(count, w);
+        let over = count > rows * fit;
+        let shown = over ? rows * fit - 1 : count;
+        let n = shown + (over ? 1 : 0);
+        let least = beside ? min(fit, ceil(n / rows)) : fit;
+        let wider = least + 1;
+        let hint-ok = hint-wanted && !over;
+        let cols = beside && hint-ok && rows * least == n && least < fit && ceil(n / wider) + (mod(n, wider) == 0 ? 1 : 0) == rows ? wider : least;
+        return floor(min(beside ? root.col-max : 100000px, (w - (cols - 1) * gap) / cols) / 1px) * 1px;
+    }
 }
 
 // The cover's square of a tile, `size` wide: the art (an artist's a round face inset in it;
@@ -497,6 +512,8 @@ component ShortcutTile inherits TileGround {
     in property <CardItem> item;
     in property <bool> pinned;
     in property <length> size: 64px;
+    in property <bool> sliding: false;
+    in property <length> layout-w: root.width;
     property <bool> current: HomeData.playing-id != "" && HomeData.playing-id == root.item.id && HomeData.playing-kind == root.item.kind;
     property <bool> menu-open: ItemMenu.open && ItemMenu.shortcut && ItemMenu.item.id == root.item.id && ItemMenu.item.kind == root.item.kind;
     hovered: ta.has-hover || cover.has-hover || root.menu-open;
@@ -523,37 +540,46 @@ component ShortcutTile inherits TileGround {
             }
         }
     }
-    VerticalLayout {
+    // Frozen to the slide's settled width inside a live clip while Up next slides so
+    // shortcut labels never re-elide character-by-character mid-slide.
+    Rectangle {
         x: root.size + round((root.size * 0.15 + 2px) / 1px) * 1px;
-        width: root.width - self.x - Theme.s4;
-        alignment: center;
-        Body {
-            text: root.item.title;
-            font-size: root.size >= 104px ? Theme.t-body-l : Theme.t-body;
-            font-weight: 600;
-            height: 22px;
-            vertical-alignment: center;
-        }
-        HorizontalLayout {
-            height: 17px;
-            spacing: Theme.s1;
-            if root.pinned: VerticalLayout {
-                alignment: center;
-                Icon {
-                    width: 13px;
-                    height: 13px;
-                    commands: ShortcutIcons.pin;
-                    stroke: Theme.text2;
-                    stroke-width: 1.8px;
-                    accessible-role: image;
-                    accessible-label: @tr("Pinned");
-                }
-            }
+        width: max(0px, root.width - self.x - Theme.s4);
+        height: root.height;
+        clip: root.sliding;
+        VerticalLayout {
+            x: 0;
+            width: max(0px, (root.sliding ? root.layout-w : root.width) - parent.x - Theme.s4);
+            height: parent.height;
+            alignment: center;
             Body {
-                text: root.item.subtitle;
-                font-size: Theme.t-meta;
-                color: Theme.text2;
+                text: root.item.title;
+                font-size: root.size >= 104px ? Theme.t-body-l : Theme.t-body;
+                font-weight: 600;
+                height: 22px;
                 vertical-alignment: center;
+            }
+            HorizontalLayout {
+                height: 17px;
+                spacing: Theme.s1;
+                if root.pinned: VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        width: 13px;
+                        height: 13px;
+                        commands: ShortcutIcons.pin;
+                        stroke: Theme.text2;
+                        stroke-width: 1.8px;
+                        accessible-role: image;
+                        accessible-label: @tr("Pinned");
+                    }
+                }
+                Body {
+                    text: root.item.subtitle;
+                    font-size: Theme.t-meta;
+                    color: Theme.text2;
+                    vertical-alignment: center;
+                }
             }
         }
     }
@@ -588,6 +614,8 @@ component ShortcutTile inherits TileGround {
 component ShortcutMoreTile inherits TileGround {
     in property <int> from;
     in property <length> size;
+    in property <bool> sliding: false;
+    in property <length> layout-w: root.width;
     property <int> rest: HomeData.shortcuts.length - root.from;
     property <bool> big: root.size >= 104px;
     property <int> k: min(3, root.rest);
@@ -634,25 +662,32 @@ component ShortcutMoreTile inherits TileGround {
             source: parent.it.cover;
         }
     }
-    VerticalLayout {
+    Rectangle {
         x: root.size + round((root.size * 0.15 + 2px) / 1px) * 1px;
-        width: root.width - self.x - 40px;
-        alignment: center;
-        Body {
-            text: @tr("{} more", root.rest);
-            font-size: root.big ? Theme.t-body-l : Theme.t-body;
-            font-weight: 600;
-            height: 22px;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-        Body {
-            text: root.names;
-            font-size: Theme.t-meta;
-            color: Theme.text2;
-            height: 17px;
-            vertical-alignment: center;
-            accessible-role: none;
+        width: max(0px, root.width - self.x - 40px);
+        height: root.height;
+        clip: root.sliding;
+        VerticalLayout {
+            x: 0;
+            width: max(0px, (root.sliding ? root.layout-w : root.width) - parent.x - 40px);
+            height: parent.height;
+            alignment: center;
+            Body {
+                text: @tr("{} more", root.rest);
+                font-size: root.big ? Theme.t-body-l : Theme.t-body;
+                font-weight: 600;
+                height: 22px;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            Body {
+                text: root.names;
+                font-size: Theme.t-meta;
+                color: Theme.text2;
+                height: 17px;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
         }
     }
     Icon {
@@ -710,6 +745,8 @@ component ShortcutHint inherits Rectangle {
 // column where that ends the grid as a full rectangle), never a row of its own.
 component ShortcutGrid inherits Rectangle {
     in property <bool> beside;
+    in property <bool> panel-sliding: false;
+    in property <length> target-w: root.width;
     property <int> count: HomeData.shortcuts.length;
     property <length> size: root.beside ? ShortcutSizes.tile : 64px;
     property <length> gap: root.beside ? ShortcutSizes.gap : ShortcutSizes.fold-gap;
@@ -727,9 +764,16 @@ component ShortcutGrid inherits Rectangle {
     property <bool> hint: root.hint-ok && root.left > 0;
     property <int> span: root.beside ? min(root.left, root.cols - mod(root.n, root.cols)) : 1;
     property <length> col-w: floor(min(root.beside ? ShortcutSizes.col-max : 100000px, (root.width - (root.cols - 1) * root.gap) / root.cols) / 1px) * 1px;
+    property <length> target-col-w: root.panel-sliding ? ShortcutSizes.col-w-for(root.beside, root.target-w, root.count, HomeData.shortcut-hint) : root.col-w;
     height: root.beside ? BandSizes.height : ShortcutSizes.fold-height(root.count, root.width);
-    init => { HomeData.shortcut-tile(root.size); }
-    changed size => { HomeData.shortcut-tile(self.size); }
+    function tell-size() {
+        if !root.panel-sliding {
+            HomeData.shortcut-tile(root.size);
+        }
+    }
+    init => { root.tell-size(); }
+    changed size => { root.tell-size(); }
+    changed panel-sliding => { root.tell-size(); }
     accessible-role: list;
     accessible-label: @tr("Shortcuts");
     for it[i] in HomeData.shortcuts: ShortcutTile {
@@ -738,6 +782,8 @@ component ShortcutGrid inherits Rectangle {
         y: floor(i / root.cols) * (root.size + root.gap);
         width: root.col-w;
         size: root.size;
+        sliding: root.panel-sliding;
+        layout-w: root.target-col-w;
         item: it;
         pinned: i < HomeData.shortcut-pins.length && HomeData.shortcut-pins[i];
     }
@@ -747,6 +793,8 @@ component ShortcutGrid inherits Rectangle {
         y: floor(root.shown / root.cols) * (root.size + root.gap);
         width: root.col-w;
         size: root.size;
+        sliding: root.panel-sliding;
+        layout-w: root.target-col-w;
         from: root.shown;
     }
     ShortcutHint {
@@ -906,26 +954,27 @@ component FeedShelf inherits Rectangle {
 // off, signed out) the card is alone, at most `BandSizes.most` wide, the rest of the row empty.
 component HomeTop inherits VerticalLayout {
     in property <length> inner;
+    in property <length> inner-closed: self.inner;
+    in property <length> inner-open: self.inner;
     in property <length> bleed;
+    in property <bool> panel-sliding: false;
+    in property <float> panel-k: 0;
     property <bool> band: HomeData.resume || HomeData.has-featured;
     property <bool> waiting: HomeData.loading && HomeData.shelves.length == 0;
     property <bool> card: root.band || root.waiting;
     property <bool> tiles: HomeData.shortcuts-shown;
     property <bool> beside: root.card && root.tiles && root.inner >= BandSizes.row-min;
-    // The Up next panel or sheet shows the queue, as the row knows it: closing, at once (the
-    // page widens in the same frame); opening, once the page has narrowed for it, so the
-    // card's column goes in the frame the whole page is laid out again anyway, not one before.
-    property <bool> panel;
-    property <bool> tabs-open: Frame.tabs-open;
-    init => { self.panel = Frame.tabs-open; }
-    changed tabs-open => {
-        if !self.tabs-open {
-            self.panel = false;
-        }
-    }
-    changed inner => { self.panel = Frame.tabs-open; }
-    property <length> card-w: BandSizes.card-w(root.inner, root.tiles, HomeData.resume && !root.panel);
+    // The Up next panel or sheet shows the queue. `card-w` is a continuous function of
+    // `panel-k` (0 closed -> 1 open), so opening and closing glide smoothly between the closed
+    // and open layouts with zero Frame-0/Frame-1 snap.
+    property <bool> panel: Frame.sheet-open || root.panel-k >= 0.999;
+    property <length> card-w-closed: BandSizes.card-w(root.inner-closed, root.tiles, HomeData.resume && !Frame.sheet-open);
+    property <length> card-w-open: BandSizes.card-w(root.inner-open, root.tiles, false);
+    property <length> card-w: round((root.card-w-closed + (root.card-w-open - root.card-w-closed) * root.panel-k) / 1px) * 1px;
     property <length> card-h: root.card ? BandSizes.height-for(root.card-w) : 0px;
+    property <bool> target-open: Frame.tabs-open && !Frame.sheet-open;
+    property <length> grid-w-closed: root.card && root.tiles && root.inner-closed >= BandSizes.row-min ? root.inner-closed - root.card-w-closed - BandSizes.gap : root.inner-closed;
+    property <length> grid-w-open: root.card && root.tiles && root.inner-open >= BandSizes.row-min ? root.inner-open - root.card-w-open - BandSizes.gap : root.inner-open;
     spacing: Rails.gap;
     if root.card || root.tiles: Rectangle {
         height: root.beside ? BandSizes.height : root.card-h + (root.card && root.tiles ? BandSizes.gap : 0px) + (root.tiles ? ShortcutSizes.fold-height(HomeData.shortcuts.length, root.inner) : 0px);
@@ -934,6 +983,10 @@ component HomeTop inherits VerticalLayout {
             y: 0;
             width: root.card-w;
             panel: root.panel;
+            panel-sliding: root.panel-sliding;
+            panel-k: root.panel-k;
+            closed-w: root.card-w-closed;
+            open-w: root.card-w-open;
         }
         if !root.band && root.waiting: CardSkeleton {
             x: 0;
@@ -942,6 +995,8 @@ component HomeTop inherits VerticalLayout {
         }
         if root.tiles: ShortcutGrid {
             beside: root.beside;
+            panel-sliding: root.panel-sliding;
+            target-w: root.target-open ? root.grid-w-open : root.grid-w-closed;
             x: root.beside ? root.card-w + BandSizes.gap : 0px;
             y: root.beside || !root.card ? 0px : root.card-h + BandSizes.gap;
             width: root.beside ? root.inner - root.card-w - BandSizes.gap : root.inner;
@@ -964,8 +1019,14 @@ component HomeTop inherits VerticalLayout {
 }
 
 export component HomePage inherits Rectangle {
+    in property <bool> panel-sliding: false;
+    in property <float> panel-k: 0;
+    in property <length> page-w-closed: self.width;
+    in property <length> page-w-open: self.width;
     property <length> pad: Theme.pad-for(self.width);
     property <length> inner: self.width - 2 * self.pad;
+    property <length> inner-closed: self.page-w-closed - 2 * Theme.pad-for(self.page-w-closed);
+    property <length> inner-open: self.page-w-open - 2 * Theme.pad-for(self.page-w-open);
     property <int> count: HomeData.shelves.length;
     // Rows: the top, the shelves, then the next page's row while it loads or failed.
     property <int> rows: HomeData.row-count;
@@ -1038,7 +1099,11 @@ export component HomePage inherits Rectangle {
                 padding-bottom: i == HomeData.rows.length - 1 ? Theme.page-end : 0px;
                 if i == 0: HomeTop {
                     inner: root.inner;
+                    inner-closed: root.inner-closed;
+                    inner-open: root.inner-open;
                     bleed: root.pad;
+                    panel-sliding: root.panel-sliding;
+                    panel-k: root.panel-k;
                 }
                 if i > 0 && i <= root.count: FeedShelf {
                     shelf: HomeData.shelves[i - 1];

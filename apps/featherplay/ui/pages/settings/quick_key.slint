@@ -4,7 +4,7 @@
 // default, and a calm line when another app holds the key. On Wayland, which lets no app
 // hear keys pressed in another, the row says so, with "Why?" for the way round it.
 // `src/pages/settings/quick_key.rs` fills `QuickKeyData` and listens to it.
-import { Theme } from "../../theme.slint";
+import { Theme, Curves } from "../../theme.slint";
 import { Body, KeyReveal, TextLink, Pill } from "../../parts.slint";
 import { SettingId, SettingsData, SettingsSearch } from "data.slint";
 import { ExpanderBody, ExpandSwitch, SettingRow } from "rows.slint";
@@ -67,13 +67,28 @@ component KeyField inherits Rectangle {
     width: 200px;
     height: 36px;
     border-radius: Theme.r-m;
-    background: Theme.field;
-    border-width: QuickKeyData.listening ? 1px : (Theme.dark ? 0px : 1px);
-    border-color: QuickKeyData.listening ? Theme.accent : Theme.hairline;
+    property <brush> ground: QuickKeyData.listening ? Theme.pick(#FFFFFF0D, #FFFFFF) : Theme.field;
+    property <color> edge: QuickKeyData.listening ? Theme.accent
+        : ta.has-hover ? Theme.field-edge-hover
+        : (Theme.frosted ? Theme.glass-edge : Theme.field-edge);
+    background: root.ground;
+    border-width: 1px;
+    border-color: root.edge;
+    animate ground, edge { duration: Theme.t-hover; easing: Curves.ease-hover; }
     accessible-role: button;
     accessible-label: @tr("Quick search shortcut");
     accessible-value: QuickKeyData.listening ? @tr("Press the new keys. Esc cancels.") : QuickKeyData.key-text;
     accessible-action-default => { root.begin(); }
+    Rectangle {
+        visible: QuickKeyData.listening;
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
+        border-radius: Theme.r-m + 2px;
+        border-width: 2px;
+        border-color: Theme.accent.transparentize(0.68);
+    }
     function begin() {
         QuickKeyData.held-ctrl = false;
         QuickKeyData.held-alt = false;

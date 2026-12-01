@@ -40,10 +40,15 @@ component TextButton inherits Rectangle {
     border-radius: Theme.r-m;
     background: root.enabled ? Theme.state(ta.pressed, ta.has-hover) : transparent;
     opacity: root.enabled ? 1.0 : 0.4;
+    transform-scale: ta.pressed && root.enabled ? Theme.press-scale : 1.0;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
     animate background { duration: Theme.t-hover; }
+    animate transform-scale {
+        duration: ta.pressed ? Theme.t-press : Theme.t-release;
+        easing: ta.pressed ? Curves.ease-out : Curves.release;
+    }
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
@@ -408,10 +413,22 @@ export component UpNext inherits Rectangle {
         width: root.row-w;
         height: Theme.row-h;
         border-radius: Theme.r-m;
-        background: Theme.card;
+        background: Theme.frosted ? Theme.glass-popover : Theme.card;
+        border-width: Theme.frosted ? 1px : 0px;
+        border-color: Theme.glass-edge;
         drop-shadow-blur: 16px;
         drop-shadow-offset-y: 4px;
         drop-shadow-color: Theme.cover-shadow;
+        Rectangle {
+            visible: Theme.frosted;
+            x: 1px;
+            y: 1px;
+            width: max(0px, parent.width - 2px);
+            height: max(0px, parent.height - 2px);
+            border-radius: max(0px, parent.border-radius - 1px);
+            border-width: 1px;
+            border-color: Theme.glass-rim;
+        }
         SongRow {
             track: QueueData.upcoming[root.drag-from];
         }
@@ -431,11 +448,43 @@ export component QueuePanel inherits Rectangle {
     // corners, edge and fill ease from the panel's to the card's. On a backdrop the panel is
     // the raw material (`side-panel`), so the card's fill fades in over it.
     in property <float> card-k: 0;
-    background: root.card ? Theme.float-card : (root.card-k > 0 ? (Theme.see-through ? Theme.field-card.transparentize(1 - root.card-k) : Theme.field-card.mix(Theme.panel, root.card-k)) : Theme.side-panel);
-    border-radius: root.card ? Theme.bar-r : Theme.r-xl * root.card-k;
+    background: Theme.frosted && root.card ? transparent
+        : (Theme.frosted && root.card-k > 0 ? (Theme.see-through ? transparent : Theme.panel.transparentize(root.card-k))
+        : (root.card ? Theme.float-card : (root.card-k > 0 ? (Theme.see-through ? Theme.field-card.transparentize(1 - root.card-k) : Theme.field-card.mix(Theme.panel, root.card-k)) : Theme.side-panel)));
+    border-radius: root.card ? (Frame.sheet ? Theme.r-l : Theme.bar-r) : Theme.r-xl * root.card-k;
     border-width: root.card || root.card-k > 0 ? 1px : 0px;
-    border-color: root.card ? Theme.float-card-edge : Theme.on-field-edge.transparentize(1 - root.card-k);
+    border-color: Theme.frosted && (root.card || root.card-k > 0)
+        ? Theme.glass-edge.transparentize(root.card ? 0 : 1 - root.card-k)
+        : (root.card ? Theme.float-card-edge : Theme.on-field-edge.transparentize(1 - root.card-k));
+    drop-shadow-blur: Frame.sheet && root.card ? 24px : 0px;
+    drop-shadow-offset-y: Frame.sheet && root.card ? 8px : 0px;
+    drop-shadow-color: Frame.sheet && root.card ? Theme.cover-shadow : transparent;
     clip: true;
+    Rectangle {
+        visible: Theme.frosted && (root.card || root.card-k > 0);
+        border-radius: root.border-radius;
+        backdrop-blur: Frame.full-page ? 0px : Theme.glass-blur;
+        background: Theme.glass-sheet;
+        opacity: root.card ? 1 : root.card-k;
+    }
+    Rectangle {
+        visible: Theme.frosted && Frame.full-page && (root.card || root.card-k > 0);
+        border-radius: root.border-radius;
+        background: Theme.glass-bar-tint;
+        opacity: root.card ? 1 : root.card-k;
+        animate background { duration: Theme.t-colour; }
+    }
+    Rectangle {
+        visible: Theme.frosted && (root.card || root.card-k > 0);
+        x: 1px;
+        y: 1px;
+        width: max(0px, parent.width - 2px);
+        height: max(0px, parent.height - 2px);
+        border-radius: max(0px, root.border-radius - 1px);
+        border-width: 1px;
+        border-color: Theme.glass-rim;
+        opacity: root.card ? 1 : root.card-k;
+    }
     Rectangle {
         x: 0;
         width: 1px;

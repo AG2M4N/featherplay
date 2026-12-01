@@ -208,6 +208,7 @@ pub fn create(ctx: &Rc<Ctx>) -> Result<DesktopLyrics, String> {
     }
     wire(&strip);
     STRIP.with_borrow_mut(|m| *m = Some(strip));
+    crate::follow::showing(ctx);
     theme_changed(ctx);
     inks_changed(&main);
     // Lyrics are on screen now: they're looked up and timed for the strip.

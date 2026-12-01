@@ -92,7 +92,7 @@ component ChoiceItem inherits Rectangle {
     in property <bool> enabled;
     callback clicked();
     min-height: root.detail == "" ? 40px : 52px;
-    border-radius: Theme.r-s;
+    border-radius: 8px;
     // Animated as a private property: a root animating a public one is copied into each use.
     property <brush> ground: Theme.state-on(root.keyed, ta.pressed, ta.has-hover);
     animate ground { duration: Theme.t-hover; }

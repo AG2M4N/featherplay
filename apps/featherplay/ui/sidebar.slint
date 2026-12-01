@@ -41,6 +41,10 @@ export global SidebarData {
     in property <bool> has-avatar;
     // The avatar letter; "" shows the person glyph.
     in property <string> initial;
+    // Whether the Stats entry shows (Settings › Scrobbling › Listening stats), and whether a
+    // change animates (off at startup so a disabled entry never collapses on launch).
+    in property <bool> show-stats: true;
+    in property <bool> stats-animate: false;
     callback chip-picked(int);
 }
 
@@ -142,6 +146,7 @@ component NavItem inherits Rectangle {
     in property <float> o: 1;
     // The drawer's keyboard cursor is on it: the focus ring.
     in property <bool> ring;
+    in property <bool> enabled: true;
     callback clicked();
     // A right-click, in window coordinates.
     callback right-clicked(length, length);
@@ -152,9 +157,11 @@ component NavItem inherits Rectangle {
     animate ground { duration: Theme.t-hover; }
     background: root.ground;
     accessible-role: button;
+    accessible-enabled: root.enabled;
     accessible-label: root.label;
-    accessible-action-default => { root.clicked(); }
+    accessible-action-default => { if root.enabled { root.clicked(); } }
     ta := RailHover {
+        enabled: root.enabled;
         rail: root.rail;
         key: root.label;
         name: root.label;
@@ -223,12 +230,25 @@ export component Sidebar inherits Rectangle {
         }
     }
 
-    // The drawer's keyboard cursor: Home, Library, Explore, History, Stats and Liked songs (0
-    // to 5), New playlist (6) when its row shows, the list's entries (from `first-entry`), then
+    // The drawer's keyboard cursor: Home, Library, Explore, History, Stats (when enabled) and
+    // Liked songs, New playlist when its row shows, the list's entries (from `first-entry`), then
     // Settings and the account; -1 before the first key. The ring shows only once a key has
     // moved it, or the drawer was opened with the keys.
+    property <bool> show-stats: SidebarData.show-stats;
+    property <float> stats-k: root.show-stats ? 1 : 0;
+    animate stats-k {
+        duration: SidebarData.stats-animate && Theme.moving ? (root.show-stats ? Theme.t-expand : Theme.t-fast) : 0ms;
+        easing: Curves.ease-drawer;
+    }
+    changed show-stats => {
+        if !root.show-stats {
+            SideTip.leave(@tr("Stats"));
+        }
+    }
+    property <int> liked-index: root.show-stats ? 5 : 4;
+    property <int> new-row-index: root.liked-index + 1;
     property <int> listed: SidebarData.items.length;
-    property <int> first-entry: root.new-row ? 7 : 6;
+    property <int> first-entry: root.liked-index + (root.new-row ? 2 : 1);
     property <int> count: root.first-entry + root.listed + 2;
     property <int> cursor: -1;
     property <bool> ring: false;
@@ -250,11 +270,11 @@ export component Sidebar inherits Rectangle {
         if Nav.page == PageKind.history {
             return 3;
         }
-        if Nav.page == PageKind.stats {
+        if Nav.page == PageKind.stats && root.show-stats {
             return 4;
         }
         if Nav.page == PageKind.playlist && Nav.page-id == "LM" {
-            return 5;
+            return root.liked-index;
         }
         if Nav.page == PageKind.settings || Nav.page == PageKind.about {
             return root.first-entry + root.listed;
@@ -288,11 +308,11 @@ export component Sidebar inherits Rectangle {
             Nav.go(PageKind.explore);
         } else if i == 3 {
             Nav.go(PageKind.history);
-        } else if i == 4 {
+        } else if root.show-stats && i == 4 {
             Nav.go(PageKind.stats);
-        } else if i == 5 {
+        } else if i == root.liked-index {
             Nav.open-playlist("LM");
-        } else if i == 6 && root.new-row {
+        } else if i == root.new-row-index && root.new-row {
             // Its dialog opens over the drawer, as on a click.
             PlaylistMenu.ask-new("", "");
             return;
@@ -344,7 +364,7 @@ export component Sidebar inherits Rectangle {
     property <length> item-w: self.width - 2 * self.inset;
     // Liked songs, then the chips (not on the rail), then the list. The chips start at the
     // rows' cover column (`inset` + 10 px) and keep `Theme.s3` of room above and below.
-    property <length> liked-y: root.lead + 216px;
+    property <length> liked-y: root.lead + 176px + 40px * root.stats-k;
     property <length> chips-x: root.inset + 10px;
     property <length> chips-y: root.liked-y + 40px + Theme.s3;
     property <length> chips-h: 28px;
@@ -416,23 +436,33 @@ export component Sidebar inherits Rectangle {
         ring: root.ring-at == 3;
         clicked => { root.activate(3); }
     }
-    NavItem {
+    Rectangle {
+        visible: root.stats-k > 0;
         x: root.inset;
         y: root.lead + 160px;
         width: root.item-w;
-        rail: root.rail;
-        k: root.k;
-        o: root.o;
-        icon: Icons.stats;
-        label: @tr("Stats");
-        active: Nav.page == PageKind.stats;
-        ring: root.ring-at == 4;
-        clicked => { root.activate(4); }
+        height: 40px * root.stats-k;
+        clip: root.stats-k < 1;
+        NavItem {
+            x: 0px;
+            y: (root.stats-k - 1) * 6px;
+            width: parent.width;
+            rail: root.rail;
+            k: root.k;
+            o: root.o;
+            opacity: root.stats-k >= 1 ? 1 : clamp((root.stats-k - 0.12) / 0.88, 0, 1);
+            enabled: root.show-stats;
+            icon: Icons.stats;
+            label: @tr("Stats");
+            active: Nav.page == PageKind.stats;
+            ring: root.ring-at == 4;
+            clicked => { root.activate(4); }
+        }
     }
 
     Rectangle {
         x: 20px;
-        y: root.lead + 208px;
+        y: root.lead + 168px + 40px * root.stats-k;
         width: parent.width - 40px;
         height: 1px;
         background: Theme.hairline;
@@ -449,8 +479,8 @@ export component Sidebar inherits Rectangle {
         icon: Icons.heart;
         label: @tr("Liked songs");
         active: Nav.page == PageKind.playlist && Nav.page-id == "LM";
-        ring: root.ring-at == 5;
-        clicked => { root.activate(5); }
+        ring: root.ring-at == root.liked-index;
+        clicked => { root.activate(root.liked-index); }
         // Signed out, Liked songs is the account's: its page asks to sign in, and it has no
         // menu.
         right-clicked(x, y) => {
@@ -515,7 +545,7 @@ export component Sidebar inherits Rectangle {
         }
         // The keyboard's focus ring, as the app's other rings: 2 px of the accent.
         Rectangle {
-            visible: root.ring-at == 6;
+            visible: root.ring-at == root.new-row-index;
             border-radius: Theme.r-m;
             border-width: 2px;
             border-color: Theme.accent;
@@ -634,9 +664,9 @@ export component Sidebar inherits Rectangle {
         visible: root.labelled && root.o > 0 && SidebarData.signed-out && self.y + self.height <= root.foot - 120px - Theme.s2;
         opacity: root.o;
         border-radius: Theme.r-l;
-        background: Theme.panel;
+        background: root.drawer && Theme.frosted ? Theme.glass-pill : Theme.page-card;
         border-width: 1px;
-        border-color: Theme.card-edge;
+        border-color: root.drawer && Theme.frosted ? Theme.glass-pill-edge : Theme.card-edge;
         card := VerticalLayout {
             padding: 14px;
             spacing: Theme.s1;
@@ -666,10 +696,10 @@ export component Sidebar inherits Rectangle {
         }
     }
     // Soft edges where the list runs on: at the bottom while more rows lie below, at
-    // the top once it has scrolled. Not on a backdrop, where a fade to the sidebar's colour
-    // would be a band over the raw material.
+    // the top once it has scrolled. Not on a backdrop or a frosted drawer, where a fade to
+    // the sidebar's opaque colour would draw a band over the translucent surface.
     Rectangle {
-        visible: !Theme.see-through && playlists.content-y < 0;
+        visible: !Theme.see-through && !(root.drawer && Theme.frosted) && playlists.content-y < 0;
         x: 0;
         y: playlists.y;
         width: parent.width;
@@ -677,7 +707,7 @@ export component Sidebar inherits Rectangle {
         background: @linear-gradient(180deg, Theme.surface 0%, Theme.surface.transparentize(100%) 100%);
     }
     Rectangle {
-        visible: !Theme.see-through && playlists.content-y + playlists.content-height > playlists.visible-height + 1px;
+        visible: !Theme.see-through && !(root.drawer && Theme.frosted) && playlists.content-y + playlists.content-height > playlists.visible-height + 1px;
         x: 0;
         y: playlists.y + playlists.height - self.height;
         width: parent.width;
@@ -784,11 +814,11 @@ export component Sidebar inherits Rectangle {
             border-color: Theme.accent;
         }
     }
-    // The drawer's edge, over the page.
+    // The drawer's right edge over the page.
     Rectangle {
         visible: root.drawer;
         x: parent.width - 1px;
         width: 1px;
-        background: Theme.hairline;
+        background: Theme.frosted ? Theme.glass-edge : Theme.hairline;
     }
 }

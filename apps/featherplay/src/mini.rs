@@ -187,6 +187,7 @@ pub fn create(ctx: &Rc<Ctx>) -> Result<MiniPlayer, String> {
     sync(ctx, &mini, &main);
     // The bar's clock stops while the main window shows nothing: it ticks again for this.
     crate::bar::showing(ctx);
+    crate::follow::showing(ctx);
     watch(&mini);
     Ok(ui)
 }
@@ -206,11 +207,39 @@ pub fn open(ctx: &Rc<Ctx>, x: i32, y: i32) -> Result<(), String> {
         "where the desktop put it".to_string()
     };
     // Winit makes the window on a later turn of the loop: what needs its handle waits for it.
+    let native = ctx.native();
     shell::when_handle(
         &ui,
         move |ui, handle| {
             popup::dress(handle, border);
-            // `dress` gives it the activation on Windows; elsewhere winit asks the window
+            let theme = ui.global::<Theme>();
+            let was = theme.get_backdrop();
+            crate::backdrop::apply_popup(
+                &theme,
+                handle,
+                native.as_deref(),
+                crate::pages::settings::backdrop(),
+                crate::pages::settings::frosted_glass(),
+            );
+            // Winit resets DWMWA_USE_IMMERSIVE_DARK_MODE to Windows' app mode on every
+            // WM_SETTINGCHANGE; put the app's own theme back right afterwards.
+            let weak = ui.as_weak();
+            if let Err(e) = window::when_colours_change(
+                handle,
+                || {},
+                move || {
+                    if let Some(ui) = weak.upgrade() {
+                        let _ = window::dark_mode(handle, ui.global::<Theme>().get_dark());
+                    }
+                },
+            ) {
+                log!("mini player: colours hook: {e}");
+            }
+            if theme.get_backdrop() != was {
+                crate::repaint::all(ui.window());
+            }
+            window::bring_forward(handle);
+            // `bring_forward` gives it the activation on Windows; elsewhere winit asks the window
             // manager for it (on X11; Wayland lets only the desktop decide).
             if cfg!(not(windows)) {
                 ui.window().with_winit_window(|w| w.focus_window());
@@ -259,6 +288,7 @@ pub fn close() {
         return;
     };
     let _ = mini.ui.hide();
+    crate::bar::stop_timer_if_hidden();
 }
 
 /// Closes the mini player unless it's pinned: the tray icon's menu opens, or the main window
@@ -503,6 +533,46 @@ pub fn theme_changed(ctx: &Rc<Ctx>) {
     popup::sync_switch(&main.global::<Theme>(), &own);
     if let Some(handle) = mini.handle.get() {
         let _ = chrome::popup_border(handle, popup::border(&own));
+        let was = own.get_backdrop();
+        crate::backdrop::apply_popup(
+            &own,
+            handle,
+            ctx.native().as_deref(),
+            crate::pages::settings::backdrop(),
+            crate::pages::settings::frosted_glass(),
+        );
+        if own.get_backdrop() != was {
+            crate::repaint::all(mini.ui.window());
+        }
+    }
+}
+
+/// The background or frosted glass setting, or Transparency effects, changed: update the open
+/// mini player's system backdrop and frosted flag live.
+pub fn backdrop_changed() {
+    let Some(mini) = MINI.with_borrow(Clone::clone) else {
+        return;
+    };
+    let Some(ctx) = Ctx::get() else { return };
+    let own = mini.ui.global::<Theme>();
+    let was_frosted = own.get_frosted();
+    if let Some(main) = ctx.window() {
+        own.set_frosted(main.global::<Theme>().get_frosted());
+    }
+    let mut changed = own.get_frosted() != was_frosted;
+    if let Some(handle) = mini.handle.get() {
+        let was = own.get_backdrop();
+        crate::backdrop::apply_popup(
+            &own,
+            handle,
+            ctx.native().as_deref(),
+            crate::pages::settings::backdrop(),
+            crate::pages::settings::frosted_glass(),
+        );
+        changed |= own.get_backdrop() != was;
+    }
+    if changed {
+        crate::repaint::all(mini.ui.window());
     }
 }
 
@@ -546,8 +616,11 @@ fn sync(ctx: &Rc<Ctx>, mini: &Mini, main: &AppWindow) {
         return;
     }
     mini.cover_url.replace(url.clone());
-    mini.ui.global::<MiniData>().set_cover(Default::default());
-    load_cover(ctx, mini, url);
+    if url.is_empty() {
+        mini.ui.global::<MiniData>().set_cover(Default::default());
+    } else {
+        load_cover(ctx, mini, url);
+    }
 }
 
 /// A new scale (`Ctx::set_scale`): the open mini player's cover is asked for at it, the one
@@ -565,11 +638,11 @@ pub fn cover_again(ctx: &Ctx) {
 fn load_cover(ctx: &Ctx, mini: &Mini, url: String) {
     let weak = mini.ui.as_weak();
     let wanted = url.clone();
-    ctx.covers.load(&wanted, COVER, move |img| {
+    ctx.covers.try_load(&wanted, COVER, move |img| {
         let Some(ui) = weak.upgrade() else { return };
         let still = MINI.with_borrow(|m| m.as_ref().is_some_and(|m| *m.cover_url.borrow() == url));
         if still {
-            ui.global::<MiniData>().set_cover(img);
+            ui.global::<MiniData>().set_cover(img.unwrap_or_default());
         }
     });
 }

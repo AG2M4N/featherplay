@@ -64,6 +64,14 @@ use lookup::{
 /// A line is shown this long after it starts, so a timer that fires a little early never
 /// shows the line before it again. A click on a line seeks this far in, for the same reason.
 const LATE: Duration = Duration::from_millis(30);
+/// Minimum non-lyric gap that fades synced lyrics out; shorter gaps keep them visible.
+const INSTRUMENTAL_GAP: Duration = Duration::from_secs(10);
+/// Wait after a sung line's end before fading out, so the last word's glow settles first.
+const INSTRUMENTAL_SETTLE: Duration = Duration::from_millis(800);
+/// Fade synced lyrics back in this long before the next sung line starts.
+const INSTRUMENTAL_LEAD_IN: Duration = Duration::from_millis(1200);
+/// Estimated singing duration for a line-timed line with no explicit end or gap line after it.
+const LINE_SING_ESTIMATE: Duration = Duration::from_secs(4);
 
 /// Lookups started this session (LRCLIB and the song's own lyrics, or LRCLIB asked again):
 /// what the tests count.
@@ -87,6 +95,9 @@ struct State {
     lines: Rc<[Line]>,
     /// The timing of each line's words, one entry per line; empty unless the lyrics have it.
     words: Rc<[Vec<Part>]>,
+    /// Known end time of each synced line from word timing (kept even for scripts drawn whole),
+    /// one entry per line; empty for line-timed lyrics.
+    line_ends: Rc<[Option<Duration>]>,
     /// How much later (positive) the shown track's lines show, in milliseconds.
     nudge_ms: i32,
     /// Bumped when the setting changes, so an answer to the old setting is dropped.
@@ -319,9 +330,13 @@ pub fn live_changed(ctx: &Rc<Ctx>, live: bool) {
     } else {
         TIMER.with(Timer::stop);
         TICK.with(Timer::stop);
-        // Not "Finding lyrics…" for a lookup that won't happen.
-        if dropped && let Some(ui) = ctx.window() {
-            ui.global::<LyricsData>().set_state(LyricsState::Idle);
+        if let Some(ui) = ctx.window() {
+            let data = ui.global::<LyricsData>();
+            set_instrumental(&data, Instrumental::Active, -2);
+            // Not "Finding lyrics…" for a lookup that won't happen.
+            if dropped {
+                data.set_state(LyricsState::Idle);
+            }
         }
     }
 }
@@ -356,12 +371,14 @@ pub fn player_changed(ctx: &Rc<Ctx>) {
         s.shown = None;
         s.lines = Rc::from([]);
         s.words = Rc::from([]);
+        s.line_ends = Rc::from([]);
     });
     if let Some(ui) = ctx.window() {
         let data = ui.global::<LyricsData>();
         if data.get_state() != LyricsState::Idle {
             data.set_state(LyricsState::Idle);
         }
+        set_instrumental(&data, Instrumental::Active, -2);
         enrich::clear(&data);
     }
 }
@@ -382,6 +399,7 @@ pub fn setting_changed(ctx: &Rc<Ctx>) {
         s.shown = None;
         s.lines = Rc::from([]);
         s.words = Rc::from([]);
+        s.line_ends = Rc::from([]);
         s.generation += 1;
     });
     player_changed(ctx);
@@ -405,8 +423,10 @@ fn show(ctx: &Rc<Ctx>, wait: bool) {
             s.shown = id;
             s.lines = Rc::from([]);
             s.words = Rc::from([]);
+            s.line_ends = Rc::from([]);
             s.nudge_ms = nudge_ms;
         });
+        set_instrumental(&data, Instrumental::Active, -2);
         show_timing(&data, nudge_ms);
         enrich::clear(&data);
         match track {
@@ -466,8 +486,16 @@ fn fill(ctx: &Rc<Ctx>, data: &LyricsData, id: &TrackId, found: &Found, in_place:
             .collect(),
         _ => Vec::new(),
     };
+    let line_ends: Vec<Option<Duration>> = match &found.lyrics {
+        Some(Lyrics::Synced(lines)) => known_line_ends(lines, &found.words),
+        _ => Vec::new(),
+    };
     data.set_word_lines(word_model(&words));
-    STATE.with(|s| s.borrow_mut().words = Rc::from(words));
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.words = Rc::from(words);
+        s.line_ends = Rc::from(line_ends);
+    });
     match &found.lyrics {
         Some(Lyrics::Synced(lines)) => {
             let source: Vec<String> = lines.iter().map(|line| line.text.clone()).collect();
@@ -488,10 +516,12 @@ fn fill(ctx: &Rc<Ctx>, data: &LyricsData, id: &TrackId, found: &Found, in_place:
                 source.iter().map(|line| line.as_str().into()).collect(),
                 in_place,
             )));
+            set_instrumental(data, Instrumental::Active, -2);
             data.set_state(LyricsState::Plain);
             enrich::lines_changed(ctx, data, id, source);
         }
         None => {
+            set_instrumental(data, Instrumental::Active, -2);
             enrich::lines_changed(ctx, data, id, Vec::new());
             data.set_state(LyricsState::None);
         }
@@ -741,33 +771,211 @@ pub fn synced_lines() -> Rc<[Line]> {
     STATE.with(|s| s.borrow().lines.clone())
 }
 
+/// Where `at` falls relative to `>= 10 s` instrumental / non-lyric breaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Instrumental {
+    /// Actively singing (or a `< 10 s` gap): lyrics stay visible with normal focus.
+    Active,
+    /// Inside a `>= 10 s` instrumental break: lyrics fade out (unless mouse moves), no blur/glow.
+    Break,
+    /// Inside the `INSTRUMENTAL_LEAD_IN` window before the next sung line after a `>= 10 s` break:
+    /// lyrics have faded back in, still unblurred and without glow until the line begins.
+    LeadIn,
+}
+
+/// Known end time of each synced line from its word timing (`None` when a line has no word
+/// timing). When enhanced LRC without a closing stamp stretches the final word across a long
+/// gap to the next line's start, clamps the estimated end past `last.start` and
+/// `LINE_SING_ESTIMATE` instead of treating the entire gap as sung.
+fn known_line_ends(lines: &[Line], words: &[Vec<Part>]) -> Vec<Option<Duration>> {
+    if words.len() != lines.len() {
+        return Vec::new();
+    }
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, _)| {
+            let last = words[i].last()?;
+            let next_start = lines.get(i + 1).map(|l| l.start);
+            if next_start == Some(last.end)
+                && last.end.saturating_sub(last.start) >= INSTRUMENTAL_GAP
+            {
+                let est = (last.start + Duration::from_secs(1))
+                    .max(lines[i].start + LINE_SING_ESTIMATE)
+                    .min(last.end);
+                return Some(est);
+            }
+            Some(last.end)
+        })
+        .collect()
+}
+
+/// Evaluates one instrumental break `[enter, exit)` (with vocals resuming at `resume`, or `None`
+/// for an outro) against `at`. Returns `Some((mode, next_transition))` once `at` is before or
+/// inside this break, or `None` if `at` is already past `resume`.
+fn check_break(
+    enter: Duration,
+    exit: Option<Duration>,
+    resume: Option<Duration>,
+    at: Duration,
+) -> Option<(Instrumental, Option<Duration>)> {
+    if at < enter {
+        return Some((Instrumental::Active, Some(enter)));
+    }
+    if exit.is_none_or(|e| at < e) {
+        return Some((Instrumental::Break, exit));
+    }
+    if let Some(resume) = resume
+        && at < resume
+    {
+        return Some((Instrumental::LeadIn, Some(resume)));
+    }
+    None
+}
+
+/// Whether `at` lies inside a `>= 10 s` instrumental / non-lyric break (or its lead-in), and the
+/// earliest future song time (`> at`) where that state changes.
+fn instrumental_at(
+    lines: &[Line],
+    line_ends: &[Option<Duration>],
+    nudge_ms: i32,
+    duration: Option<Duration>,
+    at: Duration,
+) -> (Instrumental, Option<Duration>) {
+    let Some(first) = lines.iter().position(|l| !l.text.is_empty()) else {
+        return (Instrumental::Active, None);
+    };
+    // 1. Intro gap before the first non-empty line.
+    let first_start = nudged(lines[first].start, nudge_ms);
+    if first_start >= INSTRUMENTAL_GAP {
+        let exit = first_start.saturating_sub(INSTRUMENTAL_LEAD_IN);
+        if let Some(found) = check_break(Duration::ZERO, Some(exit), Some(first_start), at) {
+            return found;
+        }
+    }
+    // 2. Mid-song gaps between consecutive non-empty lines.
+    let mut a = first;
+    while let Some(offset) = lines[a + 1..].iter().position(|l| !l.text.is_empty()) {
+        let b = a + 1 + offset;
+        let a_start = nudged(lines[a].start, nudge_ms);
+        let b_start = nudged(lines[b].start, nudge_ms);
+        let enter = if let Some(raw_end) = line_ends.get(a).copied().flatten() {
+            let a_end = nudged(raw_end, nudge_ms).max(a_start).min(b_start);
+            (b_start.saturating_sub(a_end) >= INSTRUMENTAL_GAP)
+                .then_some(a_end + INSTRUMENTAL_SETTLE)
+        } else if a + 1 < b {
+            // Explicit empty spacer line(s) between `a` and `b`.
+            let gap_start = nudged(lines[a + 1].start, nudge_ms)
+                .max(a_start)
+                .min(b_start);
+            (b_start.saturating_sub(gap_start) >= INSTRUMENTAL_GAP).then_some(gap_start)
+        } else {
+            let est_end = a_start + LINE_SING_ESTIMATE;
+            (b_start.saturating_sub(est_end) >= INSTRUMENTAL_GAP)
+                .then_some(est_end + INSTRUMENTAL_SETTLE)
+        };
+        if let Some(enter) = enter {
+            let exit = b_start.saturating_sub(INSTRUMENTAL_LEAD_IN);
+            if let Some(found) = check_break(enter, Some(exit), Some(b_start), at) {
+                return found;
+            }
+        }
+        a = b;
+    }
+    // 3. Outro gap after the last non-empty line.
+    if let Some(dur) = duration {
+        let last_start = nudged(lines[a].start, nudge_ms);
+        let enter = if let Some(raw_end) = line_ends.get(a).copied().flatten() {
+            let last_end = nudged(raw_end, nudge_ms).max(last_start);
+            (dur.saturating_sub(last_end) >= INSTRUMENTAL_GAP)
+                .then_some(last_end + INSTRUMENTAL_SETTLE)
+        } else if a + 1 < lines.len() {
+            let gap_start = nudged(lines[a + 1].start, nudge_ms).max(last_start);
+            (dur.saturating_sub(gap_start) >= INSTRUMENTAL_GAP).then_some(gap_start)
+        } else {
+            let est_end = last_start + LINE_SING_ESTIMATE;
+            (dur.saturating_sub(est_end) >= INSTRUMENTAL_GAP)
+                .then_some(est_end + INSTRUMENTAL_SETTLE)
+        };
+        if let Some(enter) = enter
+            && let Some(found) = check_break(enter, None, None, at)
+        {
+            return found;
+        }
+    }
+    (Instrumental::Active, None)
+}
+
+/// Pushes the instrumental break state to `LyricsData`, tagging it with `line` so callers that
+/// move `LyricsData.current` directly never leave another line faded out.
+fn set_instrumental(data: &LyricsData, mode: Instrumental, line: i32) {
+    let faded = mode == Instrumental::Break;
+    let gap = mode != Instrumental::Active;
+    let tag = if gap { line } else { -2 };
+    if data.get_instrumental_line() != tag {
+        data.set_instrumental_line(tag);
+    }
+    if data.get_instrumental_gap() != gap {
+        data.set_instrumental_gap(gap);
+    }
+    if data.get_instrumental() != faded {
+        data.set_instrumental(faded);
+    }
+}
+
 /// Marks the line playing now and arms the timer for the next one, while sound plays and
 /// the tab is on screen.
 fn time_lines(ctx: &Rc<Ctx>) {
-    let (lines, live, nudge_ms) = STATE.with(|s| {
+    let (lines, line_ends, live, nudge_ms) = STATE.with(|s| {
         let s = s.borrow();
-        (s.lines.clone(), s.live, s.nudge_ms)
+        (s.lines.clone(), s.line_ends.clone(), s.live, s.nudge_ms)
     });
     let Some(ui) = ctx.window() else { return };
+    let data = ui.global::<LyricsData>();
     let (Some(at), false) = (bar::position(), lines.is_empty()) else {
         TIMER.with(Timer::stop);
         TICK.with(Timer::stop);
+        set_instrumental(&data, Instrumental::Active, -2);
         return;
     };
-    let data = ui.global::<LyricsData>();
-    let (line, next) = nudged_line_at(&lines, at, nudge_ms);
+    let (line, next_line) = nudged_line_at(&lines, at, nudge_ms);
     let current = line.map_or(-1, |i| i32::try_from(i).unwrap_or(-1));
     if data.get_current() != current {
         data.set_current(current);
     }
-    let (audible, speed) = ctx.with_player(|s| s.map_or((false, 1.0), |s| (s.audible, s.speed)));
-    time_words(ctx, &data, at, line, live, audible);
+    let (audible, speed, duration) = ctx.with_player(|s| {
+        s.map_or((false, 1.0, None), |s| {
+            (
+                s.audible,
+                s.speed,
+                s.current.as_ref().and_then(|t| t.duration),
+            )
+        })
+    });
+    let (mode, next_gap) = if live && audible {
+        instrumental_at(&lines, &line_ends, nudge_ms, duration, at)
+    } else {
+        (Instrumental::Active, None)
+    };
+    set_instrumental(&data, mode, current);
+    time_words(
+        ctx,
+        &data,
+        at,
+        line,
+        live,
+        audible && mode == Instrumental::Active,
+    );
+    let next = match (next_line, next_gap) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
     match next {
         Some(next) if live && audible && !SNAPSHOT.with(Cell::get) => {
             let weak = Rc::downgrade(ctx);
             TIMER.with(|t| {
-                // The song's time to the next line, played at the speed.
-                let wait = (next - at).div_f32(speed.max(0.5)) + LATE;
+                // The song's time to the next line or instrumental transition, played at the speed.
+                let wait = next.saturating_sub(at).div_f32(speed.max(0.5)) + LATE;
                 t.start(TimerMode::SingleShot, wait, move || {
                     if let Some(ctx) = weak.upgrade() {
                         sync(&ctx);
@@ -806,6 +1014,7 @@ fn seek_line(ctx: &Rc<Ctx>, i: i32) {
 /// it's asked again a minute later.
 fn show_failure(ctx: &Rc<Ctx>, data: &LyricsData, id: &TrackId, failure: &Failure) {
     let unavailable = matches!(failure, Failure::Unavailable(_));
+    set_instrumental(data, Instrumental::Active, -2);
     data.set_unavailable(unavailable);
     data.set_state(LyricsState::Error);
     if unavailable {
@@ -1125,10 +1334,13 @@ pub fn show_for_snapshot(ctx: &Rc<Ctx>, kind: SnapshotLyrics) {
                 s.shown = Some(id.clone());
                 s.lines = Rc::from([]);
                 s.words = Rc::from([]);
+                s.line_ends = Rc::from([]);
                 s.generation += 1;
                 s.retry.failed(id.clone());
             });
-            show_failure(ctx, &ui.global::<LyricsData>(), &id, &failure);
+            let data = ui.global::<LyricsData>();
+            set_instrumental(&data, Instrumental::Active, -2);
+            show_failure(ctx, &data, &id, &failure);
             return;
         }
     };
@@ -1237,5 +1449,249 @@ mod tests {
         assert!(!retry.try_again(Some(&id("a"))));
         retry.failed(id("a"));
         assert!(retry.try_again(Some(&id("a"))));
+    }
+
+    fn line(start_ms: u64, text: &str) -> Line {
+        Line {
+            start: Duration::from_millis(start_ms),
+            text: text.into(),
+        }
+    }
+
+    #[test]
+    fn intro_instrumental_requires_at_least_ten_seconds_and_leads_back_in() {
+        let ms = Duration::from_millis;
+        // 9.5 s intro: too short to fade out.
+        let short = [line(9_500, "First"), line(14_000, "Second")];
+        assert_eq!(
+            instrumental_at(&short, &[], 0, Some(ms(22_000)), ms(0)),
+            (Instrumental::Active, None)
+        );
+        // 12 s intro: faded from 0 until lead-in (10.8 s), then LeadIn until 12 s, then Active.
+        let long = [line(12_000, "First"), line(16_000, "Second")];
+        assert_eq!(
+            instrumental_at(&long, &[], 0, Some(ms(22_000)), ms(0)),
+            (Instrumental::Break, Some(ms(10_800)))
+        );
+        assert_eq!(
+            instrumental_at(&long, &[], 0, Some(ms(22_000)), ms(10_799)),
+            (Instrumental::Break, Some(ms(10_800)))
+        );
+        assert_eq!(
+            instrumental_at(&long, &[], 0, Some(ms(22_000)), ms(10_800)),
+            (Instrumental::LeadIn, Some(ms(12_000)))
+        );
+        assert_eq!(
+            instrumental_at(&long, &[], 0, Some(ms(22_000)), ms(12_000)),
+            (Instrumental::Active, None)
+        );
+        // Nudging a 9.5 s intro +500 ms crosses the 10 s threshold.
+        assert_eq!(
+            instrumental_at(&short, &[], 500, Some(ms(22_000)), ms(0)),
+            (Instrumental::Break, Some(ms(8_800)))
+        );
+    }
+
+    #[test]
+    fn mid_song_word_timed_gap_settles_fades_out_and_leads_in() {
+        let ms = Duration::from_millis;
+        // 9.9 s gap (13.0 s -> 22.9 s): stays visible.
+        let short_lines = [line(10_000, "Line 1"), line(22_900, "Line 2")];
+        let short_ends = [Some(ms(13_000)), Some(ms(26_000))];
+        assert_eq!(
+            instrumental_at(&short_lines, &short_ends, 0, Some(ms(30_000)), ms(15_000)),
+            (Instrumental::Active, None)
+        );
+
+        // 12 s gap (13.0 s -> 25.0 s): Active until 13.8 s, Break until 23.8 s, LeadIn until 25 s.
+        let lines = [line(10_000, "Line 1"), line(25_000, "Line 2")];
+        let ends = [Some(ms(13_000)), Some(ms(28_000))];
+        assert_eq!(
+            instrumental_at(&lines, &ends, 0, Some(ms(30_000)), ms(10_500)),
+            (Instrumental::Active, Some(ms(13_800)))
+        );
+        assert_eq!(
+            instrumental_at(&lines, &ends, 0, Some(ms(30_000)), ms(13_799)),
+            (Instrumental::Active, Some(ms(13_800)))
+        );
+        assert_eq!(
+            instrumental_at(&lines, &ends, 0, Some(ms(30_000)), ms(13_800)),
+            (Instrumental::Break, Some(ms(23_800)))
+        );
+        // Seeking into the middle of the solo lands directly in Break with next = 23.8 s.
+        assert_eq!(
+            instrumental_at(&lines, &ends, 0, Some(ms(30_000)), ms(19_000)),
+            (Instrumental::Break, Some(ms(23_800)))
+        );
+        assert_eq!(
+            instrumental_at(&lines, &ends, 0, Some(ms(30_000)), ms(23_800)),
+            (Instrumental::LeadIn, Some(ms(25_000)))
+        );
+        // Seeking out of the solo to line 2 returns immediately to Active.
+        assert_eq!(
+            instrumental_at(&lines, &ends, 0, Some(ms(30_000)), ms(25_500)),
+            (Instrumental::Active, None)
+        );
+    }
+
+    #[test]
+    fn mid_song_line_timed_explicit_and_estimated_gaps() {
+        let ms = Duration::from_millis;
+        // Explicit empty spacer line with 10 s gap (14 s -> 24 s): fades right at 14 s.
+        let with_gap = [
+            line(10_000, "Line 1"),
+            line(14_000, ""),
+            line(18_000, ""),
+            line(24_000, "Line 2"),
+        ];
+        assert_eq!(
+            instrumental_at(&with_gap, &[], 0, Some(ms(30_000)), ms(10_500)),
+            (Instrumental::Active, Some(ms(14_000)))
+        );
+        assert_eq!(
+            instrumental_at(&with_gap, &[], 0, Some(ms(30_000)), ms(14_000)),
+            (Instrumental::Break, Some(ms(22_800)))
+        );
+        assert_eq!(
+            instrumental_at(&with_gap, &[], 0, Some(ms(30_000)), ms(22_800)),
+            (Instrumental::LeadIn, Some(ms(24_000)))
+        );
+
+        // Explicit empty spacer line with 9 s gap (14 s -> 23 s): too short, no fade.
+        let short_gap = [
+            line(10_000, "Line 1"),
+            line(14_000, ""),
+            line(23_000, "Line 2"),
+        ];
+        assert_eq!(
+            instrumental_at(&short_gap, &[], 0, Some(ms(30_000)), ms(16_000)),
+            (Instrumental::Active, None)
+        );
+
+        // Line-timed without empty spacer: 14 s span (4 s singing + 10 s gap) fades at 14.8 s.
+        let implicit_long = [line(10_000, "Line 1"), line(24_000, "Line 2")];
+        assert_eq!(
+            instrumental_at(&implicit_long, &[], 0, Some(ms(30_000)), ms(12_000)),
+            (Instrumental::Active, Some(ms(14_800)))
+        );
+        assert_eq!(
+            instrumental_at(&implicit_long, &[], 0, Some(ms(30_000)), ms(15_000)),
+            (Instrumental::Break, Some(ms(22_800)))
+        );
+        // 13 s span (4 s singing + 9 s gap): stays visible.
+        let implicit_short = [line(10_000, "Line 1"), line(23_000, "Line 2")];
+        assert_eq!(
+            instrumental_at(&implicit_short, &[], 0, Some(ms(30_000)), ms(18_000)),
+            (Instrumental::Active, None)
+        );
+    }
+
+    #[test]
+    fn outro_instrumental_fades_with_known_end_or_trailing_gap_line() {
+        let ms = Duration::from_millis;
+        // Word-timed outro with 15 s left (25 s -> 40 s): fades at 25.8 s.
+        let lines = [line(20_000, "Last")];
+        let ends = [Some(ms(25_000))];
+        assert_eq!(
+            instrumental_at(&lines, &ends, 0, Some(ms(40_000)), ms(21_000)),
+            (Instrumental::Active, Some(ms(25_800)))
+        );
+        assert_eq!(
+            instrumental_at(&lines, &ends, 0, Some(ms(40_000)), ms(25_800)),
+            (Instrumental::Break, None)
+        );
+        // Only 9 s left (25 s -> 34 s): stays visible.
+        assert_eq!(
+            instrumental_at(&lines, &ends, 0, Some(ms(34_000)), ms(27_000)),
+            (Instrumental::Active, None)
+        );
+        // Line-timed with trailing empty line and 12 s left (24 s -> 36 s): fades at 24 s.
+        let trailing = [line(20_000, "Last"), line(24_000, "")];
+        assert_eq!(
+            instrumental_at(&trailing, &[], 0, Some(ms(36_000)), ms(21_000)),
+            (Instrumental::Active, Some(ms(24_000)))
+        );
+        assert_eq!(
+            instrumental_at(&trailing, &[], 0, Some(ms(36_000)), ms(24_000)),
+            (Instrumental::Break, None)
+        );
+        // Line-timed without trailing empty line: estimates 4 s singing + 0.8 s settle, requiring
+        // >= 10 s remaining after `est_end` (20 s + 4 s = 24 s; 60 - 24 = 36 s >= 10 s -> 24.8 s).
+        assert_eq!(
+            instrumental_at(&lines, &[], 0, Some(ms(60_000)), ms(21_000)),
+            (Instrumental::Active, Some(ms(24_800)))
+        );
+        assert_eq!(
+            instrumental_at(&lines, &[], 0, Some(ms(60_000)), ms(24_800)),
+            (Instrumental::Break, None)
+        );
+        // Line-timed outro with only 9 s left after `est_end` (20 + 4 = 24 s, dur = 33 s): stays visible.
+        assert_eq!(
+            instrumental_at(&lines, &[], 0, Some(ms(33_000)), ms(28_000)),
+            (Instrumental::Active, None)
+        );
+    }
+
+    #[test]
+    fn enhanced_lrc_missing_closing_stamp_falls_back_to_line_estimate() {
+        let ms = Duration::from_millis;
+        let lines = [line(10_000, "Solo next"), line(35_000, "Back")];
+        // Missing closing stamp stretches last part's `end` to the next line's start (35 s).
+        let words = vec![
+            vec![Part {
+                start: ms(10_000),
+                end: ms(35_000),
+                text: "Solo".into(),
+                spaced: false,
+            }],
+            vec![Part {
+                start: ms(35_000),
+                end: ms(36_000),
+                text: "Back".into(),
+                spaced: false,
+            }],
+        ];
+        let ends = known_line_ends(&lines, &words);
+        assert_eq!(ends, vec![Some(ms(14_000)), Some(ms(36_000))]);
+        assert_eq!(
+            instrumental_at(&lines, &ends, 0, Some(ms(40_000)), ms(16_000)),
+            (Instrumental::Break, Some(ms(33_800)))
+        );
+
+        // Long line whose final word starts at 15 s (past `start + 4 s`) with missing closing
+        // stamp to 27 s: estimated end stays past `last.start + 1 s` (16 s), never before it.
+        let long_lines = [line(10_000, "A long held line"), line(27_000, "Next")];
+        let long_words = vec![
+            vec![
+                Part {
+                    start: ms(10_000),
+                    end: ms(15_000),
+                    text: "A long held".into(),
+                    spaced: false,
+                },
+                Part {
+                    start: ms(15_000),
+                    end: ms(27_000),
+                    text: "line".into(),
+                    spaced: true,
+                },
+            ],
+            vec![Part {
+                start: ms(27_000),
+                end: ms(28_000),
+                text: "Next".into(),
+                spaced: false,
+            }],
+        ];
+        let long_ends = known_line_ends(&long_lines, &long_words);
+        assert_eq!(long_ends, vec![Some(ms(16_000)), Some(ms(28_000))]);
+        assert_eq!(
+            instrumental_at(&long_lines, &long_ends, 0, Some(ms(35_000)), ms(15_500)),
+            (Instrumental::Active, Some(ms(16_800)))
+        );
+        assert_eq!(
+            instrumental_at(&long_lines, &long_ends, 0, Some(ms(35_000)), ms(16_800)),
+            (Instrumental::Break, Some(ms(25_800)))
+        );
     }
 }

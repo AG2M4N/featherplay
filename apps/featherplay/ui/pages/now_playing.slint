@@ -139,10 +139,12 @@ component LinkText inherits Rectangle {
         vertical-alignment: center;
     }
     Rectangle {
-        visible: ta.has-hover && root.enabled;
+        opacity: ta.has-hover && root.enabled ? 1 : 0;
+        visible: self.opacity > 0;
         y: parent.height - 1px;
         height: 1px;
         background: root.tint;
+        animate opacity { duration: Theme.t-hover; easing: Curves.ease-hover; }
     }
 }
 
@@ -151,6 +153,9 @@ component LinkText inherits Rectangle {
 // Related picked it asks Rust for the current track's (cached per track).
 export component SideTabs inherits Rectangle {
     in property <bool> shown: true;
+    // Whether the enclosing panel is drawn on screen (stays true through open/close slides
+    // and the twin morph, false while closed or hidden behind Now playing's card).
+    in property <bool> panel-visible: true;
     // Which panel it is, for `RowsShown`: 0 the frame's (the sheet too), 1 Now playing's.
     in property <int> place;
     // Room kept free right of the tabs (the sheet's close button).
@@ -176,29 +181,37 @@ export component SideTabs inherits Rectangle {
         width: parent.width - 2 * Theme.s5 - root.trail;
         labels: root.lyrics-away ? [@tr("Up next"), @tr("Related")] : [@tr("Up next"), @tr("Related"), @tr("Lyrics")];
         active: root.tab;
+        shown: root.shown;
         selected(i) => {
             NowPlayingData.tab = i;
             NowPlayingData.tab-selected(i);
         }
     }
-    // The three tabs stay alive and only show or hide, so a switch creates no rows (the
-    // first frame of a switch cost 5–7 ms when it did). Anything that moves by itself
-    // (the skeletons) exists only while its tab shows.
+    // The three tabs stay alive and crossfade with a subtle 4 px settle in sync with the tab
+    // pill, so a switch creates no rows (the first frame of a switch cost 5–7 ms when it did)
+    // and never resizes the lists mid-transition. Anything that moves by itself (the skeletons)
+    // exists only while its tab is active.
     UpNext {
         x: 0;
-        y: 64px;
+        y: 64px + (root.tab == 0 ? 0px : (Theme.moving ? 4px : 0px));
         width: parent.width;
-        height: parent.height - self.y;
-        visible: root.tab == 0;
+        height: parent.height - 64px;
+        opacity: root.tab == 0 ? 1 : 0;
+        visible: self.opacity > 0;
         shown: root.shown && root.tab == 0;
         place: root.place;
+        animate opacity { duration: root.panel-visible ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
+        animate y { duration: root.panel-visible && Theme.moving ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
     }
     Rectangle {
         x: 0;
-        y: 64px;
+        y: 64px + (root.tab == 1 ? 0px : (Theme.moving ? 4px : 0px));
         width: parent.width;
-        height: parent.height - self.y;
-        visible: root.tab == 1;
+        height: parent.height - 64px;
+        opacity: root.tab == 1 ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: root.panel-visible ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
+        animate y { duration: root.panel-visible && Theme.moving ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
         Body {
             x: Theme.s5;
             y: Theme.s2;
@@ -252,11 +265,15 @@ export component SideTabs inherits Rectangle {
     LyricsView {
         size: LyricsData.side-size;
         x: 0;
-        y: 64px;
+        y: 64px + (root.tab == 2 ? 0px : (Theme.moving ? 4px : 0px));
         width: parent.width;
-        height: parent.height - self.y;
-        visible: root.tab == 2;
-        shown: self.visible && root.shown;
+        height: parent.height - 64px;
+        opacity: root.tab == 2 ? 1 : 0;
+        visible: self.opacity > 0;
+        shown: root.shown && root.tab == 2;
+        active: root.panel-visible && (root.tab == 2 || self.opacity > 0);
+        animate opacity { duration: root.panel-visible ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
+        animate y { duration: root.panel-visible && Theme.moving ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
     }
 }
 
@@ -350,7 +367,11 @@ component LyricsToggle inherits Rectangle {
     property <color> ink: root.on ? LyricsData.ink.ground : (root.none || root.finding ? LyricsData.ink.next : LyricsData.ink.current);
     background: root.on
         ? Theme.panel-solid-state(ta.pressed, ta.has-hover)
-        : Theme.tonal(ta.pressed, ta.has-hover);
+        : (Theme.frosted
+            ? (ta.pressed ? Theme.glass-pill-pressed : (ta.has-hover ? Theme.glass-pill-hover : Theme.glass-pill))
+            : Theme.tonal(ta.pressed, ta.has-hover));
+    border-width: Theme.frosted && !root.on ? 1px : 0px;
+    border-color: Theme.glass-pill-edge;
     animate background { duration: Theme.t-hover; }
     transform-scale: ta.pressed ? Theme.press-scale : 1.0;
     animate transform-scale {
@@ -362,6 +383,16 @@ component LyricsToggle inherits Rectangle {
     accessible-description: root.none || root.failed ? LyricsData.message + ". " + LyricsData.why : "";
     accessible-checked: root.on;
     accessible-action-default => { root.clicked(); }
+    Rectangle {
+        visible: Theme.frosted && !root.on;
+        x: 1px;
+        y: 1px;
+        width: max(0px, parent.width - 2px);
+        height: max(0px, parent.height - 2px);
+        border-radius: max(0px, parent.border-radius - 1px);
+        border-width: 1px;
+        border-color: Theme.glass-rim;
+    }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -394,14 +425,24 @@ component LyricsToggle inherits Rectangle {
         width: note-lay.preferred-width;
         height: note-lay.preferred-height;
         border-radius: Theme.r-s;
-        background: Theme.card;
+        background: Theme.frosted ? Theme.glass-popover : Theme.card;
         border-width: 1px;
-        border-color: Theme.card-edge;
+        border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
         drop-shadow-blur: 8px;
         drop-shadow-color: Theme.cover-shadow;
         opacity: root.note ? 1 : 0;
         visible: self.opacity > 0;
         animate opacity, y { duration: Theme.t-fast; easing: Curves.ease-out; }
+        Rectangle {
+            visible: Theme.frosted;
+            x: 1px;
+            y: 1px;
+            width: max(0px, parent.width - 2px);
+            height: max(0px, parent.height - 2px);
+            border-radius: max(0px, parent.border-radius - 1px);
+            border-width: 1px;
+            border-color: Theme.glass-rim;
+        }
         note-lay := VerticalLayout {
             padding-left: Theme.s3;
             padding-right: Theme.s3;
@@ -437,9 +478,10 @@ component LyricsExtraButton inherits Rectangle {
     width: 40px;
     height: 40px;
     border-radius: self.height / 2;
-    property <brush> ground: Theme.panel-tonal(ta.pressed, ta.has-hover);
+    property <brush> ground: Theme.frosted
+        ? (ta.pressed ? Theme.glass-pill-pressed : (ta.has-hover ? Theme.glass-pill-hover : Theme.glass-pill))
+        : Theme.panel-tonal(ta.pressed, ta.has-hover);
     animate ground { duration: Theme.t-hover; }
-    background: root.ground;
     accessible-role: button;
     accessible-label: root.label;
     accessible-checkable: true;
@@ -452,31 +494,52 @@ component LyricsExtraButton inherits Rectangle {
             root.clicked();
         }
     }
-    Icon {
-        width: 19px;
-        height: 19px;
-        commands: root.icon;
-        stroke-width: 1.8px;
-        stroke: LyricsData.ink.current;
-    }
-    // The ring: the line ink when on; the track under the turning arc while loading.
-    if root.on: Rectangle {
-        border-radius: self.height / 2;
-        border-width: 1.5px;
-        border-color: root.loading ? Theme.panel-tonal(false, true) : LyricsData.ink.current;
-    }
-    if root.on && root.loading: Path {
-        width: root.width;
-        height: root.height;
-        viewbox-width: 40;
-        viewbox-height: 40;
-        // A quarter of the ring, 1.5 px wide along its inside edge.
-        commands: "M 20 0.75 A 19.25 19.25 0 0 1 39.25 20";
-        stroke: LyricsData.ink.current;
-        stroke-width: 1.5px;
-        stroke-line-cap: round;
-        fill: transparent;
-        transform-rotation: Theme.moving ? mod(animation-tick() / 1ms, 900) / 900 * 360deg : 30deg;
+    Rectangle {
+        border-radius: root.border-radius;
+        background: root.ground;
+        border-width: Theme.frosted && !root.on ? 1px : 0px;
+        border-color: Theme.glass-pill-edge;
+        transform-scale: ta.pressed ? Theme.press-scale : 1.0;
+        animate transform-scale {
+            duration: ta.pressed ? Theme.t-press : Theme.t-release;
+            easing: ta.pressed ? Curves.ease-out : Curves.release;
+        }
+        Rectangle {
+            visible: Theme.frosted && !root.on;
+            x: 1px;
+            y: 1px;
+            width: max(0px, parent.width - 2px);
+            height: max(0px, parent.height - 2px);
+            border-radius: max(0px, parent.border-radius - 1px);
+            border-width: 1px;
+            border-color: Theme.glass-rim;
+        }
+        Icon {
+            width: 19px;
+            height: 19px;
+            commands: root.icon;
+            stroke-width: 1.8px;
+            stroke: LyricsData.ink.current;
+        }
+        // The ring: the line ink when on; the track under the turning arc while loading.
+        if root.on: Rectangle {
+            border-radius: self.height / 2;
+            border-width: 1.5px;
+            border-color: root.loading ? Theme.panel-tonal(false, true) : LyricsData.ink.current;
+        }
+        if root.on && root.loading: Path {
+            width: root.width;
+            height: root.height;
+            viewbox-width: 40;
+            viewbox-height: 40;
+            // A quarter of the ring, 1.5 px wide along its inside edge.
+            commands: "M 20 0.75 A 19.25 19.25 0 0 1 39.25 20";
+            stroke: LyricsData.ink.current;
+            stroke-width: 1.5px;
+            stroke-line-cap: round;
+            fill: transparent;
+            transform-rotation: Theme.moving ? mod(animation-tick() / 1ms, 900) / 900 * 360deg : 30deg;
+        }
     }
     tip := BarTip {
         over: ta.has-hover;
@@ -661,35 +724,21 @@ export component NowPlayingPage inherits Rectangle {
     animate chrome { duration: Theme.t-fast; easing: Curves.ease-out; }
     // The side panel's width, and the room it takes from the stage. The bar's Up next button
     // shows and hides it (`Frame.side-open`); in a window too narrow for it, it steps aside
-    // for the Up next sheet (`Frame.side-shown`). It slides like the frame's Up next panel: the
-    // stage is laid out once at its new width rather than eased (that would lay it out and
-    // repaint it on every frame of the slide). Opening, the panel slides in over the stage,
-    // which narrows when the slide ends; closing, the stage widens at once under the panel
-    // as it slides away. Either way nothing shows empty.
+    // for the Up next sheet (`Frame.side-shown`). The stage's visual width (`stage-w`) eases
+    // in lockstep with `side-out`, while its settled target (`layout-stage-w`) drives cover
+    // decodes, shadow geometry, lyric wrapping and `stage-box` so a slide never triggers
+    // per-frame re-decodes, shadow re-blurs, lyric re-wraps or backdrop strip rebuilds.
     property <length> panel-w: root.width >= Theme.wide-min ? Theme.nowplaying-side-w : Theme.panel-w;
     // How much of the panel is slid out past the right edge: that eases, not `x`, so the
     // panel stays at the edge while the window resizes.
     property <bool> side-shown: Frame.side-shown && !root.immersive;
     property <float> side-out: root.side-shown ? 0 : 1;
     animate side-out { duration: root.side-shown ? Theme.t-panel : Theme.t-panel * 0.8; easing: Curves.ease-drawer; }
-    // The panel has slid all the way in: set from the slide's end, not bound to it, so the
-    // stage's width depends on it alone and isn't re-evaluated on every frame of the slide.
+    // The panel has slid all the way in: drives the settled non-frosted backdrop gutter split.
     property <bool> side-in;
     changed side-out => { root.side-in = root.side-out <= 0; }
-    // The stage leaves the panel its room: from the slide in's end until the slide out starts.
-    // Set by handlers, never bound, so the stage's width hangs on this alone and only changes
-    // when it does. Bound to `Frame.side-shown` and `side-in`, either the slide in's start
-    // marked the stage dirty (repainting ~64 % of a 4K window though nothing there changed),
-    // or, read the other way round, `side-in` turning false marked it dirty again as the
-    // slide out started: the first closing ran 3 ms longer before it drew (2026-11-20).
-    property <bool> narrow;
-    changed side-in => { root.narrow = root.side-in && root.side-shown; }
-    changed side-shown => {
-        if !self.side-shown {
-            root.narrow = false;
-        }
-    }
-    property <length> side-w: root.narrow ? root.panel-w : 0px;
+    property <length> layout-stage-w: self.width - (root.side-shown ? root.panel-w : 0px);
+    property <length> side-w: root.panel-w * (1 - root.side-out);
     property <length> stage-w: self.width - self.side-w;
     // The page runs under the floating bar; the stage centres in the room above it.
     property <length> stage-h: root.immersive ? self.height : self.height - Theme.bar-clear;
@@ -703,7 +752,7 @@ export component NowPlayingPage inherits Rectangle {
     property <bool> in-bar: Frame.own-bar && !root.immersive;
     property <length> head-y: root.in-bar ? (Theme.top-bar-h - Theme.top-control) / 2 : Theme.s4;
     property <length> head-control: root.in-bar ? Theme.top-control : 40px;
-    property <length> head-end: !root.in-bar ? root.stage-w - Theme.s5 : (root.side-w > 0 ? root.stage-w - Theme.s4 : root.stage-w - 3 * Theme.caption-w - Theme.s3);
+    property <length> head-end: !root.in-bar ? root.stage-w - Theme.s5 : min(root.stage-w - Theme.s4, root.width - 3 * Theme.caption-w - Theme.s3);
     // Small gaps under the header and under the cover, so a 1280 x 800 window has the
     // full-size cover; a wider one above the bar, so the block never crowds it.
     property <length> room-top: root.head-h + Theme.s2;
@@ -712,8 +761,8 @@ export component NowPlayingPage inherits Rectangle {
     // A stage under 800 px (a narrow window): the lyrics view stacks, the song as a compact
     // header over the lines (`hd-*`), and the cover view's block keeps the page's padding at
     // its sides rather than `s9`, so turning lyrics on shrinks the cover in place.
-    property <bool> stack: root.stage-w < 800px;
-    property <length> pad: Theme.pad-for(root.stage-w);
+    property <bool> stack: root.layout-stage-w < 800px;
+    property <length> pad: Theme.pad-for(root.layout-stage-w);
     property <length> side: root.stack ? root.pad : Theme.s9;
     // The block's text, all of it the cover's width: the title (the display face, two lines at
     // most), the artists and "album · year". Its room is kept whatever the song has, a second
@@ -727,16 +776,21 @@ export component NowPlayingPage inherits Rectangle {
     // `compact-cover`: the title steps down a size, so it stays in proportion to the cover
     // and the cover keeps more of the room.
     property <length> compact-cover: 360px;
-    property <bool> compact: min(root.stage-w - 2 * root.side, root.room-h - root.text-rest - 2 * title-probe.preferred-height) < root.compact-cover;
+    property <bool> compact: min(root.layout-stage-w - 2 * root.side, root.room-h - root.text-rest - 2 * title-probe.preferred-height) < root.compact-cover;
     property <length> block-title: root.compact ? Theme.t-display-s : Theme.t-display-m;
     property <length> title-line: root.compact ? title-probe-s.preferred-height : title-probe.preferred-height;
     property <length> text-h: root.text-rest + 2 * root.title-line;
     // Beside the side panel the cover is at most `nowplaying-cover`. With the panel hidden
     // the stage has the window's width, and the cover grows with it, up to
     // `nowplaying-cover-wide` (about a third of the stage's width), so it doesn't sit small in the
-    // middle of a wide room. It changes with the stage's width, in its one relayout.
-    property <length> cover-cap: root.side-w > 0 ? Theme.nowplaying-cover : clamp(root.stage-w * 0.32, Theme.nowplaying-cover, Theme.nowplaying-cover-wide);
-    property <length> cover-size: max(160px, min(root.cover-cap, root.stage-w - 2 * root.side, root.room-h - root.text-h));
+    // middle of a wide room. `cover-size` holds the settled layout size (so the cover and its
+    // drop shadows are laid out once and never re-blurred per frame), while `visual-cover-size`
+    // eases between open and closed via `art-scale`.
+    property <length> cover-cap-closed: clamp(root.width * 0.32, Theme.nowplaying-cover, Theme.nowplaying-cover-wide);
+    property <length> cover-size-closed: max(160px, min(root.cover-cap-closed, root.width - 2 * root.side, root.room-h - root.text-h));
+    property <length> cover-size-open: max(160px, min(Theme.nowplaying-cover, root.width - root.panel-w - 2 * root.side, root.room-h - root.text-h));
+    property <length> cover-size: root.side-shown ? root.cover-size-open : root.cover-size-closed;
+    property <length> visual-cover-size: root.cover-size-open + (root.cover-size-closed - root.cover-size-open) * root.side-out;
     // Rust decodes the art at the larger size while it's drawn larger than the usual one:
     // not in the lyrics view, which draws it in its column, smaller than the usual one (Up
     // next coming or going there made a decode beside the stage's relayout for nothing).
@@ -748,25 +802,25 @@ export component NowPlayingPage inherits Rectangle {
             NowPlayingData.cover-wide-changed();
         }
     }
-    property <length> cover-x: (root.stage-w - root.cover-size) / 2;
-    property <length> cover-y: root.room-top + max(0px, (root.room-h - root.cover-size - root.text-h) / 2);
+    property <length> cover-x: (root.stage-w - root.visual-cover-size) / 2;
+    property <length> cover-y: root.room-top + max(0px, (root.room-h - root.visual-cover-size - root.text-h) / 2);
     property <bool> shown: false;
-    // The field's bands for the theme, crossfading to the next song's.
+    // The field's bands for the theme, crossfading to the next song's while the fallback bands
+    // are shown (snapped while the backdrop picture covers them so they never animate off-screen).
     property <color> field-top: Theme.pick(NowPlayingData.field-dark.top, NowPlayingData.field-light.top);
     property <color> field-mid: Theme.pick(NowPlayingData.field-dark.mid, NowPlayingData.field-light.mid);
     property <color> field-low: Theme.pick(NowPlayingData.field-dark.low, NowPlayingData.field-light.low);
-    animate field-top, field-mid, field-low { duration: Theme.t-colour; easing: Curves.ease-hover; }
+    animate field-top, field-mid, field-low { duration: root.pictured ? 0ms : Theme.t-colour; easing: Curves.ease-hover; }
     // No ground of its own: the window's is under it, and the stage and the side panel are
     // opaque, so a ground here would only be one more 4K fill under them in every frame.
     init => {
-        root.shown = true;
-        root.full-held = LyricsData.shown;
-        root.side-in = root.side-shown;
-        root.narrow = root.side-in;
         // Set here and by their handlers, never bound: a binding to the eased toggle would last
         // until a handler first set them, and mark what they show dirty in every frame of the
         // first toggle (the card round its strips: `tests/app/lyrics_button.rs`).
         root.pictured = root.pictured-at;
+        root.shown = true;
+        root.full-held = LyricsData.shown;
+        root.side-in = root.side-shown;
         // `tint` and `reveal` too: bound to the toggle until a handler first set them, the
         // session's first toggle repainted the hidden lyrics view's whole box (2026-11-21).
         root.tint = root.tint-at;
@@ -796,44 +850,51 @@ export component NowPlayingPage inherits Rectangle {
     }
     property <length> fl-pad: root.pad;
     property <length> fl-top: root.in-bar ? 56px : 72px;
-    property <length> fl-cover: clamp(root.stage-w * 0.2, 160px, 280px);
+    property <length> fl-cover-closed: clamp(root.width * 0.2, 160px, 280px);
+    property <length> fl-cover-open: clamp((root.width - root.panel-w) * 0.2, 160px, 280px);
+    property <length> fl-cover: root.side-shown ? root.fl-cover-open : root.fl-cover-closed;
+    property <length> visual-fl-cover: root.fl-cover-open + (root.fl-cover-closed - root.fl-cover-open) * root.side-out;
     // The lyrics keep a readable measure; on wide windows the cover column and the lyrics
-    // centre as one group in the stage.
-    property <length> fl-lyrics-w: min(root.stage-w - 2 * root.fl-pad - root.fl-cover - Theme.s9, 720px);
-    property <length> fl-x: max(root.fl-pad, (root.stage-w - root.fl-cover - Theme.s9 - root.fl-lyrics-w) / 2);
-    property <length> fl-lyrics-x: root.fl-x + root.fl-cover + Theme.s9;
-    property <length> fl-title-y: root.fl-top + Theme.s5 + root.fl-cover + Theme.s5;
+    // centre as one group in the stage. `fl-lyrics-w` follows the settled target width so the
+    // lines never re-wrap per frame while `fl-x` glides horizontally with `stage-w`.
+    property <length> fl-lyrics-w: min(root.layout-stage-w - 2 * root.fl-pad - root.fl-cover - Theme.s9, 720px);
+    property <length> fl-x: max(root.fl-pad, (root.stage-w - root.visual-fl-cover - Theme.s9 - root.fl-lyrics-w) / 2);
+    property <length> target-fl-x: max(root.fl-pad, (root.layout-stage-w - root.fl-cover - Theme.s9 - root.fl-lyrics-w) / 2);
+    property <length> fl-lyrics-x: root.fl-x + root.visual-fl-cover + Theme.s9;
+    property <length> fl-title-y: root.fl-top + Theme.s5 + root.visual-fl-cover + Theme.s5;
     // Stacked (`stack`): the song as a header in the stage's top left, under the back button's
     // row: the cover, and beside it the title (one line), the artists, "album · year" and the
     // song's buttons at the cover's foot. The lines fill the stage below it, on the cover's
     // left edge, at about the side tab's size. The cover is just tall enough for the text and
     // the buttons, so the header's height is the same for every song.
-    property <bool> small: root.stage-w < 560px;
+    property <bool> small: root.layout-stage-w < 560px;
     property <length> hd-top: root.in-bar ? 60px : 76px;
     property <length> hd-cover: root.small ? 120px : 128px;
     property <length> hd-title: root.small ? Theme.t-display-s : Theme.t-display-s + 4px;
     property <length> hd-text-x: root.pad + root.hd-cover + Theme.s4 + Theme.s1;
-    property <length> hd-text-w: root.stage-w - root.pad - root.hd-text-x;
+    property <length> hd-text-w: root.layout-stage-w - root.pad - root.hd-text-x;
     property <length> hd-lines-y: root.hd-top + root.hd-cover + Theme.s5 + Theme.s1;
     // The lyrics view's box in the stage: beside the cover's column, or stacked under the header.
     property <length> lines-x: (root.stack ? root.pad : root.fl-lyrics-x) - Theme.s3;
+    property <length> target-lines-x: (root.stack ? root.pad : root.target-fl-x + root.fl-cover + Theme.s9) - Theme.s3;
     property <length> lines-y: root.stack ? root.hd-lines-y : root.fl-top;
-    property <length> lines-w: (root.stack ? root.stage-w - 2 * root.pad : root.fl-lyrics-w) + 2 * Theme.s3;
+    property <length> lines-w: (root.stack ? root.layout-stage-w - 2 * root.pad : root.fl-lyrics-w) + 2 * Theme.s3;
     property <length> hd-lyric: (LyricsData.size == 0 ? 17px : (LyricsData.size == 2 ? 24px : Theme.t-lyric-side)) + (root.small ? 0px : 2px);
     // Where the cover glides to, and its size and corners there: the column's or the header's.
     property <length> to-x: root.stack ? root.pad : root.fl-x;
     property <length> to-y: root.stack ? root.hd-top : root.fl-top + Theme.s5;
     property <length> to-size: root.stack ? root.hd-cover : root.fl-cover;
+    property <length> visual-to-size: root.stack ? root.hd-cover : root.visual-fl-cover;
     property <length> to-radius: root.stack ? Theme.r-m : Theme.r-l;
     property <length> to-title-y: root.stack ? root.hd-top : root.fl-title-y;
     property <length> to-title: root.stack ? root.hd-title : Theme.t-display-s;
     // The full view is made once the page has entered and its side panel slid in, in a frame
     // where nothing else moves, so the first toggle finds it made (and the page's first
-    // frame doesn't make it either). One shot per visit; never with lyrics off.
+    // frame doesn't make it either). One shot per visit; only with lyrics on and synced lines ready.
     property <bool> warm: false;
     Timer {
         interval: Theme.t-page + 120ms;
-        running: !root.warm && LyricsData.on;
+        running: !root.warm && LyricsData.on && LyricsData.state == LyricsState.synced && LyricsData.lines.length > 0;
         triggered => { root.warm = true; }
     }
 
@@ -862,14 +923,14 @@ export component NowPlayingPage inherits Rectangle {
     // The cover, from its place in the cover view to its column in the lyrics view.
     property <length> art-x: root.cover-x + (root.to-x - root.cover-x) * root.lyr;
     property <length> art-y: root.cover-y + (root.to-y - root.cover-y) * root.lyr;
-    property <length> art-size: root.cover-size + (root.to-size - root.cover-size) * root.lyr;
+    property <length> art-size: root.visual-cover-size + (root.visual-to-size - root.visual-cover-size) * root.lyr;
     // The cover's and its shadow's scale: 1 while the cover is within half a physical pixel
     // of its full size, the toggle's first and last few frames (it eases in and out), so the
     // art is copied there instead of resampled, ~a quarter of a 4K frame (measured
     // 2026-11-01).
     property <float> art-scale: abs(root.cover-size - root.art-size) < 0.5phx ? 1 : root.art-size / root.cover-size;
     // The title's top: under the cover in either view, sliding with it.
-    property <length> title-y: root.cover-y + root.cover-size + root.cover-gap + (root.to-title-y - root.cover-y - root.cover-size - root.cover-gap) * root.lyr;
+    property <length> title-y: root.cover-y + root.visual-cover-size + root.cover-gap + (root.to-title-y - root.cover-y - root.visual-cover-size - root.cover-gap) * root.lyr;
     property <length> title-size: root.block-title + (root.to-title - root.block-title) * root.lyr;
     // The text's left edge: under the cover, or stacked, sliding to the header's text beside it.
     property <length> text-x: root.art-x + (root.stack ? (root.hd-text-x - root.pad) * root.lyr : 0px);
@@ -880,7 +941,7 @@ export component NowPlayingPage inherits Rectangle {
     property <StageBox> stage-box: {
         w: root.width,
         h: root.height,
-        x: root.lines-x,
+        x: root.target-lines-x,
         y: root.lines-y,
         lw: root.lines-w,
         lh: root.stage-h - root.lines-y,
@@ -907,7 +968,7 @@ export component NowPlayingPage inherits Rectangle {
     Rectangle {
         x: 0;
         y: 0;
-        width: root.stage-w;
+        width: Theme.frosted || !root.card-in ? root.width : root.width - root.panel-w;
         height: root.height;
         clip: true;
         visible: root.pictured;
@@ -928,7 +989,7 @@ export component NowPlayingPage inherits Rectangle {
     // `bands` solid ones, each a colour level or so from the next, the steps an 8-bit
     // gradient makes anyway (~1 ms a 4K frame).
     property <float> ground-in: root.shown ? 1 : 0;
-    animate ground-in { duration: Theme.t-page; easing: Curves.ease-out; }
+    animate ground-in { duration: root.pictured ? 0ms : Theme.t-page; easing: Curves.ease-out; }
     property <color> ground-top: root.field-top.mix(Theme.solid-ground, root.ground-in);
     property <color> ground-mid: root.field-mid.mix(Theme.solid-ground, root.ground-in);
     property <color> ground-low: root.field-low.mix(Theme.solid-ground, root.ground-in);
@@ -937,16 +998,15 @@ export component NowPlayingPage inherits Rectangle {
         return at < 0.55 ? root.ground-top.mix(root.ground-mid, 1 - at / 0.55) : root.ground-mid.mix(root.ground-low, 1 - (at - 0.55) / 0.45);
     }
     property <int> bands: 128;
-    // The bands are always there: a ground made by an `if` in the frame it was needed went
-    // unpainted in that frame, and the Lyrics pill above it was drawn twice
-    // (`tests/lyrics_lines.rs`). Hidden under the picture.
+    // The outer container stays mounted so stacking order never shifts (`tests/lyrics_lines.rs`),
+    // while the 128 band rectangles are only materialized when the fallback is actually shown.
     Rectangle {
         x: 0;
         y: 0;
-        width: root.stage-w;
+        width: Theme.frosted || !root.card-in ? root.width : root.width - root.panel-w;
         height: root.height;
         visible: !root.pictured;
-        for i in root.bands: Rectangle {
+        for i in (root.pictured ? 0 : root.bands): Rectangle {
             // Down the stage at the band's middle: the field's stops at 0, 55 and 100 %.
             property <float> at: (i + 0.5) / root.bands;
             // Whole physical pixels, so neighbours meet without a seam.
@@ -965,16 +1025,34 @@ export component NowPlayingPage inherits Rectangle {
         transform-origin: { x: Theme.bar-inset + 44px, y: root.height - Theme.bar-inset - Theme.bar-h / 2 };
         transform-scale: Theme.np-from + (1 - Theme.np-from) * root.k;
 
-        IconButton {
+        Rectangle {
             x: Theme.s5;
             y: Theme.s4;
+            width: 36px;
+            height: 36px;
+            border-radius: self.height / 2;
             // The row at the window's top has Back then.
             visible: !root.in-bar && root.chrome > 0;
             opacity: root.chrome;
-            icon: Icons.back;
-            label: @tr("Back");
-            tint: root.ink1;
-            clicked => { Nav.back(); }
+            background: Theme.frosted ? Theme.glass-pill : transparent;
+            border-width: Theme.frosted ? 1px : 0px;
+            border-color: Theme.glass-pill-edge;
+            Rectangle {
+                visible: Theme.frosted;
+                x: 1px;
+                y: 1px;
+                width: max(0px, parent.width - 2px);
+                height: max(0px, parent.height - 2px);
+                border-radius: max(0px, parent.border-radius - 1px);
+                border-width: 1px;
+                border-color: Theme.glass-rim;
+            }
+            IconButton {
+                icon: Icons.back;
+                label: @tr("Back");
+                tint: root.ink1;
+                clicked => { Nav.back(); }
+            }
         }
         // "Playing from" in the middle of the header row, clear of the pill and the lyrics
         // menu's ⋯ beside it on either side; only when the queue's source is known, and only
@@ -1091,11 +1169,11 @@ export component NowPlayingPage inherits Rectangle {
         // the only place the song's buttons show.
         property <length> buttons-hang: Theme.s2;
         // The text's width: the cover's, or stacked, growing to the header's beside the cover.
-        property <length> text-w: root.stack ? root.cover-size + (root.hd-text-w - root.cover-size) * root.lyr : root.art-size;
+        property <length> text-w: root.stack ? root.visual-cover-size + (root.hd-text-w - root.visual-cover-size) * root.lyr : root.art-size;
         // The buttons stay through the toggle where the header shows them.
         property <float> buttons-fade: root.stack ? (root.immersive ? root.chrome : 1) : 1 - root.lyr;
         // The title's width: the cover's less the buttons', growing as they fade with the toggle.
-        property <length> title-w: root.cover-size - (Player.has-track ? song-buttons.preferred-width - stage.buttons-hang + Theme.s3 : 0px) * (1 - root.lyr);
+        property <length> title-w: root.visual-cover-size - (Player.has-track ? song-buttons.preferred-width - stage.buttons-hang + Theme.s3 : 0px) * (1 - root.lyr);
         // One line of the title at either size, for the buttons' place and the block's room.
         title-probe := Display {
             visible: false;
@@ -1124,11 +1202,11 @@ export component NowPlayingPage inherits Rectangle {
         // In the cover view at the cover's right edge on the title's first line; stacked, at
         // the header's foot, the first glyph on the text's edge (a 20 px glyph centred in its
         // 40 px target).
-        property <length> buttons-x0: root.art-x + root.cover-size + stage.buttons-hang - song-buttons.preferred-width;
+        property <length> buttons-x0: root.art-x + root.visual-cover-size + stage.buttons-hang - song-buttons.preferred-width;
         property <length> buttons-y0: root.title-y + (root.title-line - song-buttons.preferred-height) / 2;
         song-buttons := HorizontalLayout {
             x: root.stack ? stage.buttons-x0 + (root.hd-text-x - 10px - stage.buttons-x0) * root.lyr : stage.buttons-x0;
-            y: root.stack ? root.cover-y + root.cover-size + root.cover-gap + (root.title-line - self.preferred-height) / 2 + (root.hd-top + root.hd-cover - self.preferred-height - root.cover-y - root.cover-size - root.cover-gap - (root.title-line - self.preferred-height) / 2) * root.lyr : stage.buttons-y0;
+            y: root.stack ? root.cover-y + root.visual-cover-size + root.cover-gap + (root.title-line - self.preferred-height) / 2 + (root.hd-top + root.hd-cover - self.preferred-height - root.cover-y - root.visual-cover-size - root.cover-gap - (root.title-line - self.preferred-height) / 2) * root.lyr : stage.buttons-y0;
             width: self.preferred-width;
             height: self.preferred-height;
             spacing: Theme.s1;
@@ -1203,7 +1281,7 @@ export component NowPlayingPage inherits Rectangle {
             visible: Player.album != "";
             x: root.text-x;
             y: stage.album-y;
-            width: root.stack ? stage.text-w : root.cover-size;
+            width: root.stack ? stage.text-w : root.visual-cover-size;
             height: root.album-h;
             album := LinkText {
                 x: 0;
@@ -1242,7 +1320,7 @@ export component NowPlayingPage inherits Rectangle {
             y: root.lines-y;
             width: root.lines-w;
             height: root.stage-h - self.y;
-            size: root.stack ? root.hd-lyric : LyricsData.full-size(root.stage-w >= Theme.lyric-wide-min);
+            size: root.stack ? root.hd-lyric : LyricsData.full-size(root.layout-stage-w >= Theme.lyric-wide-min);
             pad-x: Theme.s3;
             bottom: 0;
             card: false;
@@ -1274,7 +1352,7 @@ export component NowPlayingPage inherits Rectangle {
             y: root.head-y;
             height: root.head-control;
             ink: root.ink2;
-            visible: stage.by-line-shown && root.chrome > 0;
+            visible: self.opacity > 0;
             opacity: root.chrome * self.appear;
             // Fades in, said once Lyrictified and Unison have answered after the lines showed.
             property <float> appear: stage.by-line-shown ? 1 : 0;
@@ -1371,7 +1449,7 @@ export component NowPlayingPage inherits Rectangle {
     // changes with the lyrics toggle, so the card isn't repainted by it.
     property <bool> card-in: root.side-shown && root.side-in;
     Gutter {
-        visible: root.card-in;
+        visible: root.card-in && !Theme.frosted;
         x: root.card-x;
         y: 0;
         width: root.panel-w;
@@ -1382,7 +1460,7 @@ export component NowPlayingPage inherits Rectangle {
         background: @linear-gradient(180deg, root.ground-at(0) 0%, root.ground-at(self.height / root.height) 100%);
     }
     Gutter {
-        visible: root.card-in;
+        visible: root.card-in && !Theme.frosted;
         property <float> top: self.y / root.height;
         property <float> end: (self.y + self.height) / root.height;
         x: root.width - Theme.bar-inset;
@@ -1395,7 +1473,7 @@ export component NowPlayingPage inherits Rectangle {
         background: @linear-gradient(180deg, root.ground-at(self.top) 0%, root.ground-mid clamp((0.55 - self.top) / (self.end - self.top), 0, 1) * 100%, root.ground-at(self.end) 100%);
     }
     Gutter {
-        visible: root.card-in;
+        visible: root.card-in && !Theme.frosted;
         x: root.card-x;
         y: root.card-bottom - Theme.r-xl;
         width: root.panel-w;
@@ -1425,8 +1503,8 @@ export component NowPlayingPage inherits Rectangle {
         drop-shadow-offset-y: 8px;
         drop-shadow-color: !root.card-in ? transparent : Theme.pick(#0000006B, #0000001A);
         // Its fill and edge Now playing's whatever the page, so they hold as the page fades out.
-        background: Theme.field-card;
-        border-color: Theme.on-field-edge;
+        background: Theme.frosted ? transparent : Theme.field-card;
+        border-color: Theme.frosted ? Theme.glass-edge : Theme.on-field-edge;
         opacity: root.shown || root.twin ? 1.0 : 0.0;
         animate opacity { duration: Theme.t-page; delay: Theme.fading ? 40ms : 0ms; easing: Curves.ease-out; }
         // Its lists keep the room at their foot that the panel kept for the bar, which the
@@ -1439,6 +1517,7 @@ export component NowPlayingPage inherits Rectangle {
             y: 0;
             height: parent.height + Theme.bar-clear - Theme.s2;
             shown: root.side-shown;
+            panel-visible: parent.visible;
             place: 1;
         }
     }

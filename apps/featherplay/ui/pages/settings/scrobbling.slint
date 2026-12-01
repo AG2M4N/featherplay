@@ -193,9 +193,9 @@ export component ScrobblingSection inherits Group {
             topic: 12;
             ToggleRow {
                 divider: false;
-                label: @tr("Keep listening stats");
+                label: @tr("Listening stats");
                 search: SettingId.keep-listening-stats;
-                detail: @tr("What you play, kept on this PC for the Stats page. Nothing is sent.");
+                detail: @tr("Stats in the sidebar, and play counts on artist and album pages and the song menu. Kept on this PC; nothing is sent. Off: they're hidden, and nothing new is recorded.");
                 key: SettingKey.keep-listening-stats;
                 checked: SettingsData.keep-listening-stats;
             }

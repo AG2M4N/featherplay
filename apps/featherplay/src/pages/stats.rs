@@ -24,10 +24,28 @@ use crate::pages::content::{self, TrackList};
 use crate::router::Page;
 use crate::sidebar;
 use crate::ui::{
-    AppWindow, CardItem, ItemKind, ListenBrainzState, SettingsData, SongMenu, StatBar, StatFigure,
-    StatMoment, StatSong, StatsData,
+    AppWindow, CardItem, ItemKind, ListenBrainzState, PageKind, SettingsData, SongMenu, StatBar,
+    StatFigure, StatMoment, StatSong, StatsData,
 };
 use crate::ui_bridge::{artist_names, model};
+
+/// Cap on cached artist photo URLs for the session.
+const PHOTOS_CAP: usize = 512;
+const YEAR_COVER_SLOT: &str = "stats year cover";
+const NAMED_ARTIST_SLOTS: [&str; 12] = [
+    "stats artist 0",
+    "stats artist 1",
+    "stats artist 2",
+    "stats artist 3",
+    "stats artist 4",
+    "stats artist 5",
+    "stats artist 6",
+    "stats artist 7",
+    "stats artist 8",
+    "stats artist 9",
+    "stats artist 10",
+    "stats artist 11",
+];
 
 thread_local! {
     static ASK: Cell<Ask> = Cell::new(Ask::default());
@@ -36,6 +54,52 @@ thread_local! {
     static PHOTOS: RefCell<HashMap<String, Option<String>>> = RefCell::new(HashMap::new());
     /// The snapshots' plays, in place of the record on disk.
     static DEMO: RefCell<Option<Arc<Vec<PlayRecord>>>> = const { RefCell::new(None) };
+    /// Whether `YEAR_COVER_SLOT` is currently registered with `Covers`.
+    static YEAR_COVER_HELD: Cell<bool> = const { Cell::new(false) };
+    /// Highest count of `NAMED_ARTIST_SLOTS` currently registered with `Covers`.
+    static NAMED_ARTISTS_HELD: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Drops decoded row covers held by Stats' top-songs list when leaving the page.
+pub fn release_covers() {
+    LIST.with_borrow_mut(|l| {
+        if let Some(list) = l.as_mut() {
+            list.release_covers();
+        }
+    });
+}
+
+/// Drops off-GPU decoded row covers while the window is hidden (`memory::let_go_of_kept`).
+pub fn release_off_gpu_covers() {
+    LIST.with_borrow_mut(|l| {
+        if let Some(list) = l.as_mut() {
+            list.release_off_gpu_covers();
+        }
+    });
+}
+
+/// Reloads row covers released during hide when the window shows again.
+pub fn restore_covers(covers: &crate::covers::Covers) {
+    LIST.with_borrow_mut(|l| {
+        if let Some(list) = l.as_mut() {
+            list.restore_covers(covers);
+        }
+    });
+}
+
+fn clear_named_artist_slots(ctx: &Ctx) {
+    let used = NAMED_ARTISTS_HELD.replace(0);
+    for &slot in &NAMED_ARTIST_SLOTS[..used.min(NAMED_ARTIST_SLOTS.len())] {
+        ctx.covers
+            .single(PageKind::Stats, slot, "", content::CARD_COVER, |_| {});
+    }
+}
+
+fn clear_year_cover_slot(ctx: &Ctx) {
+    if YEAR_COVER_HELD.replace(false) {
+        ctx.covers
+            .single(PageKind::Stats, YEAR_COVER_SLOT, "", 112, |_| {});
+    }
 }
 
 const PERIODS: [Period; 4] = [Period::Week, Period::Month, Period::Year, Period::All];
@@ -277,6 +341,9 @@ pub fn header_line(
     key: String,
     apply: impl FnOnce(&AppWindow, String) + 'static,
 ) {
+    if !crate::pages::settings::keep_listening_stats() {
+        return;
+    }
     let dir = featherplay_store::stats::dir(&Paths::resolve());
     if DEMO.with_borrow(Option::is_some) {
         return;
@@ -313,7 +380,7 @@ pub fn menu_line(ctx: &Rc<Ctx>, id: String) {
         ui.global::<SongMenu>()
             .set_stats_line(line.unwrap_or_default().into());
     };
-    if DEMO.with_borrow(Option::is_some) {
+    if DEMO.with_borrow(Option::is_some) || !crate::pages::settings::keep_listening_stats() {
         return set(&ui, None);
     }
     if let Some(seen) = stats::counts_now(CountOf::Song, &id) {
@@ -400,6 +467,9 @@ fn show(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
     );
     if v.nothing || empty {
         LIST.set(None);
+        clear_named_artist_slots(ctx);
+        clear_year_cover_slot(ctx);
+        data.set_year_cover(slint::Image::default());
         return;
     }
     // "0 Songs new to you" reads as a fault: the figure goes when there are none.
@@ -501,15 +571,9 @@ fn show_tiles(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
         .collect();
     let urls = v.albums.iter().map(|t| t.record.thumb.clone()).collect();
     let (albums, rows) = model(albums);
-    ctx.covers.fill(
-        &albums,
-        urls,
-        content::CARD_COVER,
-        |c: &mut CardItem, img| {
-            c.cover = img;
-        },
-    );
     data.set_albums(rows);
+    ctx.covers
+        .cards(PageKind::Stats, &albums, urls, content::CARD_COVER);
 }
 
 /// The top artists' photos, into `cards`: what this session found or the library already
@@ -517,6 +581,8 @@ fn show_tiles(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
 /// artist with an id from its page, one known by name only (brought in) from the artist a
 /// search for that name finds under it. An artist without a photo keeps the placeholder.
 fn artist_photos(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>) {
+    clear_named_artist_slots(ctx);
+    let mut ready = Vec::new();
     let mut missing = Vec::new();
     for (i, card) in cards.iter().enumerate() {
         let (id, key) = (card.id.as_str(), photo_key(&card));
@@ -526,10 +592,20 @@ fn artist_photos(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>) {
                 .flatten()
         });
         match known {
-            Some(Some(url)) => artist_photo(ctx, cards, i, key, &url),
+            Some(Some(url)) => {
+                if !id.is_empty() {
+                    ready.push((i, url));
+                } else {
+                    named_artist_photo(ctx, cards, i, key, &url);
+                }
+            }
             Some(None) => {}
             None => missing.push((i, id.to_string(), card.title.to_string())),
         }
+    }
+    if !ready.is_empty() {
+        ctx.covers
+            .cards_indices(PageKind::Stats, cards, ready, content::CARD_COVER);
     }
     if missing.is_empty() {
         return;
@@ -555,7 +631,12 @@ fn artist_photos(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>) {
                         .map(|a| (a.summary.id == asked).then_some(a.summary))
                 };
                 match photo {
-                    Ok(photo) => found.push((i, if id.is_empty() { name } else { id }, photo)),
+                    Ok(photo) => found.push((
+                        i,
+                        id.is_empty(),
+                        if id.is_empty() { name } else { id },
+                        photo,
+                    )),
                     Err(e) => log!("stats: no photo for an artist: {e}"),
                 }
             }
@@ -563,15 +644,30 @@ fn artist_photos(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>) {
         },
         move |ctx, _, found| {
             let Some(cards) = weak.upgrade() else { return };
-            for (i, key, photo) in found {
+            let mut ready = Vec::new();
+            for (i, named, key, photo) in found {
                 let url = photo.as_ref().and_then(|a| a.thumbnail.clone());
                 if let Some(a) = &photo {
                     sidebar::seen([sidebar::artist_entry(a)]);
                 }
-                PHOTOS.with_borrow_mut(|p| p.insert(key.clone(), url.clone()));
+                PHOTOS.with_borrow_mut(|p| {
+                    if !p.contains_key(&key) && p.len() >= PHOTOS_CAP {
+                        p.clear();
+                        p.shrink_to_fit();
+                    }
+                    p.insert(key.clone(), url.clone());
+                });
                 if let Some(url) = url {
-                    artist_photo(ctx, &cards, i, &key, &url);
+                    if named {
+                        named_artist_photo(ctx, &cards, i, &key, &url);
+                    } else if cards.row_data(i).is_some_and(|c| c.id.as_str() == key) {
+                        ready.push((i, url));
+                    }
                 }
+            }
+            if !ready.is_empty() {
+                ctx.covers
+                    .cards_indices(PageKind::Stats, &cards, ready, content::CARD_COVER);
             }
         },
     );
@@ -586,11 +682,18 @@ fn photo_key(card: &CardItem) -> &str {
     }
 }
 
-/// Card `i`'s photo, if it's still `key`'s.
-fn artist_photo(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>, i: usize, key: &str, url: &str) {
+/// Card `i`'s photo for a ListenBrainz name-only artist (`card.id == ""`), held by `Covers::single`
+/// so it releases on page switch and reloads on return without colliding on empty `CardItem.id`.
+fn named_artist_photo(
+    ctx: &Rc<Ctx>,
+    cards: &Rc<VecModel<CardItem>>,
+    i: usize,
+    key: &str,
+    url: &str,
+) {
     let weak = Rc::downgrade(cards);
     let key = key.to_string();
-    ctx.covers.load(url, content::CARD_COVER, move |img| {
+    let apply = move |img| {
         if let Some(cards) = weak.upgrade()
             && let Some(mut card) = cards.row_data(i)
             && photo_key(&card) == key
@@ -598,7 +701,14 @@ fn artist_photo(ctx: &Rc<Ctx>, cards: &Rc<VecModel<CardItem>>, i: usize, key: &s
             card.cover = img;
             cards.set_row_data(i, card);
         }
-    });
+    };
+    if let Some(&slot) = NAMED_ARTIST_SLOTS.get(i) {
+        NAMED_ARTISTS_HELD.set(NAMED_ARTISTS_HELD.get().max(i + 1));
+        ctx.covers
+            .single(PageKind::Stats, slot, url, content::CARD_COVER, apply);
+    } else {
+        ctx.covers.load(url, content::CARD_COVER, apply);
+    }
 }
 
 /// The artist's channel id, when the line had one (its key is then the id).
@@ -749,6 +859,7 @@ fn show_moments(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
 
 fn show_year(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
     let data = ui.global::<StatsData>();
+    clear_year_cover_slot(ctx);
     data.set_year_cover(slint::Image::default());
     let year = (v.ask.period == Period::Year && v.total.plays > 0).then(|| civil(v.from).0);
     let Some(year) = year else {
@@ -782,12 +893,14 @@ fn show_year(ctx: &Rc<Ctx>, ui: &AppWindow, v: &View) {
             plays(s.tally.plays)
         ));
         if let Some(url) = &s.record.thumb {
+            YEAR_COVER_HELD.set(true);
             let weak = ui.as_weak();
-            ctx.covers.load(url, 112, move |img| {
-                if let Some(ui) = weak.upgrade() {
-                    ui.global::<StatsData>().set_year_cover(img);
-                }
-            });
+            ctx.covers
+                .single(PageKind::Stats, YEAR_COVER_SLOT, url, 112, move |img| {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.global::<StatsData>().set_year_cover(img);
+                    }
+                });
         }
     }
     if let Some((name, at)) = &v.first_new_artist {

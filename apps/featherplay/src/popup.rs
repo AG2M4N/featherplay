@@ -131,14 +131,14 @@ pub fn show_at<C: ComponentHandle + 'static>(
     Ok((left, top))
 }
 
-/// Makes the shown popup's window `handle` opaque, with a hairline `border`, and gives it the
-/// activation.
+/// Makes the shown popup's window `handle` opaque, with a hairline `border`. Callers apply
+/// any system backdrop next and then activate the window (`window::bring_forward`), so DWM
+/// already has the right dark mode and backdrop type before activation.
 pub fn dress(handle: Handle, border: slint::Color) {
     if let Err(e) = window::opaque(handle) {
         log!("popup: opaque: {e}");
     }
     let _ = chrome::popup_border(handle, border);
-    window::bring_forward(handle);
 }
 
 /// Where a popup opened from the tray icon goes, everything in physical pixels: for a click
@@ -230,6 +230,7 @@ pub fn border(theme: &Theme) -> slint::Color {
 pub fn sync_theme(from: &Theme, to: &Theme, appearance: Appearance) {
     to.set_motion(from.get_motion());
     to.set_still(from.get_still());
+    to.set_frosted(from.get_frosted());
     to.invoke_apply(appearance);
     to.set_preset_dark(from.get_preset_dark());
     to.set_preset_light(from.get_preset_light());

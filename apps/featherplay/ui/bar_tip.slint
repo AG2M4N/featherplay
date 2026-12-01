@@ -21,9 +21,9 @@ component TipCard inherits Rectangle {
     width: name.width + (root.hint != "" ? (root.name != "" ? Theme.s2 : 0) + hint.width : 0) + 2 * Theme.s3;
     height: max(name.height, hint.height) + 2 * Theme.s2;
     border-radius: Theme.r-s;
-    background: Theme.card;
+    background: Theme.frosted ? Theme.glass-popover : Theme.card;
     border-width: 1px;
-    border-color: Theme.card-edge;
+    border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
     drop-shadow-blur: 8px;
     drop-shadow-offset-y: 2px;
     drop-shadow-color: Theme.cover-shadow;

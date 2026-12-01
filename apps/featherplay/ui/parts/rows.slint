@@ -314,7 +314,7 @@ export component ChoiceList inherits Rectangle {
     min-height: lay.min-height;
     preferred-height: lay.preferred-height;
     border-radius: Theme.r-l;
-    background: Theme.panel;
+    background: Theme.settings-card;
     border-width: 1px;
     border-color: Theme.card-edge;
     clip: true;
@@ -433,7 +433,7 @@ export component ChoiceRow inherits Rectangle {
                     width: root.tile;
                     height: root.tile;
                     border-radius: Theme.r-m;
-                    background: (root.lit ? Theme.solid : Theme.card).transparentize(1 - root.alpha);
+                    background: (root.lit ? Theme.solid : Theme.page-card).transparentize(1 - root.alpha);
                     Icon {
                         commands: root.icon;
                         stroke: (root.lit ? Theme.on-solid : Theme.text1).transparentize(1 - root.alpha);

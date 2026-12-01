@@ -24,6 +24,7 @@ export enum SettingKey {
     lyrics,
     lyrics-lrclib,
     lyrics-word-timed,
+    lyrics-effects,
     lyrics-translation,
     lyrics-romanization,
     desktop-lyrics,
@@ -47,6 +48,8 @@ export enum SettingKey {
     keep-listening-stats,
     // On: Windows' title bar instead of featherplay's own.
     system-title-bar,
+    // On: translucent frosted glass blur on floating surfaces and popups.
+    frosted-glass,
     // On: the processor draws the window instead of the graphics card.
     drawing,
 }
@@ -160,6 +163,7 @@ export enum SettingId {
     sleep-fade,
     playback-speed,
     volume-step,
+    proxy,
     dns-over-https,
     // Sound.
     equalizer,
@@ -174,6 +178,7 @@ export enum SettingId {
     lyrics-translation,
     lyrics-romanization,
     lyrics-size,
+    lyrics-effects,
     desktop-lyrics,
     // Scrobbling.
     scrobbling,
@@ -191,6 +196,7 @@ export enum SettingId {
     // Discord.
     discord,
     discord-auto-reconnect,
+    discord-custom-app-id,
     discord-play-button,
     discord-links,
     discord-time,
@@ -211,6 +217,7 @@ export enum SettingId {
     appearance,
     title-bar,
     backdrop,
+    frosted-glass,
     language,
     accent,
     draw-with,
@@ -361,6 +368,11 @@ export global SettingsData {
     in property <int> discord-status-text: 2;
     in property <bool> discord-play-button;
     in property <bool> discord-links;
+    // Active saved custom Discord application ID (empty = compiled-in default).
+    in property <string> discord-custom-app-id;
+    // The custom app ID text field's live contents, and any validation error.
+    in-out property <string> discord-custom-app-id-input;
+    in-out property <string> discord-custom-app-id-error;
     in property <DiscordPreview> discord-preview;
     // The card's part for the option under the pointer, and which option lit it
     // (`DiscordOption.option`, -1 for none), so an option the pointer leaves clears only its
@@ -414,6 +426,8 @@ export global SettingsData {
     in property <bool> offer-backdrop: false;
     in property <int> backdrop;
     in property <bool> transparency-off;
+    // Settings › Window › Frosted glass: translucent blur on floating surfaces and popups.
+    in-out property <bool> frosted-glass: true;
     // Draw with: the processor picked (`processor-draws`), or the graphics card; and the
     // graphics card picked but unusable this run, so the processor draws (`drawing-fallback`),
     // with its "Why?" open (`drawing-why`).
@@ -449,12 +463,12 @@ export global SettingsData {
     in property <float> custom-hue;
     in property <string> custom-note-dark;
     in property <string> custom-note-light;
-    in property <string> custom-error;
+    in-out property <string> custom-error;
     in property <bool> hotkeys;
     in-out property <string> hotkey-play-pause;
     in-out property <string> hotkey-next;
     in-out property <string> hotkey-previous;
-    in property <string> hotkeys-error;
+    in-out property <string> hotkeys-error;
     // The saved hotkeys (play or pause, next, previous), a keycap per key, for the shortcuts'
     // list: filled as it opens.
     in property <[[string]]> hotkey-keys;
@@ -465,6 +479,8 @@ export global SettingsData {
     in property <bool> lyrics-lrclib: true;
     // Lyrics timed by the word, from Unison and Lyrictified (off by default).
     in property <bool> lyrics-word-timed;
+    // Soft glow on sung words and depth-of-field blur on surrounding lines.
+    in-out property <bool> lyrics-effects: true;
     // Desktop lyrics, the strip above other apps (`desktop_lyrics.rs`), and whether this desktop
     // can show it (not Wayland: the row says so instead).
     in property <bool> desktop-lyrics;
@@ -479,6 +495,10 @@ export global SettingsData {
     in property <bool> check-for-updates: true;
     // Download a newer release's setup and offer "Restart to update" (the installed copy).
     in property <bool> install-updates: true;
+    // Custom proxy override (empty = system proxy); live field text and validation error.
+    in property <string> proxy;
+    in-out property <string> proxy-input;
+    in-out property <string> proxy-error;
     // "Look up YouTube directly": YouTube's hosts over DNS over HTTPS. Does nothing while a
     // proxy is set for YouTube (`youtube-proxied`), which looks the names up itself.
     in property <bool> dns-over-https;
@@ -544,6 +564,10 @@ export global SettingsData {
     callback discord-step-minutes(int);
     callback discord-pick-time(int);
     callback discord-pick-status-text(int);
+    // Enter in the custom app ID field, leaving it, Apply, or Clear ("").
+    callback discord-custom-app-id-entered(string);
+    // Enter in the proxy field, Apply, or Clear ("").
+    callback proxy-entered(string);
     // Enter in the port field, or leaving it, with the text as typed.
     callback local-api-port-entered(string);
     callback local-api-copy();

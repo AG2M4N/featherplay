@@ -63,10 +63,38 @@ export component MiniPlayer inherits Window {
     height: root.controls-y + 44px + root.pad;
     no-frame: !MiniData.framed;
     always-on-top: true;
-    background: Theme.bar;
+    background: Theme.see-through ? transparent : Theme.bar;
     default-font-family: Theme.body-font;
     default-font-size: Theme.t-body;
     forward-focus: keys;
+
+    // Over DWM Acrylic / Mica: a translucent veil, a faint cover tint, a crisp 1 px glass
+    // rim, and a seamless inner specular rim.
+    Rectangle {
+        visible: Theme.see-through;
+        background: Theme.popup-veil;
+    }
+    Rectangle {
+        visible: Theme.see-through && Theme.follow;
+        background: Theme.bar-tint;
+        animate background { duration: Theme.t-colour; }
+    }
+    Rectangle {
+        visible: Theme.see-through;
+        border-radius: MiniData.framed ? 0px : 8px;
+        border-width: 1px;
+        border-color: Theme.frosted ? Theme.glass-edge : Theme.pick(#FFFFFF0F, #00000014);
+    }
+    Rectangle {
+        visible: Theme.see-through && Theme.frosted;
+        x: 1px;
+        y: 1px;
+        width: max(0px, parent.width - 2px);
+        height: max(0px, parent.height - 2px);
+        border-radius: MiniData.framed ? 0px : 7px;
+        border-width: 1px;
+        border-color: Theme.glass-rim;
+    }
 
     pop-end := Timer {
         interval: 1ms;

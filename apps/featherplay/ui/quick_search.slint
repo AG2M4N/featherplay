@@ -392,8 +392,8 @@ export component QuickSearch inherits Window {
     preferred-height: root.box-height;
     no-frame: !QuickData.framed;
     always-on-top: true;
-    // The player bar's colour, which carries the cover's tint.
-    background: Theme.bar;
+    // The player bar's colour, which carries the cover's tint (or transparent over DWM backdrop).
+    background: Theme.see-through ? transparent : Theme.bar;
     default-font-family: Theme.body-font;
     default-font-size: Theme.t-body;
     forward-focus: input;
@@ -432,17 +432,35 @@ export component QuickSearch inherits Window {
         }
     }
 
-    // The 1 px highlight inside the edge, a little brighter along the top.
+    // Over DWM Acrylic / Mica: a translucent veil and faint cover tint behind the content.
     Rectangle {
-        border-width: 1px;
-        border-color: Theme.pick(#FFFFFF0F, #FFFFFFB3);
+        visible: Theme.see-through;
+        background: Theme.popup-veil;
     }
     Rectangle {
+        visible: Theme.see-through && Theme.follow;
+        background: Theme.bar-tint;
+        animate background { duration: Theme.t-colour; }
+    }
+
+    // The 1 px highlight inside the edge, following Windows 11's 8 px rounded corners, with a
+    // seamless inner specular rim curving cleanly around the corners.
+    Rectangle {
+        border-radius: QuickData.framed ? 0px : 8px;
+        border-width: 1px;
+        border-color: Theme.see-through && Theme.frosted ? Theme.glass-edge : Theme.pick(#FFFFFF0F, #FFFFFFB3);
+    }
+    Rectangle {
+        visible: !Theme.see-through || Theme.frosted;
         x: 1px;
-        y: 0;
-        width: parent.width - 2px;
-        height: 1px;
-        background: Theme.pick(#FFFFFF1F, #FFFFFF);
+        y: 1px;
+        width: max(0px, parent.width - 2px);
+        height: max(0px, parent.height - 2px);
+        border-radius: QuickData.framed ? 0px : 7px;
+        border-width: 1px;
+        border-color: Theme.see-through
+            ? Theme.glass-rim
+            : @linear-gradient(180deg, Theme.pick(#FFFFFF18, #FFFFFF99) 0%, transparent 22%);
     }
 
     // The footer's band, a step off the list's surface, under one full-bleed hairline; and
@@ -450,7 +468,7 @@ export component QuickSearch inherits Window {
     Rectangle {
         y: root.height - root.foot-h;
         height: root.foot-h;
-        background: Theme.pick(Theme.bar.mix(#000000, 0.72), Theme.bar.mix(#FFFFFF, 0.5));
+        background: Theme.see-through ? Theme.popup-footer-glass : Theme.pick(Theme.bar.mix(#000000, 0.72), Theme.bar.mix(#FFFFFF, 0.5));
     }
     Rectangle {
         y: root.height - root.foot-h;

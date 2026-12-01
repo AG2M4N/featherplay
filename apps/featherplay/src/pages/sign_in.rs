@@ -35,7 +35,7 @@ mod paste;
 mod session;
 mod webview;
 
-pub use frame::SIZE as WINDOW_SIZE;
+pub use frame::{SIZE as WINDOW_SIZE, backdrop_changed, theme_changed};
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;

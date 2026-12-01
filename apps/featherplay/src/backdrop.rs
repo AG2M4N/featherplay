@@ -6,7 +6,7 @@
 //! they change (the first says so under the row). Nothing runs per frame: DWM draws the
 //! material.
 
-use featherplay_platform::window::Backdrop as Material;
+use featherplay_platform::window::{Backdrop as Material, Handle};
 use featherplay_store::Backdrop;
 use slint::ComponentHandle;
 
@@ -19,6 +19,16 @@ pub const CHOICES: [Backdrop; 3] = [Backdrop::Solid, Backdrop::Mica, Backdrop::M
 /// `b`'s place in `CHOICES`.
 pub fn index(b: Backdrop) -> i32 {
     CHOICES.iter().position(|&c| c == b).unwrap_or(0) as i32
+}
+
+/// The `Theme.backdrop` code for `material`: 0 Solid, 1 Mica, 2 Mica Alt, 3 Acrylic.
+pub fn code(material: Option<Material>) -> i32 {
+    match material {
+        None => 0,
+        Some(Material::Mica) => 1,
+        Some(Material::MicaAlt) => 2,
+        Some(Material::Acrylic) => 3,
+    }
 }
 
 /// What DWM is to draw for `setting`: none on Solid, where the system has no backdrops
@@ -37,6 +47,28 @@ pub fn shown(
         Backdrop::Solid => None,
         Backdrop::Mica => Some(Material::Mica),
         Backdrop::MicaAlt => Some(Material::MicaAlt),
+    }
+}
+
+/// What DWM is to draw under a borderless popup (Mini Player, Quick Search): Mica and Mica Alt
+/// follow `setting`; on Solid, frosted glass gives Acrylic so transient popups blur what sits
+/// behind them. None when backdrops aren't offered, Transparency effects are off, or a contrast
+/// theme is on.
+pub fn popup_material(
+    setting: Backdrop,
+    frosted: bool,
+    offered: bool,
+    transparency: bool,
+    contrast: bool,
+) -> Option<Material> {
+    if !offered || !transparency || contrast {
+        return None;
+    }
+    match setting {
+        Backdrop::Mica => Some(Material::Mica),
+        Backdrop::MicaAlt => Some(Material::MicaAlt),
+        Backdrop::Solid if frosted => Some(Material::Acrylic),
+        Backdrop::Solid => None,
     }
 }
 
@@ -76,20 +108,95 @@ pub fn apply(ui: &AppWindow, window: Option<&dyn NativeWindow>, setting: Backdro
         log!("background: {e}");
         material = None;
     }
-    let now = material.map_or(0, |m| match m {
-        Material::Mica => 1,
-        Material::MicaAlt => 2,
-    });
+    let now = code(material);
     ui.global::<SettingsData>()
         .set_transparency_off(offered && setting != Backdrop::Solid && !transparency);
-    if now == was {
-        return;
+    if now != was {
+        log!("background: {material:?}");
+        show(ui, now);
+        if let Some(w) = window {
+            crate::title_bar::colours(ui, w);
+        }
     }
-    log!("background: {material:?}");
-    show(ui, now);
-    if let Some(w) = window {
-        crate::title_bar::colours(ui, w);
+    crate::mini::backdrop_changed();
+    crate::quick_search::backdrop_changed();
+    crate::pages::sign_in::backdrop_changed();
+}
+
+/// Applies a system backdrop (Mica, Mica Alt, or Acrylic when Solid with frosted glass on) to a
+/// borderless popup window (`MiniPlayer`, `QuickSearch`) and sets its DWM dark mode so Windows
+/// tints the material to match the app's theme. Popups always render in software (softbuffer),
+/// so unlike the main GPU window they never call `window::fill(handle, None)` on their GDI DC.
+pub fn apply_popup(
+    theme: &Theme,
+    handle: Handle,
+    window: Option<&dyn NativeWindow>,
+    setting: Backdrop,
+    frosted: bool,
+) {
+    let (offered, transparency, contrast) =
+        window.map_or((false, false, false), |w| w.backdrop_conditions());
+    if window.is_some() {
+        let _ = featherplay_platform::window::dark_mode(handle, theme.get_dark());
     }
+    let gpu = crate::app::draws_on_gpu();
+    let mut material = popup_material(setting, frosted && gpu, offered, transparency, contrast);
+    let was = theme.get_backdrop();
+    if offered
+        && (material.is_some() || was != 0)
+        && let Err(e) = featherplay_platform::window::backdrop(handle, material)
+    {
+        log!("popup background: {e}");
+        material = None;
+    }
+    let now = code(material);
+    theme.set_backdrop(now);
+}
+
+/// Applies the main window's system backdrop (`Mica` / `MicaAlt`, never `Acrylic`) to the framed
+/// `SignInWindow` and sets its DWM dark mode.
+pub fn apply_sign_in(
+    theme: &Theme,
+    handle: Handle,
+    window: Option<&dyn NativeWindow>,
+    setting: Backdrop,
+) {
+    let (offered, transparency, contrast) =
+        window.map_or((false, false, false), |w| w.backdrop_conditions());
+    if window.is_some() {
+        let _ = featherplay_platform::window::dark_mode(handle, theme.get_dark());
+    }
+    let mut material = shown(setting, offered, transparency, contrast);
+    let was = theme.get_backdrop();
+    if offered
+        && (material.is_some() || was != 0)
+        && let Err(e) = featherplay_platform::window::backdrop(handle, material)
+    {
+        log!("sign-in background: {e}");
+        material = None;
+    }
+    let now = code(material);
+    theme.set_backdrop(now);
+}
+
+/// Syncs the GPU-gated visual effects (`Theme.frosted` and `LyricsData.effects`) with the
+/// current settings, renderer (`SettingsData.gpu-drawing`), and contrast mode
+/// (`Frame.contrast`), repaints the whole window when either flips, and updates open popups live.
+pub fn sync_visual_effects(ui: &AppWindow) {
+    let gpu = ui.global::<SettingsData>().get_gpu_drawing();
+    let contrast = ui.global::<crate::ui::Frame>().get_contrast();
+    let frosted = crate::pages::settings::frosted_glass() && gpu && !contrast;
+    let effects = crate::pages::settings::lyrics_effects() && gpu;
+    let theme = ui.global::<Theme>();
+    let lyrics = ui.global::<crate::ui::LyricsData>();
+    let changed = theme.get_frosted() != frosted || lyrics.get_effects() != effects;
+    theme.set_frosted(frosted);
+    lyrics.set_effects(effects);
+    if changed {
+        crate::repaint::all(ui.window());
+    }
+    crate::mini::backdrop_changed();
+    crate::quick_search::backdrop_changed();
 }
 
 /// The window shows backdrop `now` (`Theme.backdrop`'s number): the whole window repaints,
@@ -143,5 +250,58 @@ mod tests {
         for (i, b) in CHOICES.into_iter().enumerate() {
             assert_eq!(index(b), i as i32);
         }
+    }
+
+    #[test]
+    fn popup_material_uses_acrylic_on_solid_when_frosted_and_respects_conditions() {
+        assert_eq!(
+            popup_material(Backdrop::Mica, true, true, true, false),
+            Some(Material::Mica)
+        );
+        assert_eq!(
+            popup_material(Backdrop::Mica, false, true, true, false),
+            Some(Material::Mica)
+        );
+        assert_eq!(
+            popup_material(Backdrop::MicaAlt, true, true, true, false),
+            Some(Material::MicaAlt)
+        );
+        assert_eq!(
+            popup_material(Backdrop::MicaAlt, false, true, true, false),
+            Some(Material::MicaAlt)
+        );
+        assert_eq!(
+            popup_material(Backdrop::Solid, true, true, true, false),
+            Some(Material::Acrylic)
+        );
+        assert_eq!(
+            popup_material(Backdrop::Solid, false, true, true, false),
+            None
+        );
+        // Not offered, transparency off, or contrast theme: always None.
+        assert_eq!(
+            popup_material(Backdrop::Solid, true, false, true, false),
+            None
+        );
+        assert_eq!(
+            popup_material(Backdrop::Solid, true, true, false, false),
+            None
+        );
+        assert_eq!(
+            popup_material(Backdrop::Solid, true, true, true, true),
+            None
+        );
+        assert_eq!(
+            popup_material(Backdrop::Mica, true, true, false, false),
+            None
+        );
+        assert_eq!(
+            popup_material(Backdrop::MicaAlt, true, true, true, true),
+            None
+        );
+        assert_eq!(code(None), 0);
+        assert_eq!(code(Some(Material::Mica)), 1);
+        assert_eq!(code(Some(Material::MicaAlt)), 2);
+        assert_eq!(code(Some(Material::Acrylic)), 3);
     }
 }

@@ -87,23 +87,55 @@ export global Theme {
     out property <color> surface: see-through ? transparent : solid-surface;
 
     // A system backdrop under the window (Settings › Window › Background, Windows 11 22H2 and
-    // later): 0 none (Solid), 1 Mica, 2 Mica Alt. Rust sets it (`src/backdrop.rs`)
+    // later): 0 none (Solid), 1 Mica, 2 Mica Alt, 3 Acrylic. Rust sets it (`src/backdrop.rs`)
     // only while DWM really draws one: picked, offered, Transparency effects on, no contrast
     // theme. Every value the backdrops are tuned by is in this file: this block, the Settings
     // cards' and dropdowns' fills and the inks (`text3`, `side-text2`, `side-text3`), so a
     // re-tune changes nothing else (the values: board v3 of 2026-11-28).
     in-out property <int> backdrop: 0;
     out property <bool> see-through: backdrop != 0;
+    // Frosted glass (Settings › Window › Frosted glass): on while the setting is on, the
+    // graphics card draws, and no contrast theme is active. Calm Glass (WCAG AA across dark
+    // and light, paired with the GPU renderer's 1.22x backdrop vibrancy filter).
+    in-out property <bool> frosted: false;
+    out property <length> glass-blur: frosted ? 22px : 0px;
+    out property <color> glass-bar: pick(#1A1A1DC0, #FAFAFCC4);
+    out property <color> glass-bar-mica: pick(#1C1C1F66, #FFFFFF80);
+    out property <color> glass-bar-tint: follow ? pick(follow-accent.with-alpha(0.09), follow-accent.with-alpha(0.08)) : transparent;
+    out property <color> glass-menu: pick(#1C1C1FCA, #FCFCFDCF);
+    out property <color> glass-popover: pick(#1C1C1FCC, #FCFCFDD1);
+    out property <color> glass-dialog: pick(#1B1B1ED4, #FCFCFDE0);
+    out property <color> glass-toast: pick(#222225CF, #FFFFFFD6);
+    out property <color> glass-sheet: pick(#17171AC7, #F7F7F9CC);
+    out property <color> glass-search: see-through ? pick(#FFFFFF14, #FFFFFFBA) : pick(#232326CC, #F3F3F5D4);
+    out property <color> glass-search-hover: see-through ? pick(#FFFFFF1A, #FFFFFFCC) : pick(#28282CD6, #F7F7F9DE);
+    out property <color> glass-search-focus: see-through ? pick(#FFFFFF21, #FFFFFFE0) : pick(#2B2B30E3, #FFFFFFEB);
+    out property <color> glass-pill: pick(#FFFFFF17, #FFFFFF8A);
+    out property <color> glass-pill-hover: pick(#FFFFFF26, #FFFFFFAD);
+    out property <color> glass-pill-pressed: pick(#FFFFFF36, #FFFFFFC7);
+    out property <color> glass-pill-edge: pick(#FFFFFF28, #0000001A);
+    out property <color> glass-edge: pick(#FFFFFF24, #0000001F);
+    out property <color> glass-spec-top: pick(#FFFFFF1E, #FFFFFF90);
+    out property <color> glass-spec-bottom: pick(#0000002E, #00000010);
+    // Seamless inner optical catch-light rim for rounded frosted surfaces: curves around corners
+    // with zero abrupt cutoffs.
+    out property <brush> glass-rim: @linear-gradient(180deg, glass-spec-top 0%, transparent 26%, transparent 84%, glass-spec-bottom 100%);
+    // Popup window veils (MiniPlayer & QuickSearch over DWM Acrylic / Mica).
+    out property <color> popup-veil: backdrop == 3 ? pick(#1A1A1D99, #FAFAFCA6) : (see-through ? pick(#1A1A1D38, #FFFFFF4D) : transparent);
+    out property <color> popup-footer-glass: pick(#0000003B, #0000000B);
+    // Sung-word glow colour for lyrics (Mix of A & B): luminous cover-tinted white bloom on dark,
+    // soft cover-tinted pastel halo on light.
+    out property <color> lyric-glow: pick(accent.mix(#FFFFFF, 0.42).with-alpha(0.82), accent.with-alpha(0.50));
     // WinUI's NavigationView pattern: the frame (the sidebar, full or folded, and the row at
     // the window's top) on the raw material, nothing over it; the page on one layer from the
     // sidebar's edge and from under the row (`PageLayer`, app.slint), WinUI's
     // `LayerFillColorDefault`, with an 8 px top-left corner and a 1 px edge on its top and left
-    // (`CardStrokeColorDefault`). On Mica (not Mica Alt) at half that alpha, so the material's
-    // faint tint reaches the page too (WinUI's full layer hid it there, 2026-11-28).
-    property <float> layer-alpha: between(0.298, 0.502) * (backdrop == 1 ? 0.5 : 1);
+    // (`CardStrokeColorDefault`). On Mica (not Mica Alt) scaled down, so the material's
+    // faint tint reaches the page too while keeping clear separation.
+    property <float> layer-alpha: between(0.30, 0.52) * (backdrop == 1 ? 0.58 : 1);
     property <color> layer-tone: pick(#3A3A3A, #FFFFFF);
     out property <color> page-layer: layer-tone.with-alpha(layer-alpha);
-    out property <color> page-layer-edge: pick(#00000019, #0000000F);
+    out property <color> page-layer-edge: pick(#FFFFFF12, #0000000F);
     out property <length> page-layer-r: 8px;
     // The frame runs round the page's layer on every side: the sidebar, the row at the top,
     // the strip the player bar floats in, and the Up next panel beside the page (`side-raw`,
@@ -119,7 +151,7 @@ export global Theme {
     // 1 px edge too, so it reads as picked over the material rather than as an idle card.
     out property <color> current-row: selected;
     out property <color> current-row-edge: side-raw ? pick(#FFFFFF14, #0000000F) : transparent;
-    out property <color> tabs-track: side-raw ? pick(#FFFFFF0F, #00000009) : hover;
+    out property <color> tabs-track: frosted && (Frame.full-page || Frame.sheet) ? pick(#FFFFFF12, #0000000D) : (side-raw ? pick(#FFFFFF0F, #00000009) : hover);
     // The player bar off Now playing: a layer like the page's, on the frame's strip, with the
     // page layer's corner and edge, no shadow (one would show through it), and the cover's
     // colour as a faint tint while the accent follows it, instead of the cover field: on dark
@@ -129,7 +161,10 @@ export global Theme {
     // across the diagonal). `BottomBar` turns between this and Now playing's card.
     out property <bool> bar-layer: see-through && !Frame.full-page;
     out property <length> bar-r: bar-layer ? page-layer-r : r-xl;
-    out property <color> bar-tint: see-through && follow ? pick(follow-accent.with-alpha(0.06), follow-bar.with-alpha(0.5)) : transparent;
+    out property <color> bar-tint: see-through && follow ? pick(follow-accent.with-alpha(0.06), follow-accent.with-alpha(0.08)) : transparent;
+    // Opaque surface approximation for cutouts on the player bar (Skip silence marks, Up next dot ring)
+    // so semi-transparent Mica or Frosted fills never bleed through them.
+    out property <color> bar-cut: see-through ? solid-ground : (frosted ? pick(#1A1A1D, #FAFAFC) : float-bar);
     // The material's plain colour, as Windows shows it when it drops the material (an inactive
     // window, Transparency effects off, battery saver): `SolidBackgroundFillColorBase` (Mica
     // Alt: `BaseAlt`). The frame shows it, the page the layer over it (`solid-ground`).
@@ -203,7 +238,7 @@ export global Theme {
         return c.mix(pick(#000000, #FFFFFF), 1 - on-field-amount);
     }
     // On the raw panel (`side-raw`), dark: a step lighter, the sidebar's selected item's weight.
-    out property <color> tab-pill: Frame.full-page ? pick(#FFFFFF1F, #00000012) : pick(side-raw ? #FFFFFF14 : #FFFFFF26, #0000001A);
+    out property <color> tab-pill: frosted && (Frame.full-page || Frame.sheet) ? pick(#FFFFFF26, #FFFFFFCC) : (Frame.full-page ? pick(#FFFFFF1F, #00000012) : pick(side-raw ? #FFFFFF21 : #FFFFFF26, #0000001A));
     out property <color> field: pick(#FFFFFF14, #F2F2F2);      // search field
     // The toast, the topmost surface, floating over any page (a cover-tinted one too): a step
     // above the cards on dark; white on light, where a grey card read as part of the page.
@@ -219,9 +254,11 @@ export global Theme {
     // the dark and the light cards alike.
     out property <color> ok: pick(#30D158, #248A3D);
     // The top bar's search field: opaque, a step lighter than the cards on dark so it holds
-    // its own on a page's wash; `text3` keeps 4.7:1 on it in both themes. Its 1 px edge, a
-    // neutral step up on hover (the focus ring is the accent).
+    // its own on a page's wash; `text3` keeps 4.7:1 on it in both themes. Over raw Mica,
+    // `search-field` uses WinUI's translucent control fill (matching `dropdown`). Its 1 px edge,
+    // a neutral step up on hover (the focus ring is the accent).
     out property <color> field-solid: pick(#262626, #F2F2F2);
+    out property <color> search-field: see-through ? pick(#FFFFFF0F, #FFFFFFB3) : field-solid;
     out property <color> field-edge: pick(#FFFFFF1F, #0000001A);
     out property <color> field-edge-hover: pick(#FFFFFF40, #00000038);
     out property <color> hairline: pick(#FFFFFF1A, #0000001A);
@@ -229,6 +266,8 @@ export global Theme {
     out property <color> cover-empty: pick(#272727, #E5E5E5);
     out property <color> track: pick(#FFFFFF26, #0000001F);      // progress and volume rails
     out property <color> cover-shadow: pick(#00000099, #00000033);
+    // Subtle grounding shadow for the floating player bar when not frosted.
+    out property <color> bar-shadow: pick(#00000040, #0000001C);
     // Now playing's soft glow under the cover, in the accent (the cover's colour by default).
     // The neutral accent's would read as a spotlight: a faint white on dark, and on light none,
     // which leaves the cover's own shadow (`cover-shadow`).
@@ -331,7 +370,7 @@ export global Theme {
     // sidebar, the row, the Up next panel, the bar's strip): both levels take one stronger
     // grey there, and the page keeps them too (a step darker than its own #606060 / #686868).
     property <bool> deep-frame: backdrop == 2;
-    out property <color> text2: Frame.full-page ? field-text2 : (deep-frame ? pick(base-text2, #5A5A5A) : base-text2);
+    out property <color> text2: Frame.full-page ? field-text2 : (deep-frame ? pick(base-text2, follow ? follow-text2.mix(#222222, 0.72) : #5A5A5A) : base-text2);
     // On a backdrop, level 3 a step stronger: the wallpaper's hue moves what's under it (4.5:1
     // or more on board v3's worst pixels, 2026-11-28).
     out property <color> text3: Frame.full-page ? field-text2 : (see-through ? pick(#9E9E9E, deep-frame ? #5A5A5A : #686868) : pick(#909090, #6B6B6B));

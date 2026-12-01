@@ -1,9 +1,9 @@
 // Settings' Playback section: What plays, Between songs, the Sleep timer (an expander holding
 // its Fade out), Speed and volume, Connection.
+import { Pill } from "../../parts.slint";
 import { Player } from "../../player.slint";
 import { SettingId, SettingKey, SettingsData } from "data.slint";
-import { ExpanderBody, ExpandSwitch, Group, SettingRow, Topic, ToggleRow } from "rows.slint";
-import { Chips } from "../content.slint";
+import { ExpanderBody, ExpandSwitch, Field, Group, Segmented, SettingRow, Topic, ToggleRow } from "rows.slint";
 
 export component PlaybackSection inherits Group {
     title: @tr("Playback");
@@ -56,8 +56,7 @@ export component PlaybackSection inherits Group {
             label: @tr("Skip silence");
             search: SettingId.skip-silence;
             detail: @tr("Skips the silence before a song starts and after it ends. Everywhere also shortens silences of 2 seconds or more inside a song.");
-            Chips {
-                height: 32px;
+            Segmented {
                 labels: [@tr("Off"), @tr("Start and end"), @tr("Everywhere")];
                 active: SettingsData.skip-silence;
                 selected(i) => { SettingsData.pick-skip-silence(i); }
@@ -67,8 +66,7 @@ export component PlaybackSection inherits Group {
             label: @tr("Crossfade");
             search: SettingId.crossfade;
             detail: @tr("The end of a song fades into the next. Songs from the same album play without a fade, and Next and Previous cut.");
-            Chips {
-                height: 32px;
+            Segmented {
                 labels: [@tr("Off"), @tr("{} s", 2), @tr("{} s", 5), @tr("{} s", 8), @tr("{} s", 12)];
                 active: SettingsData.crossfade;
                 selected(i) => { SettingsData.pick-crossfade(i); }
@@ -109,8 +107,7 @@ export component PlaybackSection inherits Group {
                 label: @tr("Fade out");
                 search: SettingId.sleep-fade;
                 detail: @tr("Before the sleep timer pauses, the music fades out over this long.");
-                Chips {
-                    height: 32px;
+                Segmented {
                     labels: [@tr("No fade"), @tr("{} s", 10), @tr("{} s", 20), @tr("{} s", 30)];
                     active: SettingsData.sleep-fade;
                     selected(i) => { SettingsData.pick-sleep-fade(i); }
@@ -126,8 +123,7 @@ export component PlaybackSection inherits Group {
             label: @tr("Playback speed");
             search: SettingId.playback-speed;
             detail: @tr("Faster or slower, at the same pitch. While it isn't 1×, the player bar shows it.");
-            Chips {
-                height: 32px;
+            Segmented {
                 labels: Player.speed-labels;
                 active: Player.speed;
                 selected(i) => { Player.pick-speed(i); }
@@ -137,8 +133,7 @@ export component PlaybackSection inherits Group {
             label: @tr("Volume step");
             search: SettingId.volume-step;
             detail: @tr("How much the mouse wheel and the Up and Down keys change the volume.");
-            Chips {
-                height: 32px;
+            Segmented {
                 labels: [@tr("{} %", 1), @tr("{} %", 2), @tr("{} %", 5), @tr("{} %", 10)];
                 active: SettingsData.volume-step;
                 selected(i) => { SettingsData.pick-volume-step(i); }
@@ -148,8 +143,48 @@ export component PlaybackSection inherits Group {
     Topic {
         heading: @tr("Connection");
         topic: 4;
-        ToggleRow {
+        SettingRow {
             divider: false;
+            label: @tr("Proxy");
+            search: SettingId.proxy;
+            detail: SettingsData.proxy-error != "" ? SettingsData.proxy-error
+                : @tr("Route requests through an http://, https://, or socks5:// proxy (e.g. socks5://127.0.0.1:1080). Leave blank to use your system proxy.");
+            detail-error: SettingsData.proxy-error != "";
+            Field {
+                min-width: 140px;
+                preferred-width: 240px;
+                max-width: 240px;
+                horizontal-stretch: 1;
+                text <=> SettingsData.proxy-input;
+                label: @tr("Proxy");
+                placeholder: @tr("System proxy");
+                commit-on-blur: false;
+                edited => { SettingsData.proxy-error = ""; }
+                committed(t) => { SettingsData.proxy-entered(t); }
+            }
+            VerticalLayout {
+                alignment: center;
+                Pill {
+                    height: 32px;
+                    label: @tr("Apply");
+                    accessible-label: @tr("Apply proxy");
+                    enabled: SettingsData.proxy-input != SettingsData.proxy && SettingsData.proxy-input != "";
+                    solid: self.enabled;
+                    clicked => { SettingsData.proxy-entered(SettingsData.proxy-input); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Pill {
+                    height: 32px;
+                    label: @tr("Clear");
+                    accessible-label: @tr("Clear proxy");
+                    enabled: SettingsData.proxy != "" || SettingsData.proxy-input != "";
+                    clicked => { SettingsData.proxy-entered(""); }
+                }
+            }
+        }
+        ToggleRow {
             label: @tr("Look up YouTube directly");
             search: SettingId.dns-over-https;
             detail: SettingsData.youtube-proxied ? @tr("A proxy is set, and it finds YouTube's servers itself, so this has no effect.")

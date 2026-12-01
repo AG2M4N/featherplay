@@ -15,8 +15,8 @@ component Keycap inherits Rectangle {
     min-width: root.word ? 0 : self.height;
     border-radius: Theme.r-s;
     border-width: root.word ? 0 : 1px;
-    border-color: Theme.field-edge;
-    background: root.word ? transparent : Theme.pick(#FFFFFF08, Theme.ground);
+    border-color: Theme.frosted ? Theme.glass-pill-edge : Theme.field-edge;
+    background: root.word ? transparent : (Theme.frosted ? Theme.glass-pill : Theme.pick(#FFFFFF08, Theme.ground));
     HorizontalLayout {
         padding-left: root.word ? 2px : 6px;
         padding-right: root.word ? 2px : 6px;
@@ -222,9 +222,10 @@ export component ShortcutsDialog inherits Rectangle {
             x: (root.width - self.width) / 2;
             y: max(Theme.s5, (root.height - self.height) / 2 - (root.two ? 0 : Theme.s6));
             border-radius: Theme.r-l;
-            background: Theme.panel;
+            backdrop-blur: Theme.glass-blur;
+            background: Theme.frosted ? Theme.glass-dialog : Theme.panel;
             border-width: 1px;
-            border-color: Theme.card-edge;
+            border-color: Theme.frosted ? Theme.glass-edge : Theme.card-edge;
             transform-scale: root.shown ? 1 : (Theme.moving ? 0.98 : 1);
             animate transform-scale { duration: root.shown ? Theme.t-menu : root.t-out; easing: Curves.ease-out; }
             drop-shadow-blur: 24px;
@@ -232,6 +233,16 @@ export component ShortcutsDialog inherits Rectangle {
             drop-shadow-color: Theme.cover-shadow;
             accessible-role: groupbox;
             accessible-label: @tr("Keyboard shortcuts");
+            Rectangle {
+                visible: Theme.frosted;
+                x: 1px;
+                y: 1px;
+                width: max(0px, parent.width - 2px);
+                height: max(0px, parent.height - 2px);
+                border-radius: max(0px, parent.border-radius - 1px);
+                border-width: 1px;
+                border-color: Theme.glass-rim;
+            }
             // Clicks on the card don't reach the scrim.
             TouchArea { }
             Display {

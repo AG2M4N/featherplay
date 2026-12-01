@@ -300,7 +300,7 @@ component Note inherits Rectangle {
     min-height: lay.min-height;
     preferred-height: lay.preferred-height;
     border-radius: Theme.r-m;
-    background: Theme.card;
+    background: Theme.page-card;
     border-width: 1px;
     border-color: Theme.card-edge;
     lay := VerticalLayout {
@@ -326,7 +326,7 @@ component Problem inherits Rectangle {
     min-height: lay.min-height;
     preferred-height: lay.preferred-height;
     border-radius: Theme.r-l;
-    background: Theme.panel;
+    background: Theme.page-card;
     border-width: 1px;
     border-color: Theme.card-edge;
     lay := HorizontalLayout {
@@ -533,7 +533,7 @@ export component SignInPage inherits Rectangle {
                                     y: 0;
                                     height: entries.preferred-height;
                                     border-radius: Theme.r-m;
-                                    background: Theme.ground;
+                                    background: Theme.see-through ? Theme.dropdown : Theme.ground;
                                     border-width: 1px;
                                     border-color: Theme.card-edge;
                                     entries := VerticalLayout {
