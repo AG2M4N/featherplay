@@ -175,6 +175,15 @@ export component SideTabs inherits Rectangle {
     // tab stayed Up next, and the whole panel repainted in the toggle's first frame
     // (measured 2026-11-01).
     property <int> tab: NowPlayingData.tab == 2 && root.lyrics-away ? 0 : NowPlayingData.tab;
+    // How far each tab has faded in, following the user's pick. The full view taking the
+    // Lyrics tab's place swaps it with Up next at once, behind the view opening: a fade there
+    // drew both panels in see-through layers for ~34 frames of the toggle (2026-12-02).
+    // `lyrics-away` is read only while the Lyrics tab shows, as for `tab`.
+    property <float> up-k: NowPlayingData.tab == 0 ? 1 : 0;
+    property <float> related-k: NowPlayingData.tab == 1 ? 1 : 0;
+    property <float> lyrics-k: NowPlayingData.tab == 2 ? 1 : 0;
+    animate up-k, related-k, lyrics-k { duration: root.panel-visible ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
+    property <bool> lyrics-swapped: root.lyrics-k > 0 && root.lyrics-away;
     Tabs {
         x: Theme.s5;
         y: Theme.s3;
@@ -187,31 +196,28 @@ export component SideTabs inherits Rectangle {
             NowPlayingData.tab-selected(i);
         }
     }
-    // The three tabs stay alive and crossfade with a subtle 4 px settle in sync with the tab
-    // pill, so a switch creates no rows (the first frame of a switch cost 5–7 ms when it did)
-    // and never resizes the lists mid-transition. Anything that moves by itself (the skeletons)
-    // exists only while its tab is active.
+    // The three tabs stay alive and crossfade with a subtle 4 px settle (eased with the fade)
+    // in sync with the tab pill, so a switch creates no rows (the first frame of a switch cost
+    // 5–7 ms when it did) and never resizes the lists mid-transition. Anything that moves by
+    // itself (the skeletons) exists only while its tab is active.
     UpNext {
         x: 0;
-        y: 64px + (root.tab == 0 ? 0px : (Theme.moving ? 4px : 0px));
+        y: 64px + (Theme.moving ? (1 - self.opacity) * 4px : 0px);
         width: parent.width;
         height: parent.height - 64px;
-        opacity: root.tab == 0 ? 1 : 0;
+        // Up next shows in the Lyrics tab's place: all but Related's share then.
+        opacity: root.lyrics-swapped ? 1 - root.related-k : root.up-k;
         visible: self.opacity > 0;
         shown: root.shown && root.tab == 0;
         place: root.place;
-        animate opacity { duration: root.panel-visible ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
-        animate y { duration: root.panel-visible && Theme.moving ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
     }
     Rectangle {
         x: 0;
-        y: 64px + (root.tab == 1 ? 0px : (Theme.moving ? 4px : 0px));
+        y: 64px + (Theme.moving ? (1 - self.opacity) * 4px : 0px);
         width: parent.width;
         height: parent.height - 64px;
-        opacity: root.tab == 1 ? 1 : 0;
+        opacity: root.related-k;
         visible: self.opacity > 0;
-        animate opacity { duration: root.panel-visible ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
-        animate y { duration: root.panel-visible && Theme.moving ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
         Body {
             x: Theme.s5;
             y: Theme.s2;
@@ -265,15 +271,15 @@ export component SideTabs inherits Rectangle {
     LyricsView {
         size: LyricsData.side-size;
         x: 0;
-        y: 64px + (root.tab == 2 ? 0px : (Theme.moving ? 4px : 0px));
+        y: 64px + (Theme.moving ? (1 - self.opacity) * 4px : 0px);
         width: parent.width;
         height: parent.height - 64px;
-        opacity: root.tab == 2 ? 1 : 0;
+        opacity: root.lyrics-swapped ? 0 : root.lyrics-k;
         visible: self.opacity > 0;
         shown: root.shown && root.tab == 2;
-        active: root.panel-visible && (root.tab == 2 || self.opacity > 0);
-        animate opacity { duration: root.panel-visible ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
-        animate y { duration: root.panel-visible && Theme.moving ? Theme.t-fast : 0ms; easing: Curves.ease-out; }
+        // Kept while Lyrics is the user's tab, the full view showing in its place too, as the
+        // toggle's first frame made or dropped every line here when it wasn't (2026-12-02).
+        active: root.panel-visible && (NowPlayingData.tab == 2 || self.opacity > 0);
     }
 }
 
