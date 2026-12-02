@@ -322,38 +322,182 @@ fn profile_place(
     }
 }
 
-/// Writes the browser's `preferences` into the new profile: Firefox's `user.js`, a Chromium
-/// one's `Default/Preferences`.
+/// Writes the browser's `preferences` into the new profile: Firefox's `user.js` (plus
+/// `proxy.pac` when an `https://` custom proxy is set), a Chromium one's `Default/Preferences`.
 #[cfg(target_os = "linux")]
 fn seed(browser: &Browser, profile: &Path, prefs: &str) -> std::io::Result<()> {
     if browser.kind == browsers::Kind::Firefox {
-        let mut content = prefs.to_string();
-        if let Some(proxy) = featherplay_proxy::custom()
-            && let Some(extra) = firefox_proxy_prefs(&proxy)
-        {
-            if !content.is_empty() && !content.ends_with('\n') {
-                content.push('\n');
-            }
-            content.push_str(&extra);
-        }
-        return std::fs::write(profile.join("user.js"), content);
+        let proxy = featherplay_proxy::custom();
+        return seed_firefox(profile, prefs, proxy.as_ref());
     }
     profile::seed(profile, prefs)
 }
 
-/// Firefox `user.js` preferences for an unauthenticated custom proxy; `None` when credentials
-/// are present or host/port cannot be extracted.
+#[cfg_attr(windows, allow(dead_code, reason = "Firefox sign-in is Linux-only"))]
+const FIREFOX_PAC_FILE: &str = "proxy.pac";
+
+/// Firefox proxy configuration for a temporary sign-in profile: `user.js` entries and, for
+/// `https://` proxies (which Firefox's manual proxy prefs cannot speak TLS to), a PAC file.
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(windows, allow(dead_code, reason = "Firefox sign-in is Linux-only"))]
+struct FirefoxProxyConfig {
+    prefs: String,
+    pac: Option<(&'static str, String)>,
+}
+
+/// Writes Firefox's `user.js` (and `proxy.pac` when an `https://` proxy is active) into
+/// `profile`.
+#[cfg_attr(windows, allow(dead_code, reason = "Firefox sign-in is Linux-only"))]
+fn seed_firefox(
+    profile: &Path,
+    prefs: &str,
+    proxy: Option<&featherplay_proxy::Proxy>,
+) -> std::io::Result<()> {
+    let mut content = prefs.to_string();
+    if let Some(proxy) = proxy
+        && let Some(cfg) = firefox_proxy_config(proxy, profile)
+    {
+        if let Some((file, pac)) = cfg.pac {
+            std::fs::write(profile.join(file), pac)?;
+        }
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content.push_str(&cfg.prefs);
+    }
+    std::fs::write(profile.join("user.js"), content)
+}
+
+/// Builds Firefox proxy configuration for `proxy` inside `profile`: PAC (`network.proxy.type = 2`)
+/// for `https://` proxies so Firefox connects to the proxy over TLS, or manual proxy prefs
+/// (`network.proxy.type = 1`) for `http://` and SOCKS proxies. Returns `None` when credentials
+/// are present or host/port/path cannot be safely formatted.
+#[cfg_attr(windows, allow(dead_code, reason = "Firefox sign-in is Linux-only"))]
+fn firefox_proxy_config(
+    proxy: &featherplay_proxy::Proxy,
+    profile: &Path,
+) -> Option<FirefoxProxyConfig> {
+    if proxy.has_auth() {
+        return None;
+    }
+    if proxy.scheme() == "https" {
+        let pac = firefox_https_pac(proxy)?;
+        let url = file_url(&profile.join(FIREFOX_PAC_FILE))?;
+        let escaped_url = url.replace('\\', "\\\\").replace('"', "\\\"");
+        let prefs = format!(
+            "user_pref(\"network.proxy.type\", 2);\n\
+             user_pref(\"network.proxy.autoconfig_url\", \"{escaped_url}\");\n"
+        );
+        return Some(FirefoxProxyConfig {
+            prefs,
+            pac: Some((FIREFOX_PAC_FILE, pac)),
+        });
+    }
+    let prefs = firefox_proxy_prefs(proxy)?;
+    Some(FirefoxProxyConfig { prefs, pac: None })
+}
+
+/// Minimal PAC script for an `https://` proxy, returning `"HTTPS <host>:<port>"` (with IPv6
+/// literals bracketed) and `"DIRECT"` for loopback hosts.
+#[cfg_attr(windows, allow(dead_code, reason = "Firefox sign-in is Linux-only"))]
+fn firefox_https_pac(proxy: &featherplay_proxy::Proxy) -> Option<String> {
+    if proxy.has_auth() || proxy.scheme() != "https" {
+        return None;
+    }
+    let raw_host = proxy.host()?;
+    let port = proxy.port().filter(|&p| p != 0)?;
+    let pac_host = format_pac_host(raw_host)?;
+    Some(format!(
+        "function FindProxyForURL(url, host) {{\n\
+         \x20\x20if (host === \"localhost\" || host === \"127.0.0.1\" || host === \"::1\" || host === \"[::1]\") {{\n\
+         \x20\x20\x20\x20return \"DIRECT\";\n\
+         \x20\x20}}\n\
+         \x20\x20return \"HTTPS {pac_host}:{port}\";\n\
+         }}\n"
+    ))
+}
+
+/// Validates and formats a proxy host for a PAC `"HTTPS <host>:<port>"` directive, keeping IPv6
+/// literals bracketed and rejecting characters that could break out of the JS string or PAC token.
+#[cfg_attr(windows, allow(dead_code, reason = "Firefox sign-in is Linux-only"))]
+fn format_pac_host(host: &str) -> Option<String> {
+    if host.starts_with('[') && host.ends_with(']') {
+        let inner = &host[1..host.len() - 1];
+        inner.parse::<std::net::Ipv6Addr>().ok()?;
+        return Some(host.to_string());
+    }
+    if host.contains(':') {
+        host.parse::<std::net::Ipv6Addr>().ok()?;
+        return Some(format!("[{host}]"));
+    }
+    if !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+    {
+        return Some(host.to_string());
+    }
+    None
+}
+
+/// Encodes an absolute filesystem path as a `file://` URL suitable for
+/// `network.proxy.autoconfig_url`.
+#[cfg_attr(windows, allow(dead_code, reason = "Firefox sign-in is Linux-only"))]
+fn file_url(path: &Path) -> Option<String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let bytes = path.as_os_str().as_bytes();
+        if !bytes.starts_with(b"/") {
+            return None;
+        }
+        Some(encode_file_url_bytes(bytes))
+    }
+    #[cfg(not(unix))]
+    {
+        if let Ok(url) = reqwest::Url::from_file_path(path) {
+            return Some(url.into());
+        }
+        let s = path.to_str()?;
+        if s.starts_with('/') {
+            let posix = s.replace('\\', "/");
+            return Some(encode_file_url_bytes(posix.as_bytes()));
+        }
+        None
+    }
+}
+
+#[cfg_attr(windows, allow(dead_code, reason = "Firefox sign-in is Linux-only"))]
+fn encode_file_url_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut out = String::from("file://");
+    for &b in bytes {
+        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+    }
+    out
+}
+
+/// Firefox manual `user.js` preferences for an unauthenticated `http://` or SOCKS proxy; `None`
+/// for `https://` (which needs PAC via [`firefox_proxy_config`]), when credentials are present,
+/// or when host/port cannot be extracted.
 #[cfg_attr(windows, allow(dead_code, reason = "Firefox sign-in is Linux-only"))]
 fn firefox_proxy_prefs(proxy: &featherplay_proxy::Proxy) -> Option<String> {
     if proxy.has_auth() {
         return None;
     }
     let host = proxy.host()?.trim_start_matches('[').trim_end_matches(']');
-    let port = proxy.port()?;
+    if host.is_empty() {
+        return None;
+    }
+    let port = proxy.port().filter(|&p| p != 0)?;
     let escaped = host.replace('\\', "\\\\").replace('"', "\\\"");
     let mut out = String::from("user_pref(\"network.proxy.type\", 1);\n");
     match proxy.scheme() {
-        "http" | "https" => {
+        "http" => {
             out.push_str(&format!(
                 "user_pref(\"network.proxy.http\", \"{escaped}\");\n\
                  user_pref(\"network.proxy.http_port\", {port});\n\
@@ -751,3 +895,206 @@ fn check(process: &impl Process, cancel: &AtomicBool) -> Result<(), Stop> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod firefox_proxy_tests {
+    use super::*;
+
+    fn custom_proxy(s: &str) -> featherplay_proxy::Proxy {
+        featherplay_proxy::validate_custom(s)
+            .unwrap_or_else(|e| panic!("valid proxy {s:?}: {e}"))
+            .unwrap_or_else(|| panic!("non-blank proxy {s:?}"))
+    }
+
+    #[test]
+    fn https_proxy_uses_pac_for_ipv4_hostname_and_ipv6() {
+        let profile = Path::new("/tmp/signin-123-abc");
+        let cases = [
+            ("https://127.0.0.1:8443", "HTTPS 127.0.0.1:8443"),
+            ("https://proxy.example:8443", "HTTPS proxy.example:8443"),
+            ("https://proxy.example", "HTTPS proxy.example:443"),
+            ("https://[::1]:8443", "HTTPS [::1]:8443"),
+            ("https://[2001:db8::1]:443", "HTTPS [2001:db8::1]:443"),
+        ];
+        for (input, expected_directive) in cases {
+            let proxy = custom_proxy(input);
+            // Manual prefs must not be used for https:// proxies (they speak plaintext HTTP).
+            assert_eq!(firefox_proxy_prefs(&proxy), None, "{input}");
+
+            let cfg = firefox_proxy_config(&proxy, profile).expect(input);
+            assert!(
+                cfg.prefs.contains("user_pref(\"network.proxy.type\", 2);"),
+                "{input}: {}",
+                cfg.prefs
+            );
+            assert!(
+                cfg.prefs.contains(
+                    "user_pref(\"network.proxy.autoconfig_url\", \"file:///tmp/signin-123-abc/proxy.pac\");"
+                ),
+                "{input}: {}",
+                cfg.prefs
+            );
+            let (file, pac) = cfg.pac.expect("PAC file");
+            assert_eq!(file, FIREFOX_PAC_FILE);
+            assert!(
+                pac.contains(&format!("return \"{expected_directive}\";")),
+                "{input}: {pac}"
+            );
+            assert!(pac.contains("return \"DIRECT\";"), "{input}: {pac}");
+        }
+    }
+
+    #[test]
+    fn https_proxy_percent_encodes_spaces_and_special_chars_in_profile_path() {
+        let proxy = custom_proxy("https://proxy.example:8443");
+        let profile = Path::new("/home/ada/my profile #1/signin?a%b/q\"");
+        let cfg = firefox_proxy_config(&proxy, profile).expect("https config");
+        assert!(
+            cfg.prefs.contains(
+                "user_pref(\"network.proxy.autoconfig_url\", \
+                 \"file:///home/ada/my%20profile%20%231/signin%3Fa%25b/q%22/proxy.pac\");"
+            ),
+            "{}",
+            cfg.prefs
+        );
+        // Backslashes, quotes, and control bytes are percent-encoded so they cannot break out
+        // of the JS string in user.js.
+        assert_eq!(
+            encode_file_url_bytes(b"/tmp/a\"b\\c\nd/proxy.pac"),
+            "file:///tmp/a%22b%5Cc%0Ad/proxy.pac"
+        );
+        // Relative paths cannot produce a valid file:// URL.
+        assert_eq!(
+            firefox_proxy_config(&proxy, Path::new("relative/signin")),
+            None
+        );
+    }
+
+    #[test]
+    fn https_proxy_with_auth_is_skipped() {
+        let auth = custom_proxy("https://user:secret@proxy.example:8443");
+        let profile = Path::new("/tmp/signin-auth");
+        assert_eq!(firefox_proxy_config(&auth, profile), None);
+        assert_eq!(firefox_https_pac(&auth), None);
+    }
+
+    #[test]
+    fn http_and_socks_keep_manual_prefs_without_pac() {
+        let profile = Path::new("/tmp/signin-manual");
+
+        let http = custom_proxy("http://127.0.0.1:8080");
+        let cfg = firefox_proxy_config(&http, profile).expect("http config");
+        assert_eq!(cfg.pac, None);
+        assert!(cfg.prefs.contains("user_pref(\"network.proxy.type\", 1);"));
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.http\", \"127.0.0.1\");")
+        );
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.http_port\", 8080);")
+        );
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.ssl\", \"127.0.0.1\");")
+        );
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.ssl_port\", 8080);")
+        );
+
+        let socks4 = custom_proxy("socks4://127.0.0.1:1080");
+        let cfg = firefox_proxy_config(&socks4, profile).expect("socks4 config");
+        assert_eq!(cfg.pac, None);
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.socks_version\", 4);")
+        );
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.socks_remote_dns\", false);")
+        );
+
+        let socks4a = custom_proxy("socks4a://proxy.example:1080");
+        let cfg = firefox_proxy_config(&socks4a, profile).expect("socks4a config");
+        assert_eq!(cfg.pac, None);
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.socks_version\", 4);")
+        );
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.socks_remote_dns\", true);")
+        );
+
+        let socks5 = custom_proxy("socks5://[::1]:1080");
+        let cfg = firefox_proxy_config(&socks5, profile).expect("socks5 config");
+        assert_eq!(cfg.pac, None);
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.socks\", \"::1\");")
+        );
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.socks_version\", 5);")
+        );
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.socks_remote_dns\", false);")
+        );
+
+        let socks5h = custom_proxy("socks5h://proxy.example:1080");
+        let cfg = firefox_proxy_config(&socks5h, profile).expect("socks5h config");
+        assert_eq!(cfg.pac, None);
+        assert!(
+            cfg.prefs
+                .contains("user_pref(\"network.proxy.socks_remote_dns\", true);")
+        );
+    }
+
+    #[test]
+    fn seed_firefox_writes_pac_and_user_js_on_disk() {
+        let Some(dir) = crate::testing::scratch("firefox-https-pac") else {
+            return;
+        };
+        let profile = dir.join("profile with space");
+        std::fs::create_dir_all(&profile).unwrap();
+
+        let https = custom_proxy("https://[2001:db8::1]:8443");
+        seed_firefox(&profile, "user_pref(\"base\", true);", Some(&https)).unwrap();
+
+        let user_js = std::fs::read_to_string(profile.join("user.js")).unwrap();
+        let pac = std::fs::read_to_string(profile.join(FIREFOX_PAC_FILE)).unwrap();
+        assert!(user_js.starts_with("user_pref(\"base\", true);\n"));
+        assert!(user_js.contains("user_pref(\"network.proxy.type\", 2);"));
+        assert!(user_js.contains("user_pref(\"network.proxy.autoconfig_url\", \"file://"));
+        assert!(user_js.contains("profile%20with%20space/proxy.pac"));
+        assert!(pac.contains("return \"HTTPS [2001:db8::1]:8443\";"));
+
+        // Non-HTTPS proxy writes only user.js and no proxy.pac.
+        let http_profile = dir.join("http-profile");
+        std::fs::create_dir_all(&http_profile).unwrap();
+        let http = custom_proxy("http://127.0.0.1:8080");
+        seed_firefox(&http_profile, "", Some(&http)).unwrap();
+        assert!(!http_profile.join(FIREFOX_PAC_FILE).exists());
+        let http_user_js = std::fs::read_to_string(http_profile.join("user.js")).unwrap();
+        assert!(http_user_js.contains("user_pref(\"network.proxy.type\", 1);"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn format_pac_host_validates_and_brackets_ipv6() {
+        assert_eq!(
+            format_pac_host("proxy.example"),
+            Some("proxy.example".into())
+        );
+        assert_eq!(format_pac_host("127.0.0.1"), Some("127.0.0.1".into()));
+        assert_eq!(format_pac_host("[::1]"), Some("[::1]".into()));
+        assert_eq!(format_pac_host("::1"), Some("[::1]".into()));
+        assert_eq!(format_pac_host("bad;host"), None);
+        assert_eq!(format_pac_host("bad\"host"), None);
+        assert_eq!(format_pac_host("[not-ipv6]"), None);
+        assert_eq!(format_pac_host(""), None);
+    }
+}
