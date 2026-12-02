@@ -489,6 +489,164 @@ fn cached_bar_blur_skips_recompute_on_bar_internal_ticks() {
     shows_a_whole_frame(w, "cached bar blur after page scroll");
 }
 
+/// Changing an element strictly behind the frosted `BottomBar` (strictly inside its
+/// `device_rect`, without dirtying any pixel outside the bar) must invalidate and recompute
+/// `CachedBarBlur` and update the rendered pixels, while subsequent bar-internal ticks still
+/// skip recomputation.
+#[test]
+fn cached_bar_blur_recomputes_on_behind_bar_change_strictly_inside_bar() {
+    use featherplay::ui::PlaylistData;
+    use slint::{Image, Model, ModelRc, SharedPixelBuffer, VecModel};
+
+    if !offscreen::draw_on_gpu() {
+        eprintln!("skipped: no GPU adapter");
+        return;
+    }
+    fixture_covers();
+    i_slint_renderer_skia::keep_covers_once(true);
+    let scene = Scene::new(1280, 800, true, true).expect("scene");
+    scene.ui.global::<Theme>().set_frosted(true);
+    scene.play(false).expect("player");
+    scene.sound(true).expect("sound");
+    scene.open("playlist").expect("playlist");
+    scene.ui.show().expect("show");
+    scene.settle();
+    offscreen::freeze_clock();
+    let w = scene.ui.window();
+
+    // Ensure enough rows so tracks run cleanly behind BottomBar (`x: 10..1270, y: 702..790`).
+    let pl = scene.ui.global::<PlaylistData>();
+    let orig = pl.get_tracks();
+    let mut rows: Vec<_> = (0..orig.row_count())
+        .filter_map(|i| orig.row_data(i))
+        .collect();
+    assert!(!rows.is_empty(), "playlist fixture has no tracks");
+    while rows.len() < 20 {
+        rows.push(rows[rows.len() % orig.row_count()].clone());
+    }
+    let model = std::rc::Rc::new(VecModel::from(rows));
+    pl.set_tracks(ModelRc::from(model.clone()));
+
+    let solid_cover = |r: u8, g: u8, b: u8| {
+        let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(40, 40);
+        buf.make_mut_slice().fill(Rgba8Pixel::new(r, g, b, 255));
+        Image::from_rgba8(buf)
+    };
+    let bar_x = 10u32..1270u32;
+    let bar_y = 702u32..790u32;
+    let diff_counts = |a: &SharedPixelBuffer<Rgba8Pixel>, b: &SharedPixelBuffer<Rgba8Pixel>| {
+        let width = a.width();
+        let mut inside = 0usize;
+        let mut outside = 0usize;
+        for (idx, (pa, pb)) in a.as_slice().iter().zip(b.as_slice()).enumerate() {
+            let max_d = [
+                pa.r.abs_diff(pb.r),
+                pa.g.abs_diff(pb.g),
+                pa.b.abs_diff(pb.b),
+                pa.a.abs_diff(pb.a),
+            ]
+            .into_iter()
+            .max()
+            .unwrap_or(0);
+            if max_d > 2 {
+                let x = idx as u32 % width;
+                let y = idx as u32 / width;
+                if bar_x.contains(&x) && bar_y.contains(&y) {
+                    inside += 1;
+                } else {
+                    outside += 1;
+                }
+            }
+        }
+        (inside, outside)
+    };
+
+    // Settle initial animations, then locate a playlist row whose 40×40 cover sits strictly
+    // inside BottomBar's device rect (`outside == 0 && inside > 0`).
+    frames(w, 100, |_| {});
+    frames(w, 12, |_| offscreen::advance(FRAME_60));
+    let mut behind_row = None;
+    for scroll_try in 0..3 {
+        if scroll_try > 0 {
+            let _ = wheel_run(w, LogicalPosition::new(640.0, 400.0), 1, -0.4);
+            frames(w, 16, |_| {});
+        }
+        let base_whole = w.take_snapshot().expect("base snapshot");
+        for i in 0..model.row_count() {
+            let prev = model.row_data(i).unwrap();
+            let mut probe = prev.clone();
+            probe.cover = solid_cover(255, 0, 220);
+            model.set_row_data(i, probe);
+            let probe_whole = w.take_snapshot().expect("probe snapshot");
+            let (inside, outside) = diff_counts(&base_whole, &probe_whole);
+            model.set_row_data(i, prev);
+            if inside > 200 && outside == 0 {
+                behind_row = Some(i);
+                break;
+            }
+        }
+        if behind_row.is_some() {
+            break;
+        }
+    }
+    let behind_row =
+        behind_row.expect("could not find a playlist row cover strictly inside BottomBar");
+
+    // Reset that row to a dark cover and settle both alternating backbuffers cleanly.
+    {
+        let mut dark = model.row_data(behind_row).unwrap();
+        dark.cover = solid_cover(8, 12, 24);
+        model.set_row_data(behind_row, dark);
+    }
+    frames(w, 20, |_| offscreen::advance(FRAME_60));
+    shows_a_whole_frame(w, "behind-bar dark baseline");
+    let before_shown = offscreen::shown(w).expect("shown before");
+    let before_whole = w.take_snapshot().expect("whole before");
+
+    let recomputes = || i_slint_renderer_skia::BAR_BLUR_RECOMPUTES.load(Ordering::Relaxed);
+    let before_recomputes = recomputes();
+
+    // Swap ONLY the behind-bar row's 40×40 cover to bright magenta: strictly inside BottomBar's
+    // device_rect (zero pixels outside the bar change).
+    {
+        let mut bright = model.row_data(behind_row).unwrap();
+        bright.cover = solid_cover(255, 0, 220);
+        model.set_row_data(behind_row, bright);
+    }
+    frames(w, 4, |_| {});
+
+    let after_recomputes = recomputes();
+    assert!(
+        after_recomputes > before_recomputes,
+        "cached bar blur did not recompute on behind-bar cover change strictly inside bar \
+         (row {behind_row}, recomputes {before_recomputes} -> {after_recomputes})"
+    );
+    let after_whole = w.take_snapshot().expect("whole after");
+    let (whole_in, whole_out) = diff_counts(&before_whole, &after_whole);
+    assert!(
+        whole_in > 200 && whole_out == 0,
+        "expected change strictly inside bar rect (inside={whole_in}, outside={whole_out})"
+    );
+    let after_shown = offscreen::shown(w).expect("shown after");
+    let (shown_in, _) = diff_counts(&before_shown, &after_shown);
+    assert!(
+        shown_in > 200,
+        "rendered bar pixels did not update after behind-bar cover change (changed={shown_in})"
+    );
+    shows_a_whole_frame(w, "behind-bar cover change strictly inside bar");
+
+    // Subsequent bar-internal ticks must still skip blur recomputation completely.
+    let settled = recomputes();
+    frames(w, 60, |_| offscreen::advance(FRAME_60));
+    let after_ticks = recomputes();
+    assert_eq!(
+        after_ticks, settled,
+        "bar-internal ticks spuriously recomputed cached bar blur after behind-bar update \
+         ({settled} -> {after_ticks})"
+    );
+    shows_a_whole_frame(w, "bar-internal ticks after behind-bar update");
+}
+
 /// Frosted glass (`BackdropBlur` on `BottomBar`, menus, popovers) and Mix-of-A-&-B lyrics
 /// depth-of-field + feathered sung-word bloom render cleanly on the GPU under `FLIP_SEQUENTIAL`
 /// partial rendering (matching whole frames with zero clip artefacts).

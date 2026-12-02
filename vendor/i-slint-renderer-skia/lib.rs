@@ -493,13 +493,369 @@ pub struct SkiaSharedContext(#[allow(dead_code)] Rc<SkiaSharedContextInner>);
 pub static BAR_BLUR_RECOMPUTES: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
-/// featherplay patch (GPU, change 54): cached blurred backdrop texture for `BottomBar`'s
-/// frosted glass surface (`border_color == #00000001`, `border_width >= 2.0`), invalidated only
-/// when a dirty rect outside `device_rect` intersects its blur halo.
+/// featherplay patch (change 60): one item painted before the cached frosted bar blur whose
+/// clipped screen rect intersects the bar's logical rect.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BehindBarItem {
+    pub(crate) tree_ptr: usize,
+    pub(crate) index: u32,
+    pub(crate) screen_rect: [u32; 4],
+    pub(crate) transform: [u32; 6],
+    pub(crate) clips: bool,
+}
+
+/// featherplay patch (change 60): behind-bar state captured alongside a cached frosted bar blur
+/// so `render_components_to_canvas` can distinguish behind-bar changes strictly inside
+/// `device_rect` (list row hover, cover fade-in, spinner, item appear/disappear) from
+/// bar-internal updates (seek bar, clock, volume, bar buttons).
+pub(crate) struct BehindBarSnapshot {
+    pub(crate) bar_item: (usize, u32),
+    pub(crate) logical_rect: LogicalRect,
+    pub(crate) window_background: Option<Brush>,
+    pub(crate) behind_items: Vec<BehindBarItem>,
+    pub(crate) item_trackers:
+        Vec<std::pin::Pin<Box<i_slint_core::properties::PropertyTracker<true>>>>,
+}
+
+impl Drop for BehindBarSnapshot {
+    fn drop(&mut self) {
+        // Mark any still-attached outer `PartialRenderer` trackers dirty before dropping so they
+        // never lose their subscription to underlying Slint properties.
+        for tracker in &self.item_trackers {
+            tracker.set_dirty();
+        }
+    }
+}
+
+/// featherplay patch (GPU, change 54 & 60): cached blurred backdrop texture for `BottomBar`'s
+/// frosted glass surface (`border_color == #00000001`, `border_width >= 2.0`), invalidated
+/// whenever a dirty rect extends outside `device_rect` or any behind-bar state changes inside it.
 pub(crate) struct CachedBarBlur {
     pub(crate) device_rect: skia_safe::IRect,
     pub(crate) sigma_bits: u32,
     pub(crate) image: skia_safe::Image,
+    pub(crate) behind: Option<BehindBarSnapshot>,
+}
+
+/// featherplay patch (change 60): pointer identity for an `ItemTreeRc`, matching `ItemCache`.
+#[inline]
+pub(crate) fn item_tree_key(component: &i_slint_core::item_tree::ItemTreeRc) -> usize {
+    (&**component) as *const _ as usize
+}
+
+#[inline]
+fn f32_bits(v: f32) -> u32 {
+    if v == 0.0 { 0.0f32.to_bits() } else { v.to_bits() }
+}
+
+#[inline]
+fn rect_bits(r: LogicalRect) -> [u32; 4] {
+    [
+        f32_bits(r.origin.x),
+        f32_bits(r.origin.y),
+        f32_bits(r.size.width),
+        f32_bits(r.size.height),
+    ]
+}
+
+#[inline]
+fn transform_bits(t: &i_slint_core::lengths::ItemTransform) -> [u32; 6] {
+    [
+        f32_bits(t.m11),
+        f32_bits(t.m12),
+        f32_bits(t.m21),
+        f32_bits(t.m22),
+        f32_bits(t.m31),
+        f32_bits(t.m32),
+    ]
+}
+
+fn bar_screen_rect(
+    rect: &LogicalRect,
+    transform: &i_slint_core::lengths::ItemTransform,
+    clipped: &LogicalRect,
+) -> Option<LogicalRect> {
+    if !rect.origin.is_finite() || rect.is_empty() {
+        return None;
+    }
+    let rect = rect.cast();
+    let transformed =
+        if (transform.m11, transform.m12, transform.m21, transform.m22) == (1., 0., 0., 1.) {
+            rect.translate(euclid::vec2(transform.m31, transform.m32))
+        } else {
+            transform.outer_transformed_rect(&rect)
+        };
+    transformed.cast().intersection(clipped)
+}
+
+fn is_bar_blur_sentinel_item(
+    item: std::pin::Pin<i_slint_core::items::ItemRef<'_>>,
+    geom: &LogicalRect,
+) -> bool {
+    if geom.size.width <= 0.0 || geom.size.height <= 0.0 {
+        return false;
+    }
+    let sentinel = i_slint_core::Color::from_argb_u8(1, 0, 0, 0);
+    if let Some(rect) = i_slint_core::items::ItemRef::downcast_pin::<
+        i_slint_core::items::BasicBorderRectangle,
+    >(item) {
+        return rect.border_width().get() >= 2.0
+            && matches!(rect.border_color(), Brush::SolidColor(c) if c == sentinel);
+    }
+    if let Some(rect) =
+        i_slint_core::items::ItemRef::downcast_pin::<i_slint_core::items::BorderRectangle>(item)
+    {
+        return rect.border_width().get() >= 2.0
+            && matches!(rect.border_color(), Brush::SolidColor(c) if c == sentinel);
+    }
+    false
+}
+
+#[derive(Clone, Copy)]
+struct BehindBarWalkState {
+    transform: i_slint_core::lengths::ItemTransform,
+    clipped: LogicalRect,
+}
+
+/// featherplay patch (change 60): locates the active cached-bar-blur sentinel item in painter's
+/// order without registering property dependencies.
+fn find_bar_blur_item(
+    components: &[(ItemTreeWeak, LogicalPoint)],
+    logical_window_size: i_slint_core::lengths::LogicalSize,
+    scale_factor: ScaleFactor,
+    canvas_bounds: skia_safe::IRect,
+) -> Option<((usize, u32), LogicalRect, skia_safe::IRect)> {
+    if canvas_bounds.is_empty() {
+        return None;
+    }
+    let mut found = None;
+    i_slint_core::properties::evaluate_no_tracking(|| {
+        for (component, origin) in components {
+            let Some(component) = ItemTreeWeak::upgrade(component) else {
+                continue;
+            };
+            let initial = BehindBarWalkState {
+                transform: i_slint_core::lengths::ItemTransform::translation(origin.x, origin.y),
+                clipped: LogicalRect::from_size(logical_window_size),
+            };
+            i_slint_core::item_tree::visit_items(
+                &component,
+                i_slint_core::item_tree::TraversalOrder::BackToFront,
+                |component, item, index, state| {
+                    let item_rc = i_slint_core::items::ItemRc::new(component.clone(), index);
+                    let geom = item_rc.geometry();
+                    let clips = item.as_ref().clips_children();
+                    let local_transform = if let Some(ct) = item_rc.children_transform() {
+                        ct.then_translate(geom.origin.to_vector().cast())
+                    } else {
+                        i_slint_core::lengths::ItemTransform::translation(
+                            geom.origin.x,
+                            geom.origin.y,
+                        )
+                    };
+                    let child_transform = local_transform.then(&state.transform);
+                    let is_translate = (
+                        child_transform.m11,
+                        child_transform.m12,
+                        child_transform.m21,
+                        child_transform.m22,
+                    ) == (1., 0., 0., 1.);
+                    if is_translate
+                        && is_bar_blur_sentinel_item(item, &geom)
+                        && let Some(logical_rect) =
+                            bar_screen_rect(&geom, &state.transform, &state.clipped)
+                    {
+                        let phys = (logical_rect * scale_factor).round_out();
+                        let dev_irect = skia_safe::IRect::from_ltrb(
+                            phys.min_x() as i32,
+                            phys.min_y() as i32,
+                            phys.max_x() as i32,
+                            phys.max_y() as i32,
+                        );
+                        if let Some(device_rect) =
+                            skia_safe::IRect::intersect(&dev_irect, &canvas_bounds)
+                        {
+                            found = Some((
+                                (item_tree_key(component), index),
+                                logical_rect,
+                                device_rect,
+                            ));
+                            return i_slint_core::item_tree::ItemVisitorResult::Abort;
+                        }
+                    }
+                    let new_clipped = if clips {
+                        bar_screen_rect(&geom, &state.transform, &state.clipped).unwrap_or_default()
+                    } else {
+                        state.clipped
+                    };
+                    if clips && new_clipped.is_empty() {
+                        return i_slint_core::item_tree::ItemVisitorResult::SkipChildren;
+                    }
+                    if let Some(opacity) =
+                        i_slint_core::items::ItemRef::downcast_pin::<i_slint_core::items::Opacity>(
+                            item,
+                        )
+                        && opacity.opacity() <= 0.0
+                    {
+                        return i_slint_core::item_tree::ItemVisitorResult::SkipChildren;
+                    }
+                    i_slint_core::item_tree::ItemVisitorResult::Continue(BehindBarWalkState {
+                        transform: child_transform,
+                        clipped: new_clipped,
+                    })
+                },
+                initial,
+            );
+            if found.is_some() {
+                break;
+            }
+        }
+    });
+    found
+}
+
+enum BehindBarWalkMode<'a> {
+    Capture(&'a mut Vec<BehindBarItem>),
+    Verify { expected: &'a [BehindBarItem], cursor: usize, changed: bool },
+}
+
+/// featherplay patch (change 60): walks items painted before `bar_item` whose clipped screen rect
+/// intersects `bar_logical_rect`, pruning `Clip` subtrees outside `bar_logical_rect` and aborting
+/// at `bar_item`. Shared between capture and verify so both see the exact same painter's order.
+fn walk_behind_bar_items(
+    components: &[(ItemTreeWeak, LogicalPoint)],
+    window_adapter: &Rc<dyn WindowAdapter>,
+    logical_window_size: i_slint_core::lengths::LogicalSize,
+    bar_item: (usize, u32),
+    bar_logical_rect: LogicalRect,
+    mode: &mut BehindBarWalkMode<'_>,
+) -> bool {
+    let expected_bar_bits = rect_bits(bar_logical_rect);
+    let mut reached_bar = false;
+    let mut bar_rect_matches = false;
+    i_slint_core::properties::evaluate_no_tracking(|| {
+        for (component, origin) in components {
+            let Some(component) = ItemTreeWeak::upgrade(component) else {
+                continue;
+            };
+            let initial = BehindBarWalkState {
+                transform: i_slint_core::lengths::ItemTransform::translation(origin.x, origin.y),
+                clipped: LogicalRect::from_size(logical_window_size),
+            };
+            i_slint_core::item_tree::visit_items(
+                &component,
+                i_slint_core::item_tree::TraversalOrder::BackToFront,
+                |component, item, index, state| {
+                    let tree_ptr = item_tree_key(component);
+                    let item_rc = i_slint_core::items::ItemRc::new(component.clone(), index);
+                    let geom = item_rc.geometry();
+                    if (tree_ptr, index) == bar_item {
+                        reached_bar = true;
+                        bar_rect_matches =
+                            bar_screen_rect(&geom, &state.transform, &state.clipped)
+                                .is_some_and(|r| rect_bits(r) == expected_bar_bits);
+                        return i_slint_core::item_tree::ItemVisitorResult::Abort;
+                    }
+                    let clips = item.as_ref().clips_children();
+                    let local_transform = if let Some(ct) = item_rc.children_transform() {
+                        ct.then_translate(geom.origin.to_vector().cast())
+                    } else {
+                        i_slint_core::lengths::ItemTransform::translation(
+                            geom.origin.x,
+                            geom.origin.y,
+                        )
+                    };
+                    let child_transform = local_transform.then(&state.transform);
+                    let bounding_rect = if clips {
+                        geom
+                    } else {
+                        item_rc.bounding_rect(&geom, window_adapter)
+                    };
+                    let screen_rect =
+                        bar_screen_rect(&bounding_rect, &state.transform, &state.clipped);
+                    let new_clipped = if clips {
+                        screen_rect.unwrap_or_default()
+                    } else {
+                        state.clipped
+                    };
+                    if clips
+                        && (new_clipped.is_empty() || !new_clipped.intersects(&bar_logical_rect))
+                    {
+                        return i_slint_core::item_tree::ItemVisitorResult::SkipChildren;
+                    }
+                    if let Some(opacity) =
+                        i_slint_core::items::ItemRef::downcast_pin::<i_slint_core::items::Opacity>(
+                            item,
+                        )
+                        && opacity.opacity() <= 0.0
+                    {
+                        return i_slint_core::item_tree::ItemVisitorResult::SkipChildren;
+                    }
+                    if let Some(sr) = screen_rect
+                        && sr.intersects(&bar_logical_rect)
+                    {
+                        let entry = BehindBarItem {
+                            tree_ptr,
+                            index,
+                            screen_rect: rect_bits(sr),
+                            transform: transform_bits(&state.transform),
+                            clips,
+                        };
+                        match mode {
+                            BehindBarWalkMode::Capture(vec) => vec.push(entry),
+                            BehindBarWalkMode::Verify { expected, cursor, changed } => {
+                                if expected.get(*cursor) != Some(&entry) {
+                                    *changed = true;
+                                    return i_slint_core::item_tree::ItemVisitorResult::Abort;
+                                }
+                                *cursor += 1;
+                            }
+                        }
+                    }
+                    i_slint_core::item_tree::ItemVisitorResult::Continue(BehindBarWalkState {
+                        transform: child_transform,
+                        clipped: new_clipped,
+                    })
+                },
+                initial,
+            );
+            if reached_bar
+                || matches!(mode, BehindBarWalkMode::Verify { changed: true, .. })
+            {
+                break;
+            }
+        }
+    });
+    if !reached_bar || !bar_rect_matches {
+        return false;
+    }
+    match mode {
+        BehindBarWalkMode::Capture(_) => true,
+        BehindBarWalkMode::Verify { expected, cursor, changed } => {
+            !*changed && *cursor == expected.len()
+        }
+    }
+}
+
+fn verify_behind_bar_items(
+    components: &[(ItemTreeWeak, LogicalPoint)],
+    window_adapter: &Rc<dyn WindowAdapter>,
+    logical_window_size: i_slint_core::lengths::LogicalSize,
+    behind: &BehindBarSnapshot,
+) -> bool {
+    let mut mode = BehindBarWalkMode::Verify {
+        expected: &behind.behind_items,
+        cursor: 0,
+        changed: false,
+    };
+    walk_behind_bar_items(
+        components,
+        window_adapter,
+        logical_window_size,
+        behind.bar_item,
+        behind.logical_rect,
+        &mut mode,
+    )
 }
 
 /// featherplay patch (change 58): cached pre-blurred image for a `visit_opacity` group blur / glow
@@ -575,6 +931,9 @@ pub struct SkiaRenderer {
     text_layout_cache: sharedparley::TextLayoutCache,
     /// featherplay patch (GPU, change 54): cached blurred backdrop for the frosted player bar.
     cached_bar_blur: RefCell<Option<CachedBarBlur>>,
+    /// featherplay patch (change 60): set by `mark_dirty_region` when external damage intersects
+    /// the cached frosted bar, forcing a backdrop recompute on the next frame.
+    bar_force_dirty: Cell<bool>,
     rendering_metrics_collector: RefCell<Option<Rc<RenderingMetricsCollector>>>,
     rendering_first_time: Cell<bool>,
     /// featherplay patch: a zero size was passed to `resize` (the window shows nothing), and
@@ -684,7 +1043,7 @@ pub fn prepare_gpu() {
     wgpu_30_surface::prepare();
 }
 
-/// featherplay patch (GPU, change 55): drops any unused pre-warmed GPU device and Skia context
+/// featherplay patch (GPU, change 56): drops any unused pre-warmed GPU device and Skia context
 /// queued by [`prepare_gpu`], ensuring no orphaned D3D12 device remains allocated while hidden.
 pub fn discard_prepared_gpu() {
     #[cfg(feature = "wgpu-30")]
@@ -781,6 +1140,7 @@ impl SkiaRenderer {
             last_scale_factor_bits: Default::default(),
             text_layout_cache: Default::default(),
             cached_bar_blur: Default::default(),
+            bar_force_dirty: Default::default(),
             rendering_metrics_collector: Default::default(),
             rendering_first_time: Default::default(),
             parked: Default::default(),
@@ -945,7 +1305,7 @@ impl SkiaRenderer {
         // shapes of the texts not drawn lately, and all of them when the scale factor changes.
         // featherplay patch (change 8): the small borders drawn as images.
         itemrenderer::clear_ring_cache();
-        // featherplay patch (change 55): release reusable atlas scratch buffers and purge Skia's
+        // featherplay patch (change 56): release reusable atlas scratch buffers and purge Skia's
         // global CPU glyph/font/image caches while the window is hidden.
         cached_image::clear_field_scratch();
         skia_safe::graphics::purge_all_caches();
@@ -1080,7 +1440,7 @@ impl SkiaRenderer {
         }
 
         drop(surface);
-        // featherplay patch (GPU, change 55): also drop any unused pre-warmed GPU stack so no
+        // featherplay patch (GPU, change 56): also drop any unused pre-warmed GPU stack so no
         // orphaned D3D12 device survives a surface teardown.
         #[cfg(feature = "wgpu-30")]
         if was_gpu {
@@ -1323,6 +1683,7 @@ impl SkiaRenderer {
             if use_persistent_bar_cache { &self.cached_bar_blur } else { &snap_bar_cache };
         let bar_blur_dirty_cell = Cell::new(true);
         let bar_blur_used_cell = Cell::new(false);
+        let bar_blur_record_cell = RefCell::new(itemrenderer::BarBlurRecordState::default());
         let current_group_blur_frame = if self.snapshotting.get() {
             0
         } else {
@@ -1348,6 +1709,7 @@ impl SkiaRenderer {
             dirty: &bar_blur_dirty_cell,
             used: &bar_blur_used_cell,
             count_recomputes: use_persistent_bar_cache,
+            record: use_persistent_bar_cache.then_some(&bar_blur_record_cell),
         });
 
         let scale_factor = ScaleFactor::new(window_inner.scale_factor());
@@ -1435,20 +1797,31 @@ impl SkiaRenderer {
                     return Ok(Some(DirtyRegion::default()));
                 }
 
-                // featherplay patch (GPU, change 54): cached frosted bar backdrop invalidation.
-                // Recompute the blurred backdrop only when a dirty rect from this frame both
-                // intersects `cached_bar_blur.device_rect` and extends outside it (e.g. page
-                // scrolling behind the bar, panel sliding, or whole-window repaint). Ticks
-                // strictly inside `BottomBar` (seek bar, clock, button hover, volume slider) and
-                // overlays strictly outside `device_rect` (tooltips, compact volume HUD) keep
-                // `bar_backdrop_dirty == false` and leave the dirty region tiny.
-                let (bar_backdrop_dirty, bar_rect_touched, bar_cache_rect) = {
+                // featherplay patch (GPU, change 54 & 60): cached frosted bar backdrop
+                // invalidation. Recompute when a dirty rect extends outside
+                // `cached_bar_blur.device_rect` while intersecting it, or when a dirty rect lies
+                // strictly inside `device_rect` and anything painted behind the bar changed
+                // (window background, behind-bar item property trackers, or behind-bar item
+                // geometry / transform / z-order / presence). Ticks strictly inside `BottomBar`
+                // (seek bar, clock, button hover, volume slider) and overlays outside
+                // `device_rect` (tooltips, compact volume HUD) keep `bar_backdrop_dirty == false`
+                // and leave the dirty region tiny.
+                let force_bar_dirty = self.bar_force_dirty.take();
+                let current_window_bg = window_inner.window_item_rc().map(|rc| {
+                    i_slint_core::properties::evaluate_no_tracking(|| {
+                        rc.downcast::<i_slint_core::items::WindowItem>()
+                            .unwrap()
+                            .as_pin_ref()
+                            .background()
+                    })
+                });
+                let (bar_backdrop_dirty, bar_rect_touched, mut bar_cache_rect) = {
                     let cached = bar_cache_cell.borrow();
                     match cached.as_ref() {
                         None => (true, true, None),
                         Some(c) => {
-                            let mut dirty = false;
-                            let mut touched = false;
+                            let mut dirty = force_bar_dirty;
+                            let mut touched = force_bar_dirty;
                             for logical_rect in dirty_region_for_this_frame.iter() {
                                 let phys = (logical_rect * scale_factor).to_rect().round_out();
                                 let r = skia_safe::IRect::from_ltrb(
@@ -1473,10 +1846,54 @@ impl SkiaRenderer {
                                     }
                                 }
                             }
+                            if touched && !dirty {
+                                dirty = match c.behind.as_ref() {
+                                    None => true,
+                                    Some(behind) => {
+                                        behind.window_background != current_window_bg
+                                            || behind.item_trackers.iter().any(|t| t.is_dirty())
+                                            || !verify_behind_bar_items(
+                                                components,
+                                                &window_adapter,
+                                                logical_window_size,
+                                                behind,
+                                            )
+                                    }
+                                };
+                            }
                             (dirty, touched, Some(c.device_rect))
                         }
                     }
                 };
+                if use_persistent_bar_cache && bar_backdrop_dirty {
+                    let canvas_bounds = skia_safe::IRect::from_size(skia_canvas.base_layer_size());
+                    if let Some((bar_item, bar_logical, bar_dev)) = find_bar_blur_item(
+                        components,
+                        logical_window_size,
+                        scale_factor,
+                        canvas_bounds,
+                    ) {
+                        let mut behind_items = Vec::new();
+                        let mut mode = BehindBarWalkMode::Capture(&mut behind_items);
+                        if walk_behind_bar_items(
+                            components,
+                            &window_adapter,
+                            logical_window_size,
+                            bar_item,
+                            bar_logical,
+                            &mut mode,
+                        ) {
+                            let mut rec = bar_blur_record_cell.borrow_mut();
+                            rec.enabled = true;
+                            rec.target_device_rect = bar_dev.with_outset((1, 1));
+                            rec.bar_item = bar_item;
+                            rec.logical_rect = bar_logical;
+                            rec.window_background = current_window_bg;
+                            rec.behind_items = behind_items;
+                            bar_cache_rect = Some(bar_dev);
+                        }
+                    }
+                }
                 bar_blur_dirty_cell.set(bar_backdrop_dirty);
                 bar_backdrop_dirty_frame = bar_backdrop_dirty;
                 bar_rect_touched_frame = bar_rect_touched;
@@ -1589,6 +2006,17 @@ impl SkiaRenderer {
             }
 
             for pass in 0..passes.len().max(1) {
+                {
+                    let mut rec = bar_blur_record_cell.borrow_mut();
+                    if rec.enabled {
+                        rec.discard_trackers();
+                        rec.active = passes.get(pass).is_none_or(|(rect, _)| {
+                            rect.intersects(skia_safe::Rect::from(rec.target_device_rect))
+                        });
+                    } else {
+                        rec.active = false;
+                    }
+                }
                 if let Some((rect, region)) = passes.get(pass) {
                     item_renderer = match partial_renderer.as_mut() {
                         Some(partial_renderer) => {
@@ -2081,6 +2509,20 @@ impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
     }
 
     fn mark_dirty_region(&self, region: DirtyRegion) {
+        // featherplay patch (change 60): external damage intersecting the cached frosted bar
+        // invalidates its backdrop blur on the next frame.
+        if let Some(cached) = self.cached_bar_blur.borrow().as_ref() {
+            let intersects = match cached.behind.as_ref() {
+                None => true,
+                Some(behind) => {
+                    let b = behind.logical_rect.to_box2d();
+                    region.iter().any(|r| r.intersects(&b))
+                }
+            };
+            if intersects {
+                self.bar_force_dirty.set(true);
+            }
+        }
         if let Some(partial_rendering_state) = self.partial_rendering_state() {
             partial_rendering_state.mark_dirty_region(region);
         }

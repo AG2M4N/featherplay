@@ -368,7 +368,7 @@ pub fn field_rows(bank: Option<(SharedPixelBuffer<Rgba8Pixel>, u32, u32, u32, u3
     FIELD.with(|f| *f.borrow_mut() = field);
 }
 
-/// featherplay patch (change 55): frees the reusable GPU atlas scratch vectors when graphics
+/// featherplay patch (change 56): frees the reusable GPU atlas scratch vectors when graphics
 /// caches are cleared while the window is hidden.
 pub(crate) fn clear_field_scratch() {
     FIELD_ATLAS_SCRATCH.with_borrow_mut(|(xform, tex)| {

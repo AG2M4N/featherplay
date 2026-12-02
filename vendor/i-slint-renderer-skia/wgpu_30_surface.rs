@@ -1269,7 +1269,7 @@ fn take_prepared() -> Option<Result<SharedWgpuState, String>> {
     Some(handle.join().unwrap_or_else(|_| Err("preparing the GPU panicked".into())))
 }
 
-/// featherplay patch (GPU, change 55): drops any unused pre-warmed GPU device and Skia context
+/// featherplay patch (GPU, change 56): drops any unused pre-warmed GPU device and Skia context
 /// sitting in `PREPARED` / `WARMED` (e.g. if a background `prepare_gpu` was never consumed or a
 /// surface is torn down while hidden), preventing a second D3D12 device from pinning ~160–240 MB.
 pub(crate) fn discard_prepared() {

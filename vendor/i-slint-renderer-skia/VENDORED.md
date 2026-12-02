@@ -755,7 +755,7 @@ add single-pass group blur / glow for lyrics (2026-11-30):
 
 56. `lib.rs` (`discard_prepared_gpu`, `clear_graphics_caches`, `clear_surface`), `wgpu_30_surface.rs`
     (`discard_prepared`, shared-device reuse), `wgpu_30_surface/warm.rs` (`discard`),
-    `cached_image.rs` (`clear_field_scratch`), marked `featherplay patch (change 55)`:
+    `cached_image.rs` (`clear_field_scratch`), marked `featherplay patch (change 56)`:
     - Discards any unused `PREPARED` / `WARMED` GPU device and Skia context on `clear_surface`
       and shared-device reuse so no orphaned D3D12 device pins ~160–240 MB across repeated
       hide/restore cycles.
@@ -857,6 +857,28 @@ add single-pass group blur / glow for lyrics (2026-11-30):
       ceiling alongside the 8 MB software cap in `sweep_group_blur_cache`, and renders wide
       `is_glow` ambient auras (`sigma >= 12.0`) at 1/4 res while keeping the tight core at 1/2 res.
 
+60. `lib.rs` (`BehindBarItem`, `BehindBarSnapshot`, `find_bar_blur_item`,
+    `walk_behind_bar_items`, `verify_behind_bar_items`, `bar_force_dirty`,
+    `render_components_to_canvas`, `mark_dirty_region`), `itemrenderer.rs`
+    (`BarBlurRecordState`, `track_behind_bar`, `draw_cached_bar_blur`, `visit_clip`, wrapped
+    `ItemRenderer` draw/visit methods), marked `featherplay patch (change 60)`:
+    - Fixes stale `CachedBarBlur` when a behind-bar element changes strictly inside
+      `cached_bar_blur.device_rect` (row hover, cover load/fade-in, spinner, item
+      appear/disappear, window background change, or `mark_dirty_region`) without extending
+      outside `device_rect`.
+    - During a cached bar blur recompute pass, captures the painter's-order sequence of items
+      before `bar_item` intersecting the bar's logical rect (`BehindBarSnapshot::behind_items`),
+      the window background brush, and per-item `PropertyTracker<true>`s for behind-bar items
+      drawn before `draw_cached_bar_blur` (calling `set_dirty()` on drop so outer
+      `PartialRenderer` trackers never lose property subscriptions).
+    - When a frame's dirty rects touch `device_rect` without extending outside it, recomputes the
+      blur only if the window background, any behind-bar `PropertyTracker`, or the pruned
+      back-to-front walk up to `bar_item` changed. Bar-internal updates (seek bar, clock, volume,
+      bar buttons) are painted after `bar_item` and keep zero blur recomputations and tiny dirty
+      rects.
+    Tests: `gpu_frames.rs` (`cached_bar_blur_recomputes_on_behind_bar_change_strictly_inside_bar`,
+    `cached_bar_blur_skips_recompute_on_bar_internal_ticks`).
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -936,6 +958,7 @@ featherplay uses.
 | 57 skip empty-dirty-region frames & presents, `waitable_acquired`, cache budgets (96 MB GPU / 8 s scratch / 16 MB CPU) | Neutral (`dx12.rs` Windows GPU) | `dx12.rs` & `wgpu_30_surface.rs` under `gpu`/Windows; `lib.rs` & `software_surface.rs` un-gated | Avoids D3D12 submission/Present and GDI BitBlt when nothing in the window changed; prevents DXGI waitable semaphore leak on skipped frames; bounds Skia GPU/CPU cache ceilings. |
 | 58 solid-color fast path, stack stops, hollow-border culling, zero-alloc image fit / dash guard, cached vibrancy & group blur, quarter-res bar blur, `warm.rs` alignment | Neutral (`warm.rs` Windows GPU) | `warm.rs` under `gpu`; `itemrenderer.rs` & `lib.rs` un-gated | Pure Skia rendering and `ItemCache` optimizations that behave identically on GPU and software canvases. |
 | 59 downscaled `BackdropBlur` & A8 drop shadows, bounded frosted-popover `visit_opacity`, software `ActiveSurfaceGuard`, `across` GPU `draw_atlas`, `Dx12Swapchain` idle compaction timer, `SHADOW_MASKS`/`group_blur_cache` byte budgets, quarter-res wide lyric glow aura | Neutral (`Dx12Swapchain` timer & `warm.rs` Windows GPU) | `dx12_idle_cleanup_soon` & `warm.rs` under `target_family = "windows"` / `gpu`; renderer & software paths un-gated | Skia raster/GPU blur downscaling, bounded frosted-popover layers, cache budgets, and `ActiveSurfaceGuard` apply on every platform; the `Dx12Swapchain` compaction timer is Windows DX12 only. |
+| 60 behind-bar invalidation for `CachedBarBlur` (`BehindBarSnapshot`, `BarBlurRecordState`, painter's-order walk & per-item trackers) | Neutral | No | Pure Slint item-tree traversal and `PropertyTracker` checks, identical on GPU and software surfaces. |
 
 ## Why
 
@@ -994,8 +1017,9 @@ licence, which allows modified copies).
    buffer age 2 and `FEATHERPLAY_GPU_KEPT_FRAME=1` fallback; `gpu_frames.rs`, `backdrop_frames.rs`
    and `gpu_memory.rs` with `--features gpu` check it), change 52 (`BackdropBlur`
    `TileMode::Clamp`, `draw_text` dual-layer Gaussian glow for `Outside` stroke `>= 2px`, and blur
-   shader warm-up in `warm.rs`), and changes 53–59 (persistent-HWND DX12 detach & deterministic
-   `WGPUSurface::drop`, cached quarter-res frosted bar backdrop, cached single-pass group
+   shader warm-up in `warm.rs`), and changes 53–60 (persistent-HWND DX12 detach & deterministic
+   `WGPUSurface::drop`, cached quarter-res frosted bar backdrop with exact behind-bar
+   invalidation, cached single-pass group
    blur/glow, `discard_prepared_gpu` & cache purges on hide, empty-dirty-region frame skipping
    with `waitable_acquired` and cache budgets, solid-color fast path, stack gradient stops,
    hollow-border culling, zero-alloc image fit & dash guard, cached vibrancy filter, `warm.rs`

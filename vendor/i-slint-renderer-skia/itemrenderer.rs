@@ -229,13 +229,43 @@ struct RenderState {
     transform: i_slint_core::lengths::ItemTransform,
 }
 
-/// featherplay patch (GPU, change 54): frame-scoped state for `BottomBar`'s cached frosted
+/// featherplay patch (change 60): per-recompute-pass recording state that collects behind-bar
+/// `PropertyTracker`s for items intersecting the frosted bar before `draw_cached_bar_blur` runs.
+#[derive(Default)]
+pub(crate) struct BarBlurRecordState {
+    pub(crate) enabled: bool,
+    pub(crate) target_device_rect: skia_safe::IRect,
+    pub(crate) bar_item: (usize, u32),
+    pub(crate) logical_rect: LogicalRect,
+    pub(crate) window_background: Option<Brush>,
+    pub(crate) behind_items: Vec<crate::BehindBarItem>,
+    pub(crate) active: bool,
+    pub(crate) in_tracker: bool,
+    pub(crate) trackers: Vec<std::pin::Pin<Box<i_slint_core::properties::PropertyTracker<true>>>>,
+}
+
+impl BarBlurRecordState {
+    pub(crate) fn discard_trackers(&mut self) {
+        for tracker in self.trackers.drain(..) {
+            tracker.set_dirty();
+        }
+    }
+}
+
+impl Drop for BarBlurRecordState {
+    fn drop(&mut self) {
+        self.discard_trackers();
+    }
+}
+
+/// featherplay patch (GPU, change 54 & 60): frame-scoped state for `BottomBar`'s cached frosted
 /// backdrop blur (`draw_cached_bar_blur`).
 pub(crate) struct BarBlurState<'a> {
     pub(crate) cache: &'a std::cell::RefCell<Option<crate::CachedBarBlur>>,
     pub(crate) dirty: &'a std::cell::Cell<bool>,
     pub(crate) used: &'a std::cell::Cell<bool>,
     pub(crate) count_recomputes: bool,
+    pub(crate) record: Option<&'a std::cell::RefCell<BarBlurRecordState>>,
 }
 
 pub struct SkiaItemRenderer<'a> {
@@ -326,6 +356,88 @@ impl<'a> SkiaItemRenderer<'a> {
     pub(crate) fn with_bar_blur(mut self, state: BarBlurState<'a>) -> Self {
         self.bar_blur = Some(state);
         self
+    }
+
+    /// featherplay patch (change 60): whether a local-space physical rectangle intersects the
+    /// frosted bar's target device rect during a behind-bar recording pass.
+    fn local_rect_intersects_bar(&self, local_rect: skia_safe::Rect) -> bool {
+        let Some(target) = self
+            .bar_blur
+            .as_ref()
+            .and_then(|b| b.record)
+            .map(|rec| rec.borrow().target_device_rect)
+        else {
+            return false;
+        };
+        let mapped = self.canvas.local_to_device_as_3x3().map_rect(local_rect).0;
+        mapped.intersects(skia_safe::Rect::from(target))
+    }
+
+    /// featherplay patch (change 60): whether a leaf item of `size` (or its `item_rc` bounding
+    /// rect when `size` is empty) intersects the frosted bar's target device rect.
+    fn item_size_intersects_bar(&self, item_rc: &ItemRc, size: LogicalSize) -> bool {
+        if size.width > 0.0 && size.height > 0.0 {
+            let local = to_skia_rect(&PhysicalRect::from_size(size * self.scale_factor));
+            return self.local_rect_intersects_bar(local);
+        }
+        let window_adapter = WindowInner::from_pub(self.window).window_adapter();
+        let local_bounds = i_slint_core::properties::evaluate_no_tracking(|| {
+            let geom = item_rc.geometry();
+            let bounds = item_rc.bounding_rect(&geom, &window_adapter);
+            bounds.translate(-geom.origin.to_vector())
+        });
+        if local_bounds.is_empty() {
+            return false;
+        }
+        self.local_rect_intersects_bar(to_skia_rect(&(local_bounds * self.scale_factor)))
+    }
+
+    /// featherplay patch (change 60): whether a container item (`Clip`, `Opacity`, `Layer`) or any
+    /// of its children intersects the frosted bar's target device rect.
+    fn container_intersects_bar(&self, item_rc: &ItemRc, size: LogicalSize) -> bool {
+        if size.width > 0.0 && size.height > 0.0 {
+            let local = to_skia_rect(&PhysicalRect::from_size(size * self.scale_factor));
+            if self.local_rect_intersects_bar(local) {
+                return true;
+            }
+        }
+        let window_adapter = WindowInner::from_pub(self.window).window_adapter();
+        let children = i_slint_core::properties::evaluate_no_tracking(|| {
+            i_slint_core::item_rendering::item_children_bounding_rect(item_rc, &window_adapter)
+        });
+        !children.is_empty()
+            && self.local_rect_intersects_bar(to_skia_rect(&(children * self.scale_factor)))
+    }
+
+    /// featherplay patch (change 60): when recording behind-bar dependencies during a frosted bar
+    /// recompute pass, evaluates `f` inside a `PropertyTracker<true>` so any subsequent property
+    /// change on a behind-bar item strictly inside `device_rect` invalidates `CachedBarBlur`.
+    fn track_behind_bar<R>(
+        &mut self,
+        intersects_bar: impl FnOnce(&Self) -> bool,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let Some(rec_cell) = self.bar_blur.as_ref().and_then(|b| b.record) else {
+            return f(self);
+        };
+        let can_record = {
+            let rec = rec_cell.borrow();
+            rec.active && !rec.in_tracker
+        };
+        if !can_record || !intersects_bar(self) {
+            return f(self);
+        }
+        rec_cell.borrow_mut().in_tracker = true;
+        let tracker = Box::pin(i_slint_core::properties::PropertyTracker::<true>::default());
+        let res = tracker.as_ref().evaluate(|| f(self));
+        let mut rec = rec_cell.borrow_mut();
+        rec.in_tracker = false;
+        if rec.active {
+            rec.trackers.push(tracker);
+        } else {
+            tracker.set_dirty();
+        }
+        res
     }
 
     fn default_paint(&self) -> Option<skia_safe::Paint> {
@@ -992,6 +1104,7 @@ impl<'a> SkiaItemRenderer<'a> {
     fn draw_cached_bar_blur(
         &mut self,
         rect: Pin<&dyn i_slint_core::item_rendering::RenderBorderRectangle>,
+        item_rc: &ItemRc,
         size: LogicalSize,
         border_width: i_slint_core::lengths::LogicalLength,
     ) {
@@ -1008,6 +1121,9 @@ impl<'a> SkiaItemRenderer<'a> {
             && sigma > 0.0
             && self.current_state.alpha > 0.0
         {
+            if let Some(rec_cell) = bar_blur.record {
+                rec_cell.borrow_mut().active = false;
+            }
             let local_to_device = self.canvas.local_to_device_as_3x3();
             let canvas_bounds = skia_safe::IRect::from_size(self.canvas.base_layer_size());
             if local_to_device.is_translate() && !canvas_bounds.is_empty() {
@@ -1083,10 +1199,29 @@ impl<'a> SkiaItemRenderer<'a> {
                                 blur_surface.canvas().clear(skia_safe::Color::TRANSPARENT);
                                 blur_surface.canvas().draw_paint(&blur_paint);
                                 let blurred = blur_surface.image_snapshot();
+                                let bar_item =
+                                    (crate::item_tree_key(item_rc.item_tree()), item_rc.index());
+                                let behind = bar_blur.record.and_then(|rec_cell| {
+                                    let mut rec = rec_cell.borrow_mut();
+                                    if rec.enabled && rec.bar_item == bar_item {
+                                        rec.enabled = false;
+                                        Some(crate::BehindBarSnapshot {
+                                            bar_item,
+                                            logical_rect: rec.logical_rect,
+                                            window_background: rec.window_background.take(),
+                                            behind_items: std::mem::take(&mut rec.behind_items),
+                                            item_trackers: std::mem::take(&mut rec.trackers),
+                                        })
+                                    } else {
+                                        rec.discard_trackers();
+                                        None
+                                    }
+                                });
                                 *bar_blur.cache.borrow_mut() = Some(crate::CachedBarBlur {
                                     device_rect,
                                     sigma_bits,
                                     image: blurred,
+                                    behind,
                                 });
                                 bar_blur.dirty.set(false);
                                 if bar_blur.count_recomputes {
@@ -1326,49 +1461,409 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
     fn draw_rectangle(
         &mut self,
         rect: Pin<&dyn i_slint_core::item_rendering::RenderRectangle>,
-        _self_rc: &i_slint_core::items::ItemRc,
+        self_rc: &i_slint_core::items::ItemRc,
         size: LogicalSize,
         _cache: &CachedRenderingData,
     ) {
-        let geometry = PhysicalRect::from(size * self.scale_factor);
-        if geometry.is_empty() {
-            return;
-        }
+        self.track_behind_bar(
+            |r| r.item_size_intersects_bar(self_rc, size),
+            |this| {
+                let geometry = PhysicalRect::from(size * this.scale_factor);
+                if geometry.is_empty() {
+                    return;
+                }
 
-        let mut paint = match self.brush_to_paint(
-            rect.background(),
-            geometry.width_length(),
-            geometry.height_length(),
-        ) {
-            Some(paint) => paint,
-            None => return,
-        };
-        paint.set_anti_alias(self.needs_anti_alias());
-        self.canvas.draw_rect(to_skia_rect(&geometry), &paint);
+                let mut paint = match this.brush_to_paint(
+                    rect.background(),
+                    geometry.width_length(),
+                    geometry.height_length(),
+                ) {
+                    Some(paint) => paint,
+                    None => return,
+                };
+                paint.set_anti_alias(this.needs_anti_alias());
+                this.canvas.draw_rect(to_skia_rect(&geometry), &paint);
+            },
+        );
     }
 
     fn draw_border_rectangle(
         &mut self,
         rect: Pin<&dyn i_slint_core::item_rendering::RenderBorderRectangle>,
-        _self_rc: &i_slint_core::items::ItemRc,
+        self_rc: &i_slint_core::items::ItemRc,
         size: LogicalSize,
         _: &CachedRenderingData,
     ) {
         if size.width <= 0.0 || size.height <= 0.0 {
             return;
         }
-        // featherplay patch (GPU, change 54): cached frosted glass backdrop contract
-        // (`border_width >= 2.0` and `border_color == #00000001`).
-        let border_width = rect.border_width();
-        if border_width.get() >= 2.0
-            && matches!(
-                rect.border_color(),
-                Brush::SolidColor(c) if c == Color::from_argb_u8(1, 0, 0, 0)
-            )
-        {
-            self.draw_cached_bar_blur(rect, size, border_width);
+        // featherplay patch (GPU, change 54 & 60): cached frosted glass backdrop contract
+        // (`border_width >= 2.0` and `border_color == #00000001`). Probe untracked first so
+        // non-sentinel behind-bar borders record `border_width` / `border_color` inside the
+        // behind-bar `PropertyTracker`.
+        let is_bar_blur = i_slint_core::properties::evaluate_no_tracking(|| {
+            rect.border_width().get() >= 2.0
+                && matches!(
+                    rect.border_color(),
+                    Brush::SolidColor(c) if c == Color::from_argb_u8(1, 0, 0, 0)
+                )
+        });
+        if is_bar_blur {
+            let border_width = rect.border_width();
+            let _ = rect.border_color();
+            self.draw_cached_bar_blur(rect, self_rc, size, border_width);
             return;
         }
+        self.track_behind_bar(
+            |r| r.item_size_intersects_bar(self_rc, size),
+            |this| this.draw_border_rectangle_inner(rect, size),
+        );
+    }
+
+    fn draw_window_background(
+        &mut self,
+        rect: Pin<&dyn i_slint_core::item_rendering::RenderRectangle>,
+        _self_rc: &ItemRc,
+        _size: LogicalSize,
+        _cache: &CachedRenderingData,
+    ) {
+        // The window background is drawn before any items via `skia_canvas.clear` or
+        // `draw_rectangle`, so we only read `rect.background()` here to register a property
+        // dependency for partial rendering (and behind-bar tracking).
+        self.track_behind_bar(|_| true, |_| {
+            let _ = rect.background();
+        });
+    }
+
+    fn draw_image(
+        &mut self,
+        image: Pin<&dyn RenderImage>,
+        self_rc: &ItemRc,
+        size: LogicalSize,
+        _cache: &CachedRenderingData,
+    ) {
+        self.track_behind_bar(
+            |r| r.item_size_intersects_bar(self_rc, size),
+            |this| {
+                let geometry = PhysicalRect::from(size * this.scale_factor);
+                if geometry.is_empty() {
+                    return;
+                }
+                this.draw_image_impl(self_rc, image, geometry);
+            },
+        );
+    }
+
+    fn draw_text(
+        &mut self,
+        text: Pin<&dyn RenderText>,
+        self_rc: &i_slint_core::items::ItemRc,
+        size: LogicalSize,
+        _cache: &CachedRenderingData,
+    ) {
+        self.track_behind_bar(
+            |r| {
+                let outset = i_slint_core::properties::evaluate_no_tracking(|| {
+                    let (_, sw, style) = text.stroke();
+                    if style == i_slint_core::items::TextStrokeStyle::Outside && sw.get() >= 2.0 {
+                        (sw * r.scale_factor).get() * 3.0
+                    } else {
+                        0.0
+                    }
+                });
+                if size.width > 0.0 && size.height > 0.0 {
+                    let local = to_skia_rect(&PhysicalRect::from_size(size * r.scale_factor))
+                        .with_outset((outset, outset));
+                    r.local_rect_intersects_bar(local)
+                } else {
+                    r.item_size_intersects_bar(self_rc, size)
+                }
+            },
+            |this| this.draw_text_inner(text, self_rc, size),
+        );
+    }
+
+    fn draw_text_input(
+        &mut self,
+        text_input: Pin<&i_slint_core::items::TextInput>,
+        self_rc: &i_slint_core::items::ItemRc,
+        size: LogicalSize,
+    ) {
+        self.track_behind_bar(
+            |r| r.item_size_intersects_bar(self_rc, size),
+            |this| {
+                let anchor = i_slint_core::item_rendering::text_alignment_anchor(
+                    size * this.scale_factor,
+                    text_input.horizontal_alignment(),
+                    text_input.vertical_alignment(),
+                );
+                let restore = this.save_canvas_and_pixel_align_origin(anchor);
+                sharedparley::draw_text_input(
+                    this,
+                    text_input,
+                    self_rc,
+                    size,
+                    this.text_layout_cache,
+                );
+                if restore {
+                    this.canvas.restore();
+                }
+            },
+        );
+    }
+
+    fn draw_path(
+        &mut self,
+        path: Pin<&i_slint_core::items::Path>,
+        item_rc: &i_slint_core::items::ItemRc,
+        size: LogicalSize,
+    ) {
+        self.track_behind_bar(
+            |r| r.item_size_intersects_bar(item_rc, size),
+            |this| this.draw_path_inner(path, item_rc, size),
+        );
+    }
+
+    fn draw_box_shadow(
+        &mut self,
+        box_shadow: Pin<&i_slint_core::items::BoxShadow>,
+        self_rc: &i_slint_core::items::ItemRc,
+        size: LogicalSize,
+    ) {
+        self.track_behind_bar(
+            |r| r.item_size_intersects_bar(self_rc, LogicalSize::default()),
+            |this| this.draw_box_shadow_inner(box_shadow, self_rc, size),
+        );
+    }
+
+    fn draw_backdrop_blur(
+        &mut self,
+        backdrop_blur: Pin<&i_slint_core::items::BackdropBlur>,
+        self_rc: &ItemRc,
+        size: LogicalSize,
+    ) {
+        self.track_behind_bar(
+            |r| r.item_size_intersects_bar(self_rc, size),
+            |this| this.draw_backdrop_blur_inner(backdrop_blur, size),
+        );
+    }
+
+    fn visit_clip(
+        &mut self,
+        clip_item: Pin<&i_slint_core::items::Clip>,
+        item_rc: &ItemRc,
+        size: LogicalSize,
+    ) -> RenderingResult {
+        self.track_behind_bar(
+            |r| r.container_intersects_bar(item_rc, size),
+            |this| {
+                if clip_item.clip() {
+                    let (clip_rect, clip_radius) = i_slint_core::item_rendering::clip_content_box(
+                        size,
+                        clip_item.logical_border_radius(),
+                        clip_item.border_width(),
+                    );
+                    if !this.combine_clip(clip_rect, clip_radius) {
+                        return RenderingResult::ContinueRenderingWithoutChildren;
+                    }
+                }
+                RenderingResult::ContinueRenderingChildren
+            },
+        )
+    }
+
+    fn combine_clip(&mut self, rect: LogicalRect, radius: LogicalBorderRadius) -> bool {
+        // featherplay patch (change 52, VENDORED.md): during a text glow pass, skip clipping
+        // glyphs to the text item's tight `overflow: clip` box so the blurred halo isn't sliced.
+        if self.text_glow_pass {
+            return true;
+        }
+        // featherplay patch (change 6, VENDORED.md): an upright rectangle clips to whole
+        // device pixels, without anti-aliasing. At a fractional scale (150 %) or scrolled to a
+        // fractional offset, an anti-aliased clip's edges fall between pixels, and skia then
+        // draws everything inside it through a coverage mask (`SkAAClipBlitter`): every fill
+        // and every cover layer of a scrolling list, several times slower than a plain blit.
+        // Rounded outwards, so a glyph that reaches into the edge's last pixel isn't cut.
+        let to_device = self.canvas.local_to_device_as_3x3();
+        if radius.is_zero()
+            && to_device.preserves_axis_alignment()
+            && let Some(to_local) = to_device.invert()
+        {
+            let device = to_device.map_rect(to_skia_rect(&(rect * self.scale_factor))).0;
+            // (Within a thousandth of a pixel is on the pixel: float noise isn't a new column.)
+            const SLACK: f32 = 1e-3;
+            let snapped = skia_safe::Rect::new(
+                (device.left + SLACK).floor(),
+                (device.top + SLACK).floor(),
+                (device.right - SLACK).ceil(),
+                (device.bottom - SLACK).ceil(),
+            );
+            self.canvas.clip_rect(to_local.map_rect(snapped).0, None, false);
+            return self.canvas.local_clip_bounds().is_some();
+        }
+        let rounded_rect =
+            to_skia_rrect(&(rect * self.scale_factor), &(radius * self.scale_factor));
+        self.canvas.clip_rrect(rounded_rect, None, true);
+        self.canvas.local_clip_bounds().is_some()
+    }
+
+    fn get_current_clip(&self) -> LogicalRect {
+        from_skia_rect(&self.canvas.local_clip_bounds().unwrap_or_default()) / self.scale_factor
+    }
+
+    fn translate(&mut self, distance: LogicalVector) {
+        self.current_state.transform = self.current_state.transform.pre_translate(distance.cast());
+        let distance = distance * self.scale_factor;
+        self.canvas.translate(skia_safe::Vector::from((distance.x, distance.y)));
+    }
+
+    fn current_transform(&self) -> i_slint_core::lengths::ItemTransform {
+        self.current_state.transform
+    }
+
+    fn rotate(&mut self, angle_in_degrees: f32) {
+        self.current_state.transform =
+            self.current_state.transform.pre_rotate(euclid::Angle::degrees(angle_in_degrees));
+        self.canvas.rotate(angle_in_degrees, None);
+    }
+
+    fn scale(&mut self, x_factor: f32, y_factor: f32) {
+        self.current_state.transform = self.current_state.transform.pre_scale(x_factor, y_factor);
+        self.canvas.scale((x_factor, y_factor));
+    }
+
+    fn apply_opacity(&mut self, opacity: f32) {
+        self.current_state.alpha *= opacity;
+    }
+
+    fn save_state(&mut self) {
+        self.canvas.save();
+        self.state_stack.push(self.current_state);
+    }
+
+    fn restore_state(&mut self) {
+        self.current_state = self.state_stack.pop().unwrap();
+        self.canvas.restore();
+    }
+
+    fn scale_factor(&self) -> ScaleFactor {
+        self.scale_factor
+    }
+
+    fn draw_cached_pixmap(
+        &mut self,
+        item_rc: &i_slint_core::items::ItemRc,
+        update_fn: &dyn Fn(&mut dyn FnMut(u32, u32, &[u8])),
+    ) {
+        self.track_behind_bar(
+            |r| r.item_size_intersects_bar(item_rc, LogicalSize::default()),
+            |this| {
+                let skia_image = this.image_cache.get_or_update_cache_entry(item_rc, || {
+                    let mut cached_image = None;
+                    update_fn(&mut |width: u32, height: u32, data: &[u8]| {
+                        let image_info = crate::image_info(
+                            skia_safe::ISize::new(width as i32, height as i32),
+                            skia_safe::ColorType::RGBA8888,
+                            skia_safe::AlphaType::Premul,
+                        );
+                        cached_image = skia_safe::images::raster_from_data(
+                            &image_info,
+                            skia_safe::Data::new_copy(data),
+                            width as usize * 4,
+                        );
+                    });
+                    cached_image
+                });
+                let skia_image = match skia_image {
+                    Some(img) => img,
+                    None => return,
+                };
+                let _saved_canvas = this.pixel_align_origin_auto_restore();
+                this.canvas.draw_image(skia_image, skia_safe::Point::default(), None);
+            },
+        );
+    }
+
+    fn draw_string(&mut self, string: &str, color: i_slint_core::Color) {
+        sharedparley::draw_text(
+            self,
+            std::pin::pin!((SharedString::from(string), Brush::from(color))),
+            None,
+            logical_size_from_api(self.window.size().to_logical(self.scale_factor().get())),
+            None,
+        );
+    }
+
+    fn draw_image_direct(&mut self, image: i_slint_core::graphics::Image) {
+        let skia_image = super::cached_image::as_skia_image(
+            image.clone(),
+            &|| LogicalSize::from_untyped(image.size().cast()),
+            ImageFit::Fill,
+            self.scale_factor,
+            1.,
+            self.canvas,
+            self.surface,
+        );
+
+        let skia_image = match skia_image {
+            Some(img) => img,
+            None => return,
+        };
+
+        self.canvas.draw_image(
+            skia_image,
+            skia_safe::Point::default(),
+            self.default_paint().as_ref(),
+        );
+    }
+
+    fn window(&self) -> &i_slint_core::window::WindowInner {
+        i_slint_core::window::WindowInner::from_pub(self.window)
+    }
+
+    fn as_any(&mut self) -> Option<&mut dyn core::any::Any> {
+        None
+    }
+
+    fn visit_opacity(
+        &mut self,
+        opacity_item: Pin<&Opacity>,
+        item_rc: &ItemRc,
+        size: LogicalSize,
+    ) -> RenderingResult {
+        self.track_behind_bar(
+            |r| r.container_intersects_bar(item_rc, size),
+            |this| this.visit_opacity_inner(opacity_item, item_rc, size),
+        )
+    }
+
+    fn visit_layer(
+        &mut self,
+        layer_item: Pin<&Layer>,
+        self_rc: &ItemRc,
+        size: LogicalSize,
+    ) -> RenderingResult {
+        self.track_behind_bar(
+            |r| r.container_intersects_bar(self_rc, size),
+            |this| {
+                // A cached layer would hide the backdrop from the blur, see `visit_opacity`.
+                if layer_item.cache_rendering_hint() && !layer_item.wraps_backdrop_blur() {
+                    this.render_and_blend_layer(self_rc)
+                } else {
+                    this.layer_cache.release(self_rc);
+                    RenderingResult::ContinueRenderingChildren
+                }
+            },
+        )
+    }
+}
+
+impl SkiaItemRenderer<'_> {
+    fn draw_border_rectangle_inner(
+        &mut self,
+        rect: Pin<&dyn i_slint_core::item_rendering::RenderBorderRectangle>,
+        size: LogicalSize,
+    ) {
         let Some(layout) = BorderRectLayout::new(rect, size, self.scale_factor) else {
             return;
         };
@@ -1417,39 +1912,11 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         }
     }
 
-    fn draw_window_background(
-        &mut self,
-        rect: Pin<&dyn i_slint_core::item_rendering::RenderRectangle>,
-        _self_rc: &ItemRc,
-        _size: LogicalSize,
-        _cache: &CachedRenderingData,
-    ) {
-        // Register a dependency for the partial renderer's dirty tracker. The actual rendering
-        // is done earlier in SkiaRenderer, which clears (solid color) or draws (gradient) the
-        // background before the item tree is rendered.
-        let _ = rect.background();
-    }
-
-    fn draw_image(
-        &mut self,
-        image: Pin<&dyn RenderImage>,
-        self_rc: &ItemRc,
-        size: LogicalSize,
-        _cache: &CachedRenderingData,
-    ) {
-        let geometry = PhysicalRect::from(size * self.scale_factor);
-        if geometry.is_empty() {
-            return;
-        }
-        self.draw_image_impl(self_rc, image, geometry);
-    }
-
-    fn draw_text(
+    fn draw_text_inner(
         &mut self,
         text: Pin<&dyn RenderText>,
         self_rc: &i_slint_core::items::ItemRc,
         size: LogicalSize,
-        _cache: &CachedRenderingData,
     ) {
         let (horizontal, vertical) = text.alignment();
         let anchor = i_slint_core::item_rendering::text_alignment_anchor(
@@ -1560,25 +2027,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         }
     }
 
-    fn draw_text_input(
-        &mut self,
-        text_input: Pin<&i_slint_core::items::TextInput>,
-        self_rc: &i_slint_core::items::ItemRc,
-        size: LogicalSize,
-    ) {
-        let anchor = i_slint_core::item_rendering::text_alignment_anchor(
-            size * self.scale_factor,
-            text_input.horizontal_alignment(),
-            text_input.vertical_alignment(),
-        );
-        let restore = self.save_canvas_and_pixel_align_origin(anchor);
-        sharedparley::draw_text_input(self, text_input, self_rc, size, self.text_layout_cache);
-        if restore {
-            self.canvas.restore();
-        }
-    }
-
-    fn draw_path(
+    fn draw_path_inner(
         &mut self,
         path: Pin<&i_slint_core::items::Path>,
         item_rc: &i_slint_core::items::ItemRc,
@@ -1714,7 +2163,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         }
     }
 
-    fn draw_box_shadow(
+    fn draw_box_shadow_inner(
         &mut self,
         box_shadow: Pin<&i_slint_core::items::BoxShadow>,
         self_rc: &i_slint_core::items::ItemRc,
@@ -1828,10 +2277,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         }
     }
 
-    fn draw_backdrop_blur(
+    fn draw_backdrop_blur_inner(
         &mut self,
         backdrop_blur: Pin<&i_slint_core::items::BackdropBlur>,
-        _self_rc: &ItemRc,
         size: LogicalSize,
     ) {
         let sigma = (backdrop_blur.blur() * self.scale_factor).get();
@@ -1978,155 +2426,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         self.canvas.restore();
     }
 
-    fn combine_clip(&mut self, rect: LogicalRect, radius: LogicalBorderRadius) -> bool {
-        // featherplay patch (change 52, VENDORED.md): during a text glow pass, skip clipping
-        // glyphs to the text item's tight `overflow: clip` box so the blurred halo isn't sliced.
-        if self.text_glow_pass {
-            return true;
-        }
-        // featherplay patch (change 6, VENDORED.md): an upright rectangle clips to whole
-        // device pixels, without anti-aliasing. At a fractional scale (150 %) or scrolled to a
-        // fractional offset, an anti-aliased clip's edges fall between pixels, and skia then
-        // draws everything inside it through a coverage mask (`SkAAClipBlitter`): every fill
-        // and every cover layer of a scrolling list, several times slower than a plain blit.
-        // Rounded outwards, so a glyph that reaches into the edge's last pixel isn't cut.
-        let to_device = self.canvas.local_to_device_as_3x3();
-        if radius.is_zero()
-            && to_device.preserves_axis_alignment()
-            && let Some(to_local) = to_device.invert()
-        {
-            let device = to_device.map_rect(to_skia_rect(&(rect * self.scale_factor))).0;
-            // (Within a thousandth of a pixel is on the pixel: float noise isn't a new column.)
-            const SLACK: f32 = 1e-3;
-            let snapped = skia_safe::Rect::new(
-                (device.left + SLACK).floor(),
-                (device.top + SLACK).floor(),
-                (device.right - SLACK).ceil(),
-                (device.bottom - SLACK).ceil(),
-            );
-            self.canvas.clip_rect(to_local.map_rect(snapped).0, None, false);
-            return self.canvas.local_clip_bounds().is_some();
-        }
-        let rounded_rect =
-            to_skia_rrect(&(rect * self.scale_factor), &(radius * self.scale_factor));
-        self.canvas.clip_rrect(rounded_rect, None, true);
-        self.canvas.local_clip_bounds().is_some()
-    }
-
-    fn get_current_clip(&self) -> LogicalRect {
-        from_skia_rect(&self.canvas.local_clip_bounds().unwrap_or_default()) / self.scale_factor
-    }
-
-    fn translate(&mut self, distance: LogicalVector) {
-        self.current_state.transform = self.current_state.transform.pre_translate(distance.cast());
-        let distance = distance * self.scale_factor;
-        self.canvas.translate(skia_safe::Vector::from((distance.x, distance.y)));
-    }
-
-    fn current_transform(&self) -> i_slint_core::lengths::ItemTransform {
-        self.current_state.transform
-    }
-
-    fn rotate(&mut self, angle_in_degrees: f32) {
-        self.current_state.transform =
-            self.current_state.transform.pre_rotate(euclid::Angle::degrees(angle_in_degrees));
-        self.canvas.rotate(angle_in_degrees, None);
-    }
-
-    fn scale(&mut self, x_factor: f32, y_factor: f32) {
-        self.current_state.transform = self.current_state.transform.pre_scale(x_factor, y_factor);
-        self.canvas.scale((x_factor, y_factor));
-    }
-
-    fn apply_opacity(&mut self, opacity: f32) {
-        self.current_state.alpha *= opacity;
-    }
-
-    fn save_state(&mut self) {
-        self.canvas.save();
-        self.state_stack.push(self.current_state);
-    }
-
-    fn restore_state(&mut self) {
-        self.current_state = self.state_stack.pop().unwrap();
-        self.canvas.restore();
-    }
-
-    fn scale_factor(&self) -> ScaleFactor {
-        self.scale_factor
-    }
-
-    fn draw_cached_pixmap(
-        &mut self,
-        item_rc: &i_slint_core::items::ItemRc,
-        update_fn: &dyn Fn(&mut dyn FnMut(u32, u32, &[u8])),
-    ) {
-        let skia_image = self.image_cache.get_or_update_cache_entry(item_rc, || {
-            let mut cached_image = None;
-            update_fn(&mut |width: u32, height: u32, data: &[u8]| {
-                let image_info = crate::image_info(
-                    skia_safe::ISize::new(width as i32, height as i32),
-                    skia_safe::ColorType::RGBA8888,
-                    skia_safe::AlphaType::Premul,
-                );
-                cached_image = skia_safe::images::raster_from_data(
-                    &image_info,
-                    skia_safe::Data::new_copy(data),
-                    width as usize * 4,
-                );
-            });
-            cached_image
-        });
-        let skia_image = match skia_image {
-            Some(img) => img,
-            None => return,
-        };
-        let _saved_canvas = self.pixel_align_origin_auto_restore();
-        self.canvas.draw_image(skia_image, skia_safe::Point::default(), None);
-    }
-
-    fn draw_string(&mut self, string: &str, color: i_slint_core::Color) {
-        sharedparley::draw_text(
-            self,
-            std::pin::pin!((SharedString::from(string), Brush::from(color))),
-            None,
-            logical_size_from_api(self.window.size().to_logical(self.scale_factor().get())),
-            None,
-        );
-    }
-
-    fn draw_image_direct(&mut self, image: i_slint_core::graphics::Image) {
-        let skia_image = super::cached_image::as_skia_image(
-            image.clone(),
-            &|| LogicalSize::from_untyped(image.size().cast()),
-            ImageFit::Fill,
-            self.scale_factor,
-            1.,
-            self.canvas,
-            self.surface,
-        );
-
-        let skia_image = match skia_image {
-            Some(img) => img,
-            None => return,
-        };
-
-        self.canvas.draw_image(
-            skia_image,
-            skia_safe::Point::default(),
-            self.default_paint().as_ref(),
-        );
-    }
-
-    fn window(&self) -> &i_slint_core::window::WindowInner {
-        i_slint_core::window::WindowInner::from_pub(self.window)
-    }
-
-    fn as_any(&mut self) -> Option<&mut dyn core::any::Any> {
-        None
-    }
-
-    fn visit_opacity(
+    fn visit_opacity_inner(
         &mut self,
         opacity_item: Pin<&Opacity>,
         item_rc: &ItemRc,
@@ -2342,21 +2642,6 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
             RenderingResult::ContinueRenderingWithoutChildren
         } else {
             self.apply_opacity(opacity);
-            RenderingResult::ContinueRenderingChildren
-        }
-    }
-
-    fn visit_layer(
-        &mut self,
-        layer_item: Pin<&Layer>,
-        self_rc: &ItemRc,
-        _size: LogicalSize,
-    ) -> RenderingResult {
-        // A cached layer would hide the backdrop from the blur, see `visit_opacity`.
-        if layer_item.cache_rendering_hint() && !layer_item.wraps_backdrop_blur() {
-            self.render_and_blend_layer(self_rc)
-        } else {
-            self.layer_cache.release(self_rc);
             RenderingResult::ContinueRenderingChildren
         }
     }
