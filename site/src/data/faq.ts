@@ -70,7 +70,7 @@ export const faqGroups: FaqGroup[] = [
       {
         q: "Is my account safe with it?",
         a: [
-          "Your YouTube Music session, your Last.fm session and API key, your ListenBrainz token and the local API’s token stay on your PC, in Windows Credential Manager, or on Linux in your desktop’s keyring. With no keyring running, Linux keeps a sign-in only until featherplay closes, never in a file. yt-dlp never receives your session, and featherplay writes it to no file. The code is public for anyone to read.",
+          "Your YouTube Music session, your Last.fm session and API key, your ListenBrainz token, the local API’s token and your proxy’s user name and password stay on your PC, in Windows Credential Manager, or on Linux in your desktop’s keyring. With no keyring running, Linux keeps a sign-in only until featherplay closes, never in a file. yt-dlp never receives your session, and featherplay writes it to no file. The code is public for anyone to read.",
           "It is still an unofficial client, using YouTube Music in a way Google doesn’t support. If that worries you, sign in with a second account, or listen without signing in.",
         ],
       },

@@ -362,9 +362,10 @@ start repoints an entry left at an old path (`apps/featherplay/src/autostart.rs`
 
 Secrets are kept in Windows Credential Manager under the service `featherplay`
 (`crates/store/src/secrets.rs`): the YouTube Music cookie header, the Last.fm session, your
-own Last.fm API key and secret if you set them, the ListenBrainz token and the local API
-token. A credential holds at most 2,560 bytes, so long values are split across entries
-(`key`, `key#1`, …). Entries use `Local` persistence, so they never roam to other PCs.
+own Last.fm API key and secret if you set them, the ListenBrainz token, the local API
+token and a proxy's user name and password. A credential holds at most 2,560 bytes, so long
+values are split across entries (`key`, `key#1`, …). Entries use `Local` persistence, so
+they never roam to other PCs.
 
 On Linux they're kept by the Secret Service (GNOME Keyring, KWallet) in the default
 collection, split the same way (`crates/platform/src/linux/credentials.rs`,
