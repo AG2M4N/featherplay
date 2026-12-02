@@ -934,6 +934,9 @@ pub struct SkiaRenderer {
     /// featherplay patch (change 60): set by `mark_dirty_region` when external damage intersects
     /// the cached frosted bar, forcing a backdrop recompute on the next frame.
     bar_force_dirty: Cell<bool>,
+    /// featherplay patch (change 62): the last search for the frosted bar's marker found none,
+    /// and no marker has been drawn since, so `find_bar_blur_item`'s walk is skipped.
+    bar_marker_absent: Cell<bool>,
     rendering_metrics_collector: RefCell<Option<Rc<RenderingMetricsCollector>>>,
     rendering_first_time: Cell<bool>,
     /// featherplay patch: a zero size was passed to `resize` (the window shows nothing), and
@@ -1141,6 +1144,7 @@ impl SkiaRenderer {
             text_layout_cache: Default::default(),
             cached_bar_blur: Default::default(),
             bar_force_dirty: Default::default(),
+            bar_marker_absent: Default::default(),
             rendering_metrics_collector: Default::default(),
             rendering_first_time: Default::default(),
             parked: Default::default(),
@@ -1865,7 +1869,12 @@ impl SkiaRenderer {
                         }
                     }
                 };
-                if use_persistent_bar_cache && bar_backdrop_dirty {
+                // featherplay patch (change 62, VENDORED.md): with no cached blur, every frame
+                // used to walk the whole item tree looking for the marker, which with frosted
+                // glass off (always on the software renderer) is never there. After a search
+                // finds none, frames skip it until a marker is drawn (`bar_blur_used_cell`).
+                let skip_search = bar_cache_rect.is_none() && self.bar_marker_absent.get();
+                if use_persistent_bar_cache && bar_backdrop_dirty && !skip_search {
                     let canvas_bounds = skia_safe::IRect::from_size(skia_canvas.base_layer_size());
                     if let Some((bar_item, bar_logical, bar_dev)) = find_bar_blur_item(
                         components,
@@ -1892,6 +1901,8 @@ impl SkiaRenderer {
                             rec.behind_items = behind_items;
                             bar_cache_rect = Some(bar_dev);
                         }
+                    } else {
+                        self.bar_marker_absent.set(true);
                     }
                 }
                 bar_blur_dirty_cell.set(bar_backdrop_dirty);
@@ -2107,6 +2118,13 @@ impl SkiaRenderer {
             }
         }
 
+        // featherplay patch (change 62): a marker was drawn, so the next frame without a cached
+        // blur searches again. A blur made while the search was skipped has no behind-bar record
+        // (change 60), like one made in a whole frame, so the next frame that touches the bar
+        // makes it again the usual way: searched, the bar's rectangle repainted, and recorded.
+        if bar_blur_used_cell.get() {
+            self.bar_marker_absent.set(false);
+        }
         // featherplay patch (GPU, change 54): if the bar region was repainted and no cached bar
         // blur was drawn (e.g. frosted glass turned off, Mica, Now playing, or immersive mode),
         // release the cached texture immediately.

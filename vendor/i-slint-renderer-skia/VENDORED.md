@@ -851,8 +851,9 @@ add single-pass group blur / glow for lyrics (2026-11-30):
     - `SHADOW_MASKS` & `RINGS` hardening: clears `SHADOW_MASKS` and `RINGS` on window
       scale-factor change in `lib.rs`, downscales large A8 drop-shadow blurs (`div = 4` for
       `sigma >= 16`, `2` for `8 <= sigma < 16`) with exact `src`/`dst` linear upscaling (warmed
-      in `warm.rs`), caps `SHADOW_MASKS` at 10 MB oldest-first, and skips caching transient masks
-      during `LIVE_RESIZE` while keeping `is_gpu` in the key.
+      in `warm.rs`; GPU canvases only since change 61), caps `SHADOW_MASKS` at 10 MB
+      oldest-first, and skips caching transient masks during `LIVE_RESIZE` while keeping
+      `is_gpu` in the key.
     - Word-timed lyric glow & GPU `group_blur_cache` budget: adds a 16 MB oldest-first GPU byte
       ceiling alongside the 8 MB software cap in `sweep_group_blur_cache`, and renders wide
       `is_glow` ambient auras (`sigma >= 12.0`) at 1/4 res while keeping the tight core at 1/2 res.
@@ -878,6 +879,27 @@ add single-pass group blur / glow for lyrics (2026-11-30):
       rects.
     Tests: `gpu_frames.rs` (`cached_bar_blur_recomputes_on_behind_bar_change_strictly_inside_bar`,
     `cached_bar_blur_skips_recompute_on_bar_internal_ticks`).
+
+Changes 61–62 win back the software renderer's frame time lost in 0.9.0 (2026-12-02):
+
+61. `itemrenderer.rs` (`render_drop_shadow_mask`), marked `featherplay patch (change 61)`: the
+    downscaled drop-shadow masks of change 59 are made only on a GPU canvas; a raster canvas
+    keeps the whole A8 mask, as before 0.9.0. Drawing a quarter- or half-size mask scaled up
+    with bilinear sampling goes through Skia's raster pipeline on every frame the shadow is
+    repainted, where a whole mask is a 1:1 A8 blit; the mask itself is made once and kept in
+    `SHADOW_MASKS`. Release, offscreen software at 4K 150 %, against the same build without
+    it: the lyrics toggle's worst frame ~12 → ~8 ms (v0.8.1: ~10), the 4K lyrics motion's
+    toggle median ~8.2 → ~6.0 ms, the playlist scroll's p95 ~5.85 → ~4.8 ms. Downscaling the
+    blur and upscaling it once into a whole cached mask measured the same, so it isn't done.
+
+62. `lib.rs` (`bar_marker_absent`, `render_components_to_canvas`), marked `featherplay patch
+    (change 62)`: with no cached frosted bar blur (frosted glass off, which the software
+    renderer always is), every frame walked the whole item tree in `find_bar_blur_item`
+    (change 60) for a marker that isn't there. After a search finds none, frames skip it
+    until a marker is drawn (`bar_blur_used_cell`). A blur made in that frame has no
+    behind-bar record, like one made in a whole frame, so the next frame that touches the bar
+    makes it again with the search, the bar's rectangle repainted and the record (change 60). Playlist
+    scroll at 4K: median ~2.8 → ~2.65 ms on top of change 61.
 
 ## Dropped on the move to 1.19 (2026-11-25)
 

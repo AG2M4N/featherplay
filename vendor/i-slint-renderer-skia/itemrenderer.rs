@@ -471,9 +471,10 @@ impl<'a> SkiaItemRenderer<'a> {
     /// gives its pixels, at a quarter of its bytes. The shape is the element's rounded
     /// rectangle whatever its fill, as before 1.19 (1.19 follows the fill's and border's alpha,
     /// so a shadow under an element drawn by its children, a transparent background, was gone).
-    /// For large blurs (`sigma >= 16` -> 1/4 res, `8 <= sigma < 16` -> 1/2 res), renders the A8
-    /// mask at uniform `1/div` scale so `MaskFilter::blur` scales sigma isotropically and
-    /// `draw_box_shadow` upscales linearly with zero pixel shift.
+    /// For large blurs on a GPU canvas (`sigma >= 16` -> 1/4 res, `8 <= sigma < 16` -> 1/2 res),
+    /// renders the A8 mask at uniform `1/div` scale so `MaskFilter::blur` scales sigma
+    /// isotropically and `draw_box_shadow` upscales linearly with zero pixel shift. A raster
+    /// canvas keeps the mask whole (change 61).
     fn render_drop_shadow_mask(
         canvas: &skia_safe::Canvas,
         shadow_options: &BoxShadowOptions,
@@ -488,7 +489,14 @@ impl<'a> SkiaItemRenderer<'a> {
             return None;
         }
         let sigma = shadow_options.blur_sigma();
-        let div = if sigma >= 16.0 {
+        // featherplay patch (change 61, VENDORED.md): only a GPU canvas takes the downscaled
+        // mask. On a raster canvas a scaled, bilinear mask draw goes through Skia's raster
+        // pipeline on every frame the shadow is repainted, where a whole mask is a 1:1 A8 blit
+        // (the 4K lyrics toggle's worst frame went from ~8 to ~12 ms with it). The mask is made
+        // once and kept in `SHADOW_MASKS`, so its full-size blur is paid once.
+        let div = if !is_gpu_canvas(canvas) {
+            1
+        } else if sigma >= 16.0 {
             4
         } else if sigma >= 8.0 {
             2
