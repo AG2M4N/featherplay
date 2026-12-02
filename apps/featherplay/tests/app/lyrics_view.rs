@@ -360,12 +360,12 @@ fn instrumental_break_fades_out_reveals_on_mouse_move_and_clears_on_pause() {
     );
     // Let the 5 s manual-scroll hold expire so auto-follow hides lyrics again, then test click
     // to seek while peeking (pointer handling must not block clicking a lyric line).
+    // The line is found by its label: the column sits higher or lower with each system's top row.
     advance_ms(&scene, 5600);
-    w.dispatch_event(WindowEvent::PointerMoved {
-        position: LogicalPosition::new(560.0, 150.0),
-    });
+    let vocals = support::label::centre(&scene, "Vocals return right on the beat");
+    w.dispatch_event(WindowEvent::PointerMoved { position: vocals });
     advance_ms(&scene, 250);
-    support::click(&scene, LogicalPosition::new(560.0, 150.0));
+    support::click(&scene, vocals);
     advance_ms(&scene, 100);
     assert!(
         !data.get_instrumental(),

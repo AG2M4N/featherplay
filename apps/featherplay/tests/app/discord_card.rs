@@ -493,8 +493,11 @@ fn custom_app_id_controls_stay_put_and_do_not_error_on_blur() {
             "{width} px: Clear moved while typing"
         );
 
-        // Clicking away blurs without raising a bogus validation error.
-        support::click(&scene, LogicalPosition::new(40.0, 40.0));
+        // Clicking away blurs without raising a bogus validation error. Away is the row's own
+        // empty space left of the field: a window corner holds the title bar on Windows but
+        // the sidebar's controls on Linux.
+        let away = LogicalPosition::new(field_before.origin.x - 24.0, fc.y);
+        support::click(&scene, away);
         scene.settle();
         assert_eq!(
             data.get_discord_custom_app_id_error(),
