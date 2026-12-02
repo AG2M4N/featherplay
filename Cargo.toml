@@ -252,3 +252,24 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.crc32fast]
 opt-level = 3
+
+# Slint's runtime and renderer and the text crates under them walk and draw the item tree on
+# every frame. At 3 (2026-12-03, release ceilings, 3 alternating rounds against "z") steady
+# frames got 10-25 % cheaper: a 4K Home scroll's p95 4.85 to 3.81 ms, Settings' first show
+# 16.6 to 12.2 ms, menus 4.3 to 3.3 ms, the related list 1.51 to 1.29 ms. It costs 1.07 MB of
+# the exe (38,022,656 to 39,147,008 B with the build keys). Tried on 2026-11-08 for the runtime,
+# renderer and text crates: 3-11 %, within the noise then, and dropped.
+[profile.release.package.i-slint-core]
+opt-level = 3
+[profile.release.package.i-slint-renderer-skia]
+opt-level = 3
+[profile.release.package.parley]
+opt-level = 3
+[profile.release.package.harfrust]
+opt-level = 3
+[profile.release.package.skrifa]
+opt-level = 3
+[profile.release.package.read-fonts]
+opt-level = 3
+[profile.release.package.fontique]
+opt-level = 3
