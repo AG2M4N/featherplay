@@ -1691,6 +1691,7 @@ dependencies = [
  "featherplay-proxy",
  "flate2",
  "log",
+ "proptest",
  "reqwest",
  "rquickjs",
  "serde",

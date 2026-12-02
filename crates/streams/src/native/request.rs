@@ -294,8 +294,8 @@ pub(crate) fn parse_player_response(
     video: &str,
     wanted: &[u32],
 ) -> Result<Pending, NativeError> {
-    let v: PlayerResponse =
-        serde_json::from_str(body).map_err(|e| failed(format!("player API JSON: {e}")))?;
+    let lenient::ObjectOnly(v) = serde_json::from_str::<lenient::ObjectOnly<PlayerResponse>>(body)
+        .map_err(|e| failed(format!("player API JSON: {e}")))?;
     let status = v
         .playability_status
         .as_ref()
@@ -383,7 +383,7 @@ pub(crate) fn parse_player_response(
         url,
         sig,
         mime,
-        bitrate_kbps: ((kbps + 500) / 1000) as u32,
+        bitrate_kbps: u32::try_from(kbps.saturating_add(500) / 1000).unwrap_or(u32::MAX),
         content_length: f.content_length,
         duration: details
             .and_then(|d| d.length_seconds)
@@ -848,5 +848,845 @@ mod tests {
             with_param("https://h/p?an=1", "n", "2"),
             "https://h/p?an=1&n=2"
         );
+    }
+}
+
+#[cfg(test)]
+mod proptests {
+    use std::time::Duration;
+
+    use proptest::prelude::*;
+    use serde_json::{Map, Number, Value};
+
+    use super::{NativeError, Pending, failed, parse_player_response};
+    use crate::expiry::{form_value, query_param};
+    use crate::lenient::test_support::{
+        arb_extra_entries, arb_finite_f64, arb_json_value, arb_tricky_string, arb_unicode_string,
+        permute, serialize_entries,
+    };
+
+    const TOP_KEYS: &[&str] = &[
+        "playabilityStatus",
+        "videoDetails",
+        "streamingData",
+        "playerConfig",
+        "adPlacements",
+        "adSlots",
+    ];
+    const DETAILS_KEYS: &[&str] = &["videoId", "lengthSeconds", "title", "keywords"];
+    const FORMAT_KEYS: &[&str] = &[
+        "itag",
+        "drmFamilies",
+        "url",
+        "signatureCipher",
+        "mimeType",
+        "averageBitrate",
+        "bitrate",
+        "contentLength",
+        "approxDurationMs",
+        "loudnessDb",
+    ];
+
+    fn f64_value(x: f64) -> Value {
+        Number::from_f64(x).map_or_else(|| Value::Number(0.into()), Value::Number)
+    }
+
+    fn val_u64_or_str(v: &Value) -> Option<u64> {
+        v.as_u64()
+            .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+    }
+
+    fn val_opt_trimmed(v: &Value) -> Option<String> {
+        v.as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    }
+
+    /// Independent reference implementation over `serde_json::Value` (the DOM parser that
+    /// the streaming deserializer replaced).
+    fn oracle_parse_player_response(
+        v: &Value,
+        video: &str,
+        wanted: &[u32],
+    ) -> Result<Pending, NativeError> {
+        let Some(root) = v.as_object() else {
+            return Err(failed("non-object"));
+        };
+        let playability = root.get("playabilityStatus").and_then(Value::as_object);
+        let status = playability
+            .and_then(|s| s.get("status"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if status != "OK" {
+            let reason = playability
+                .and_then(|s| s.get("reason"))
+                .and_then(Value::as_str)
+                .unwrap_or("no reason");
+            let m = format!("{status}: {reason}");
+            return Err(match status {
+                "UNPLAYABLE"
+                | "LOGIN_REQUIRED"
+                | "AGE_CHECK_REQUIRED"
+                | "AGE_VERIFICATION_REQUIRED"
+                | "CONTENT_CHECK_REQUIRED" => NativeError::Skip(m),
+                _ => failed(m),
+            });
+        }
+        let details = root.get("videoDetails").and_then(Value::as_object);
+        if details
+            .and_then(|d| d.get("videoId"))
+            .and_then(Value::as_str)
+            != Some(video)
+        {
+            return Err(failed("the answer is for another video"));
+        }
+        let gate = oracle_preroll_gate(root)?;
+        let formats: Vec<&Map<String, Value>> = root
+            .get("streamingData")
+            .and_then(Value::as_object)
+            .and_then(|s| s.get("adaptiveFormats"))
+            .and_then(Value::as_array)
+            .map(|arr| arr.iter().filter_map(Value::as_object).collect())
+            .unwrap_or_default();
+        let there: Vec<(u32, &Map<String, Value>)> = wanted
+            .iter()
+            .filter_map(|&itag| {
+                let f = formats
+                    .iter()
+                    .copied()
+                    .find(|f| f.get("itag").and_then(Value::as_u64) == Some(u64::from(itag)))?;
+                Some((itag, f))
+            })
+            .collect();
+        if there.is_empty() {
+            let names: Vec<String> = wanted.iter().map(u32::to_string).collect();
+            return Err(NativeError::Skip(format!(
+                "no format {}",
+                names.join(" or ")
+            )));
+        }
+        let (itag, f) = there
+            .into_iter()
+            .find(|(_, f)| !f.contains_key("drmFamilies"))
+            .ok_or_else(|| NativeError::Skip("the stream is DRM-protected".into()))?;
+        let (url, sig) = match f.get("url").and_then(Value::as_str) {
+            Some(u) => (u.to_string(), None),
+            None => {
+                let sc = f
+                    .get("signatureCipher")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| NativeError::NoUrl(format!("format {itag} has no URL")))?;
+                let url = form_value(sc, "url").ok_or_else(|| failed("a cipher without a URL"))?;
+                let s = form_value(sc, "s").ok_or_else(|| failed("a cipher without s"))?;
+                let sp = form_value(sc, "sp").unwrap_or_else(|| "signature".into());
+                (url, Some((sp, s)))
+            }
+        };
+        if !url.starts_with("https://") {
+            return Err(failed(format!("format {itag}'s URL isn't https")));
+        }
+        let mime = query_param(&url, "mime")
+            .filter(|m| m.contains('/'))
+            .or_else(|| {
+                f.get("mimeType")
+                    .and_then(Value::as_str)
+                    .map(|m| m.split(';').next().unwrap_or(m).trim().to_string())
+            })
+            .unwrap_or_else(|| "audio/mp4".into());
+        let kbps = f
+            .get("averageBitrate")
+            .and_then(val_u64_or_str)
+            .or_else(|| f.get("bitrate").and_then(val_u64_or_str))
+            .unwrap_or(0);
+        let player_loudness = root
+            .get("playerConfig")
+            .and_then(Value::as_object)
+            .and_then(|c| c.get("audioConfig"))
+            .and_then(Value::as_object)
+            .and_then(|a| a.get("loudnessDb"))
+            .and_then(Value::as_f64);
+        let fmt_loudness = f.get("loudnessDb").and_then(Value::as_f64);
+        let duration = details
+            .and_then(|d| d.get("lengthSeconds"))
+            .and_then(val_u64_or_str)
+            .filter(|s| *s > 0)
+            .map(Duration::from_secs)
+            .or_else(|| {
+                f.get("approxDurationMs")
+                    .and_then(val_u64_or_str)
+                    .map(Duration::from_millis)
+            });
+        Ok(Pending {
+            itag,
+            n: query_param(&url, "n").filter(|n| !n.is_empty()),
+            url,
+            sig,
+            mime,
+            bitrate_kbps: u32::try_from(kbps.saturating_add(500) / 1000).unwrap_or(u32::MAX),
+            content_length: f.get("contentLength").and_then(val_u64_or_str),
+            duration,
+            video_title: details
+                .and_then(|d| d.get("title"))
+                .and_then(val_opt_trimmed),
+            first_tag: details
+                .and_then(|d| d.get("keywords"))
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(val_opt_trimmed),
+            loudness_db: fmt_loudness.or(player_loudness).map(|db| db as f32),
+            gate,
+        })
+    }
+
+    fn oracle_preroll_gate(root: &Map<String, Value>) -> Result<Option<Duration>, NativeError> {
+        let mut ads: Vec<&Map<String, Value>> = Vec::new();
+        let mut unreadable = false;
+        if let Some(placements) = root.get("adPlacements").and_then(Value::as_array) {
+            for p in placements.iter().filter_map(Value::as_object) {
+                let Some(p) = p.get("adPlacementRenderer").and_then(Value::as_object) else {
+                    continue;
+                };
+                let kind = p
+                    .get("config")
+                    .and_then(Value::as_object)
+                    .and_then(|c| c.get("adPlacementConfig"))
+                    .and_then(Value::as_object)
+                    .and_then(|c| c.get("kind"))
+                    .and_then(Value::as_str);
+                if kind == Some("AD_PLACEMENT_KIND_START") {
+                    match p
+                        .get("renderer")
+                        .and_then(Value::as_object)
+                        .and_then(|r| r.get("instreamVideoAdRenderer"))
+                        .and_then(Value::as_object)
+                    {
+                        Some(ad) => ads.push(ad),
+                        None => unreadable = true,
+                    }
+                }
+            }
+        }
+        if let Some(slots) = root.get("adSlots").and_then(Value::as_array) {
+            for s in slots.iter().filter_map(Value::as_object) {
+                let Some(s) = s.get("adSlotRenderer").and_then(Value::as_object) else {
+                    continue;
+                };
+                let trigger = s
+                    .get("adSlotMetadata")
+                    .and_then(Value::as_object)
+                    .and_then(|m| m.get("triggerEvent"))
+                    .and_then(Value::as_str);
+                if trigger != Some("SLOT_TRIGGER_EVENT_BEFORE_CONTENT") {
+                    continue;
+                }
+                let before = ads.len();
+                if let Some(content) = s
+                    .get("fulfillmentContent")
+                    .and_then(Value::as_object)
+                    .and_then(|f| f.get("fulfilledLayout"))
+                    .and_then(Value::as_object)
+                    .and_then(|l| l.get("playerBytesAdLayoutRenderer"))
+                    .and_then(Value::as_object)
+                    .and_then(|r| r.get("renderingContent"))
+                    .and_then(Value::as_object)
+                {
+                    if let Some(ad) = content
+                        .get("instreamVideoAdRenderer")
+                        .and_then(Value::as_object)
+                    {
+                        ads.push(ad);
+                    }
+                    if let Some(seq_layouts) = content
+                        .get("playerBytesSequentialLayoutRenderer")
+                        .and_then(Value::as_object)
+                        .and_then(|r| r.get("sequentialLayouts"))
+                        .and_then(Value::as_array)
+                    {
+                        for l in seq_layouts.iter().filter_map(Value::as_object) {
+                            if let Some(ad) = l
+                                .get("playerBytesAdLayoutRenderer")
+                                .and_then(Value::as_object)
+                                .and_then(|r| r.get("renderingContent"))
+                                .and_then(Value::as_object)
+                                .and_then(|c| c.get("instreamVideoAdRenderer"))
+                                .and_then(Value::as_object)
+                            {
+                                ads.push(ad);
+                            }
+                        }
+                    }
+                }
+                unreadable |= ads.len() == before;
+            }
+        }
+        let mut gate = Duration::ZERO;
+        for ad in ads {
+            let skip = ad
+                .get("skipOffsetMilliseconds")
+                .and_then(Value::as_f64)
+                .map(|ms| ms / 1000.0);
+            let length = ad
+                .get("playerVars")
+                .and_then(Value::as_str)
+                .and_then(|q| form_value(q, "length_seconds"))
+                .and_then(|s| s.parse::<f64>().ok());
+            match skip
+                .or(length)
+                .and_then(|s| Duration::try_from_secs_f64(s).ok())
+            {
+                Some(wait) => gate = gate.saturating_add(wait),
+                None => unreadable = true,
+            }
+        }
+        if unreadable {
+            return Err(failed("an ad before the song, of unknown length"));
+        }
+        Ok((!gate.is_zero()).then_some(gate))
+    }
+
+    fn arb_u64_or_str_value() -> BoxedStrategy<Value> {
+        prop_oneof![
+            any::<u64>().prop_map(|n| Value::Number(n.into())),
+            any::<u64>().prop_map(|n| Value::String(n.to_string())),
+            arb_tricky_string().prop_map(Value::String),
+            arb_json_value(),
+        ]
+        .boxed()
+    }
+
+    fn arb_stream_url() -> BoxedStrategy<String> {
+        let opt_mime = prop::option::of(prop::sample::select(vec![
+            "audio%2Fwebm",
+            "audio%2Fmp4",
+            "broken",
+        ]));
+        let opt_n = prop::option::of(prop::sample::select(vec!["", "nTok123", "abc-XYZ_9"]));
+        (opt_mime, opt_n)
+            .prop_map(|(mime, n)| {
+                let mut params = vec!["expire=1800000000".to_string()];
+                if let Some(m) = mime {
+                    params.push(format!("mime={m}"));
+                }
+                if let Some(nv) = n {
+                    params.push(format!("n={nv}"));
+                }
+                format!(
+                    "https://rr1.googlevideo.com/videoplayback?{}",
+                    params.join("&")
+                )
+            })
+            .boxed()
+    }
+
+    fn arb_instream_ad() -> BoxedStrategy<Value> {
+        let skip = prop::option::of(prop_oneof![0.0_f64..30_000.0_f64, arb_finite_f64(),]);
+        let pvars = prop::option::of(prop_oneof![
+            (1_u32..60_u32).prop_map(|s| format!("foo=1&length_seconds={s}")),
+            Just("length_seconds=-5".to_string()),
+            Just("length_seconds=notnum".to_string()),
+            Just("other=1".to_string()),
+        ]);
+        (skip, pvars)
+            .prop_map(|(skip, pvars)| {
+                let mut m = Map::new();
+                if let Some(ms) = skip {
+                    m.insert("skipOffsetMilliseconds".into(), f64_value(ms));
+                }
+                if let Some(pv) = pvars {
+                    m.insert("playerVars".into(), Value::String(pv));
+                }
+                Value::Object(m)
+            })
+            .boxed()
+    }
+
+    fn arb_ad_placement() -> BoxedStrategy<Value> {
+        prop_oneof![
+            3 => (
+                prop::sample::select(vec!["AD_PLACEMENT_KIND_START", "AD_PLACEMENT_KIND_END"]),
+                prop::option::of(arb_instream_ad()),
+            )
+                .prop_map(|(kind, ad)| {
+                    let mut renderer = Map::new();
+                    if let Some(ad) = ad {
+                        renderer.insert("instreamVideoAdRenderer".into(), ad);
+                    }
+                    serde_json::json!({
+                        "adPlacementRenderer": {
+                            "config": { "adPlacementConfig": { "kind": kind } },
+                            "renderer": Value::Object(renderer),
+                        }
+                    })
+                }),
+            1 => arb_json_value(),
+        ]
+        .boxed()
+    }
+
+    fn arb_ad_slot() -> BoxedStrategy<Value> {
+        prop_oneof![
+            2 => (
+                prop::sample::select(vec![
+                    "SLOT_TRIGGER_EVENT_BEFORE_CONTENT",
+                    "SLOT_TRIGGER_EVENT_LAYOUT_ID_ENTERED",
+                ]),
+                prop::option::of(arb_instream_ad()),
+                prop::collection::vec(arb_instream_ad(), 0..3),
+            )
+                .prop_map(|(trigger, direct, seq)| {
+                    let mut rc = Map::new();
+                    if let Some(ad) = direct {
+                        rc.insert("instreamVideoAdRenderer".into(), ad);
+                    }
+                    if !seq.is_empty() {
+                        let layouts: Vec<Value> = seq
+                            .into_iter()
+                            .map(|ad| {
+                                serde_json::json!({
+                                    "playerBytesAdLayoutRenderer": {
+                                        "renderingContent": { "instreamVideoAdRenderer": ad }
+                                    }
+                                })
+                            })
+                            .collect();
+                        rc.insert(
+                            "playerBytesSequentialLayoutRenderer".into(),
+                            serde_json::json!({ "sequentialLayouts": layouts }),
+                        );
+                    }
+                    serde_json::json!({
+                        "adSlotRenderer": {
+                            "adSlotMetadata": { "triggerEvent": trigger },
+                            "fulfillmentContent": {
+                                "fulfilledLayout": {
+                                    "playerBytesAdLayoutRenderer": {
+                                        "renderingContent": Value::Object(rc)
+                                    }
+                                }
+                            }
+                        }
+                    })
+                }),
+            1 => arb_json_value(),
+        ]
+        .boxed()
+    }
+
+    fn arb_format() -> BoxedStrategy<Value> {
+        let itag = prop::sample::select(vec![251_u64, 140, 250, 139]);
+        let drm = prop_oneof![
+            4 => Just(None),
+            1 => Just(Some(Value::Null)),
+            1 => Just(Some(serde_json::json!(["WIDEVINE"]))),
+        ];
+        let delivery = prop_oneof![
+            3 => arb_stream_url().prop_map(|u| (Some(Value::String(u)), None)),
+            2 => (
+                arb_stream_url(),
+                prop::sample::select(vec!["sig", "s", ""]),
+                prop::sample::select(vec!["abc123", "xyz%2F9"]),
+            )
+                .prop_map(|(u, sp, s)| {
+                    let encoded_u = u.replace('&', "%26").replace('?', "%3F");
+                    let sc = if sp.is_empty() {
+                        format!("s={s}&url={encoded_u}")
+                    } else {
+                        format!("s={s}&sp={sp}&url={encoded_u}")
+                    };
+                    (None, Some(Value::String(sc)))
+                }),
+            1 => Just((Some(Value::String("http://insecure.example/x".into())), None)),
+            1 => Just((None, Some(Value::String("s=only_sig".into())))),
+            1 => Just((None, None)),
+        ];
+        let mime_type = prop::option::of(prop::sample::select(vec![
+            "audio/webm; codecs=\"opus\"",
+            "audio/mp4; codecs=\"mp4a.40.2\"",
+            "audio/ogg",
+        ]));
+        (
+            itag,
+            drm,
+            delivery,
+            mime_type,
+            prop::option::of(arb_u64_or_str_value()),
+            prop::option::of(arb_u64_or_str_value()),
+            prop::option::of(arb_u64_or_str_value()),
+            prop::option::of(arb_u64_or_str_value()),
+            prop::option::of(arb_finite_f64()),
+            arb_extra_entries(FORMAT_KEYS, 3),
+        )
+            .prop_map(
+                |(
+                    itag,
+                    drm,
+                    (url, sc),
+                    mime_type,
+                    avg_br,
+                    br,
+                    clen,
+                    approx_ms,
+                    loudness,
+                    extra,
+                )| {
+                    let mut m = Map::new();
+                    m.insert("itag".into(), Value::Number(itag.into()));
+                    if let Some(d) = drm {
+                        m.insert("drmFamilies".into(), d);
+                    }
+                    if let Some(u) = url {
+                        m.insert("url".into(), u);
+                    }
+                    if let Some(sc) = sc {
+                        m.insert("signatureCipher".into(), sc);
+                    }
+                    if let Some(mt) = mime_type {
+                        m.insert("mimeType".into(), Value::String(mt.into()));
+                    }
+                    if let Some(v) = avg_br {
+                        m.insert("averageBitrate".into(), v);
+                    }
+                    if let Some(v) = br {
+                        m.insert("bitrate".into(), v);
+                    }
+                    if let Some(v) = clen {
+                        m.insert("contentLength".into(), v);
+                    }
+                    if let Some(v) = approx_ms {
+                        m.insert("approxDurationMs".into(), v);
+                    }
+                    if let Some(l) = loudness {
+                        m.insert("loudnessDb".into(), f64_value(l));
+                    }
+                    for (k, v) in extra {
+                        m.insert(k, v);
+                    }
+                    Value::Object(m)
+                },
+            )
+            .boxed()
+    }
+
+    fn arb_player_entries(video: &'static str) -> BoxedStrategy<Vec<(String, Value)>> {
+        let status = prop_oneof![
+            5 => Just("OK"),
+            1 => Just("UNPLAYABLE"),
+            1 => Just("LOGIN_REQUIRED"),
+            1 => Just("AGE_CHECK_REQUIRED"),
+            1 => Just("AGE_VERIFICATION_REQUIRED"),
+            1 => Just("CONTENT_CHECK_REQUIRED"),
+            1 => Just("ERROR"),
+        ];
+        let playability = (status, prop::option::of(arb_tricky_string())).prop_map(|(st, rsn)| {
+            let mut m = Map::new();
+            m.insert("status".into(), Value::String(st.into()));
+            if let Some(r) = rsn {
+                m.insert("reason".into(), Value::String(r));
+            }
+            Value::Object(m)
+        });
+        let vid_choice = prop_oneof![
+            5 => Just(video.to_string()),
+            1 => Just("otherVideo1".to_string()),
+        ];
+        let details = (
+            vid_choice,
+            prop::option::of(arb_u64_or_str_value()),
+            prop::option::of(arb_tricky_string()),
+            prop::option::of(prop::collection::vec(arb_json_value(), 0..4)),
+        )
+            .prop_map(|(vid, len, title, keywords)| {
+                let mut m = Map::new();
+                m.insert("videoId".into(), Value::String(vid));
+                if let Some(l) = len {
+                    m.insert("lengthSeconds".into(), l);
+                }
+                if let Some(t) = title {
+                    m.insert("title".into(), Value::String(t));
+                }
+                if let Some(kw) = keywords {
+                    m.insert("keywords".into(), Value::Array(kw));
+                }
+                Value::Object(m)
+            });
+        let formats =
+            prop::collection::vec(prop_oneof![3 => arb_format(), 1 => arb_json_value()], 0..5);
+        let player_config = prop::option::of(arb_finite_f64()).prop_map(|l| {
+            l.map(|db| serde_json::json!({ "audioConfig": { "loudnessDb": f64_value(db) } }))
+        });
+        let ad_placements = prop::collection::vec(arb_ad_placement(), 0..3);
+        let ad_slots = prop::collection::vec(arb_ad_slot(), 0..3);
+
+        (
+            playability,
+            details,
+            formats,
+            player_config,
+            ad_placements,
+            ad_slots,
+        )
+            .prop_map(|(playability, details, formats, cfg, placements, slots)| {
+                let mut entries = vec![
+                    ("playabilityStatus".into(), playability),
+                    ("videoDetails".into(), details),
+                    (
+                        "streamingData".into(),
+                        serde_json::json!({ "adaptiveFormats": formats }),
+                    ),
+                ];
+                if let Some(c) = cfg {
+                    entries.push(("playerConfig".into(), c));
+                }
+                if !placements.is_empty() {
+                    entries.push(("adPlacements".into(), Value::Array(placements)));
+                }
+                if !slots.is_empty() {
+                    entries.push(("adSlots".into(), Value::Array(slots)));
+                }
+                entries
+            })
+            .boxed()
+    }
+
+    fn assert_pending_invariants(p: &Pending, wanted: &[u32]) -> Result<(), TestCaseError> {
+        prop_assert!(
+            wanted.contains(&p.itag),
+            "itag={} not in {wanted:?}",
+            p.itag
+        );
+        prop_assert!(p.url.starts_with("https://"), "url={}", p.url);
+        if let Some(n) = &p.n {
+            prop_assert!(!n.is_empty());
+        }
+        if let Some(title) = &p.video_title {
+            prop_assert!(!title.is_empty());
+            prop_assert_eq!(title.as_str(), title.trim());
+        }
+        if let Some(tag) = &p.first_tag {
+            prop_assert!(!tag.is_empty());
+            prop_assert_eq!(tag.as_str(), tag.trim());
+        }
+        if let Some(gate) = p.gate {
+            prop_assert!(!gate.is_zero());
+        }
+        Ok(())
+    }
+
+    proptest! {
+        /// Streaming `parse_player_response` matches the DOM `serde_json::Value` oracle across
+        /// playability statuses, video details, formats (direct URL, signatureCipher, DRM),
+        /// ads (adPlacements & adSlots), extra unknown keys, and arbitrary key ordering.
+        #[test]
+        fn parse_player_response_matches_value_oracle(
+            mut entries in arb_player_entries("vid12345678"),
+            extra in arb_extra_entries(TOP_KEYS, 6),
+            swaps in prop::collection::vec(any::<u8>(), 0..32),
+            wanted in prop::sample::select(vec![vec![251_u32, 140], vec![140_u32], vec![251_u32]]),
+        ) {
+            entries.extend(extra);
+            let ordered = permute(entries, &swaps);
+            let json = serialize_entries(&ordered);
+
+            let got = parse_player_response(&json, "vid12345678", &wanted);
+            let dom: Value = serde_json::from_str(&json).expect("valid JSON");
+            let expected = oracle_parse_player_response(&dom, "vid12345678", &wanted);
+
+            prop_assert_eq!(&got, &expected);
+            if let Ok(pending) = &got {
+                assert_pending_invariants(pending, &wanted)?;
+            }
+        }
+
+        /// Adding arbitrary extra unknown keys (top-level and nested), injecting non-object
+        /// junk into `adaptiveFormats`, and permuting key order never changes the `Pending`
+        /// parsed from a valid player response.
+        #[test]
+        fn parse_player_response_ignores_unknown_keys_and_key_order(
+            use_cipher in any::<bool>(),
+            url in arb_stream_url(),
+            itag in prop::sample::select(vec![251_u32, 140]),
+            len_secs in prop::option::of(1_u64..100_000_u64),
+            len_as_str in any::<bool>(),
+            bitrate in prop::option::of(any::<u64>()),
+            title in prop::option::of(arb_tricky_string()),
+            keywords in prop::collection::vec(arb_tricky_string(), 0..4),
+            loudness in prop::option::of(-60.0_f64..20.0_f64),
+            skip_ms in prop::option::of(100_u32..30_000_u32),
+            top_extra in arb_extra_entries(TOP_KEYS, 6),
+            details_extra in arb_extra_entries(DETAILS_KEYS, 4),
+            format_extra in arb_extra_entries(FORMAT_KEYS, 4),
+            junk_items in prop::collection::vec(
+                prop_oneof![
+                    Just(Value::Null),
+                    any::<bool>().prop_map(Value::Bool),
+                    any::<i64>().prop_map(|n| Value::Number(n.into())),
+                    arb_tricky_string().prop_map(Value::String),
+                    Just(Value::Array(vec![Value::Null])),
+                ],
+                0..4,
+            ),
+            swaps in prop::collection::vec(any::<u8>(), 0..32),
+        ) {
+            let wanted = [251_u32, 140];
+            let mut details = vec![("videoId".to_owned(), Value::String("vid12345678".into()))];
+            if let Some(secs) = len_secs {
+                let v = if len_as_str {
+                    Value::String(secs.to_string())
+                } else {
+                    Value::Number(secs.into())
+                };
+                details.push(("lengthSeconds".to_owned(), v));
+            }
+            if let Some(t) = title {
+                details.push(("title".to_owned(), Value::String(t)));
+            }
+            if !keywords.is_empty() {
+                details.push((
+                    "keywords".to_owned(),
+                    Value::Array(keywords.into_iter().map(Value::String).collect()),
+                ));
+            }
+
+            let mut fmt_entries = vec![("itag".to_owned(), Value::Number(u64::from(itag).into()))];
+            if use_cipher {
+                let enc = url.replace('&', "%26").replace('?', "%3F");
+                fmt_entries.push((
+                    "signatureCipher".to_owned(),
+                    Value::String(format!("s=sigVal123&sp=sig&url={enc}")),
+                ));
+            } else {
+                fmt_entries.push(("url".to_owned(), Value::String(url)));
+            }
+            if let Some(br) = bitrate {
+                fmt_entries.push(("averageBitrate".to_owned(), Value::Number(br.into())));
+            }
+            if let Some(db) = loudness {
+                fmt_entries.push(("loudnessDb".to_owned(), f64_value(db)));
+            }
+
+            let make_obj = |pairs: Vec<(String, Value)>| -> Value {
+                Value::Object(pairs.into_iter().collect())
+            };
+
+            let mut base_top = vec![
+                (
+                    "playabilityStatus".to_owned(),
+                    serde_json::json!({ "status": "OK" }),
+                ),
+                ("videoDetails".to_owned(), make_obj(details.clone())),
+                (
+                    "streamingData".to_owned(),
+                    serde_json::json!({ "adaptiveFormats": [make_obj(fmt_entries.clone())] }),
+                ),
+            ];
+            if let Some(ms) = skip_ms {
+                base_top.push((
+                    "adPlacements".to_owned(),
+                    serde_json::json!([{
+                        "adPlacementRenderer": {
+                            "config": { "adPlacementConfig": { "kind": "AD_PLACEMENT_KIND_START" } },
+                            "renderer": {
+                                "instreamVideoAdRenderer": { "skipOffsetMilliseconds": ms }
+                            }
+                        }
+                    }]),
+                ));
+            }
+
+            let clean_json = serialize_entries(&base_top);
+            let clean = parse_player_response(&clean_json, "vid12345678", &wanted)
+                .expect("valid player response must parse");
+            assert_pending_invariants(&clean, &wanted)?;
+
+            let mut p_details = details;
+            p_details.extend(details_extra);
+            let mut p_fmt = fmt_entries;
+            p_fmt.extend(format_extra);
+            let mut p_formats = junk_items;
+            p_formats.push(make_obj(p_fmt));
+
+            let mut perturbed_top = vec![
+                (
+                    "playabilityStatus".to_owned(),
+                    serde_json::json!({ "status": "OK", "__extra": [1, 2, 3] }),
+                ),
+                ("videoDetails".to_owned(), make_obj(p_details)),
+                (
+                    "streamingData".to_owned(),
+                    serde_json::json!({ "adaptiveFormats": p_formats, "__extra": true }),
+                ),
+            ];
+            if let Some(ms) = skip_ms {
+                perturbed_top.push((
+                    "adPlacements".to_owned(),
+                    serde_json::json!([
+                        null,
+                        42,
+                        {
+                            "adPlacementRenderer": {
+                                "config": { "adPlacementConfig": { "kind": "AD_PLACEMENT_KIND_START" } },
+                                "renderer": {
+                                    "instreamVideoAdRenderer": {
+                                        "skipOffsetMilliseconds": ms,
+                                        "__ignored": { "nested": [true, null] }
+                                    }
+                                }
+                            }
+                        }
+                    ]),
+                ));
+            }
+            perturbed_top.extend(top_extra);
+            let ordered = permute(perturbed_top, &swaps);
+            let perturbed_json = serialize_entries(&ordered);
+            let perturbed = parse_player_response(&perturbed_json, "vid12345678", &wanted);
+
+            prop_assert_eq!(perturbed, Ok(clean));
+        }
+
+        /// Arbitrary JSON values never panic `parse_player_response`, and objects match the
+        /// DOM oracle while non-objects return `NativeError::Failed`.
+        #[test]
+        fn parse_player_response_handles_arbitrary_json_values(val in arb_json_value()) {
+            let wanted = [251_u32, 140];
+            let json = serde_json::to_string(&val).unwrap();
+            let got = parse_player_response(&json, "vid12345678", &wanted);
+            let dom: Value = serde_json::from_str(&json).unwrap();
+            if dom.is_object() {
+                prop_assert_eq!(&got, &oracle_parse_player_response(&dom, "vid12345678", &wanted));
+                if let Ok(pending) = &got {
+                    assert_pending_invariants(pending, &wanted)?;
+                }
+            } else {
+                prop_assert!(matches!(got, Err(NativeError::Failed(_))));
+            }
+        }
+
+        /// Arbitrary Unicode strings never panic `parse_player_response`.
+        #[test]
+        fn parse_player_response_arbitrary_text_never_panics(input in arb_unicode_string()) {
+            let wanted = [251_u32, 140];
+            if let Ok(pending) = parse_player_response(&input, "vid12345678", &wanted) {
+                assert_pending_invariants(&pending, &wanted)?;
+            }
+        }
+    }
+
+    #[test]
+    fn positional_array_rejected_and_huge_bitrate_saturates() {
+        // A positional JSON array mimicking PlayerResponse's field order must be rejected.
+        let arr = r#"[{"status":"OK"},{"videoId":"vid12345678"},{"adaptiveFormats":[{"itag":140,"url":"https://rr1.googlevideo.com/videoplayback"}]}]"#;
+        assert!(matches!(
+            parse_player_response(arr, "vid12345678", &[140]),
+            Err(NativeError::Failed(_))
+        ));
+        // u64::MAX bitrate must not panic on `+ 500` overflow.
+        let huge_br = format!(
+            r#"{{"playabilityStatus":{{"status":"OK"}},"videoDetails":{{"videoId":"vid12345678"}},"streamingData":{{"adaptiveFormats":[{{"itag":140,"url":"https://rr1.googlevideo.com/videoplayback","averageBitrate":{}}}]}}}}"#,
+            u64::MAX
+        );
+        let parsed = parse_player_response(&huge_br, "vid12345678", &[140]).unwrap();
+        assert_eq!(parsed.bitrate_kbps, u32::MAX);
     }
 }
