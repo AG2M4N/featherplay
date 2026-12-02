@@ -216,8 +216,9 @@ pub struct Settings {
     #[serde(deserialize_with = "lenient")]
     pub backdrop: Backdrop,
     /// "Frosted glass" (Settings > Window, on by default): in-app blurred translucency on
-    /// overlays and sheets while drawing on the GPU, and Acrylic on popups when Background is
-    /// Solid. A value that isn't a bool loads as on.
+    /// overlays and sheets while drawing on the GPU, plus Windows' transient Acrylic backdrop on
+    /// floating popups (mini player and quick search) when Background is Solid. A value that
+    /// isn't a bool loads as on.
     #[serde(deserialize_with = "lenient_true")]
     pub frosted_glass: bool,
     /// "Lyrics glow and depth" (Settings > Lyrics, on by default): depth-of-field blur and glow
@@ -229,8 +230,10 @@ pub struct Settings {
     /// for networks whose DNS sends YouTube abroad. Does nothing through a proxy.
     pub dns_over_https: bool,
     /// Custom proxy address (`http://`, `https://`, `socks4://`, `socks4a://`, `socks5://`,
-    /// `socks5h://`, or `host:port`, with optional `user:pass@`). Empty uses the environment
-    /// or system proxy. A value that isn't text loads as `""`.
+    /// `socks5h://`, or `host:port`), without credentials: any username and password live in
+    /// the OS credential store (`SecretKey::ProxyAuth`), and legacy `user:pass@` values are
+    /// migrated there on startup. Empty uses the environment or system proxy. A value that
+    /// isn't text loads as `""`.
     #[serde(default, deserialize_with = "lenient")]
     pub proxy: String,
     /// "Show settings in search suggestions" (Settings > Window): the top bar's suggestions
@@ -243,7 +246,7 @@ pub struct Settings {
     /// lately and the library after the pins (on by default); off, Liked songs and the
     /// pins only, and plays aren't recorded.
     pub shortcut_suggestions: bool,
-    /// "Keep listening stats" (on by default): each song heard 5 s is added to the play
+    /// "Listening stats" (on by default): each song heard 5 s is added to the play
     /// record on this PC (`stats`). Nothing is sent.
     pub keep_listening_stats: bool,
     /// The lyrics' text size (Settings > Lyrics and the lyrics menu): Small, Medium (the

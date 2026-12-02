@@ -1039,10 +1039,8 @@ pub fn run(opts: Options, app: AppOptions) -> ExitCode {
     // Read once here and cloned into the controller: the renderer, the hotkeys, and the
     // language before the controller shows any string; the window's part follows in
     // `settings::init`, from this copy.
-    let settings = Settings::load(&paths);
-    if let Err(e) = featherplay_proxy::set_custom(&settings.proxy) {
-        log!("proxy: stored proxy setting ignored: {e}");
-    }
+    let mut settings = Settings::load(&paths);
+    Controller::apply_startup_proxy(&mut settings, &paths);
     let start = crate::autostart::Start::new(app.autostart, settings.start_in_tray);
     // Before anything posts to the event loop.
     if let Err(e) = slint::BackendSelector::new()

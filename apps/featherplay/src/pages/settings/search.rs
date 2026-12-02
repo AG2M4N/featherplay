@@ -58,7 +58,7 @@ fn topic(id: SettingId) -> usize {
         S::SkipSilence | S::Crossfade | S::FadeOnSkip => 1,
         S::SleepTimer | S::SleepFade => 2,
         S::PlaybackSpeed | S::VolumeStep => 3,
-        S::Proxy | S::DnsOverHttps => 4,
+        S::Proxy | S::ProxyCredentials | S::DnsOverHttps => 4,
         S::Equalizer | S::Loudness | S::MatchVolumes => 5,
         S::StreamingQuality | S::OutputDevice => 6,
         S::Lyrics | S::LyricsLrclib | S::LyricsWordTimed => 7,
@@ -242,6 +242,13 @@ fn table() -> Vec<Row> {
             tr!("Proxy"),
             &[],
             tr!("search keywords" => "proxy, socks, socks4, socks5, http, https, vpn, network"),
+        ),
+        row(
+            SettingId::ProxyCredentials,
+            0,
+            tr!("Proxy credentials"),
+            &[],
+            tr!("search keywords" => "proxy, username, password, auth, authentication, login"),
         ),
         row(
             SettingId::DnsOverHttps,
@@ -610,7 +617,7 @@ fn table() -> Vec<Row> {
             6,
             tr!("Frosted glass"),
             &[],
-            tr!("search keywords" => "blur, glass, translucent, translucency, Acrylic, backdrop, GPU, effects"),
+            tr!("search keywords" => "blur, glass, translucent, translucency, backdrop, GPU, effects"),
         ),
         row(
             SettingId::CardSize,
@@ -776,6 +783,8 @@ struct View {
     start_with_system: bool,
     sleep_timer: bool,
     proxy_error: bool,
+    has_proxy: bool,
+    proxy_auth_error: bool,
     proxied: bool,
     has_tray: bool,
     has_notifications: bool,
@@ -809,6 +818,8 @@ impl View {
             start_with_system: data.get_start_with_system(),
             sleep_timer: data.get_sleep_timer(),
             proxy_error: !data.get_proxy_error().is_empty(),
+            has_proxy: !data.get_proxy().is_empty(),
+            proxy_auth_error: !data.get_proxy_auth_error().is_empty(),
             proxied: data.get_youtube_proxied(),
             has_tray: data.get_has_tray(),
             has_notifications: data.get_has_notifications(),
@@ -846,6 +857,7 @@ impl View {
         match id {
             S::FadeOnSkip => self.crossfade,
             S::SleepFade => self.sleep_timer,
+            S::ProxyCredentials => self.has_proxy,
             S::LyricsSize => self.lyrics,
             S::LyricsEffects => self.lyrics && self.on_windows,
             S::ScrobbleLastfm => self.lastfm == LastfmState::SignedIn && !self.lastfm_stopped,
@@ -919,8 +931,14 @@ impl View {
                 tr!("How much the mouse wheel and the Up and Down keys change the volume.")
             }
             S::Proxy if !self.proxy_error => tr!(
-                "Route requests through an http://, https://, or socks5:// proxy (e.g. socks5://127.0.0.1:1080). Leave blank to use your system proxy."
+                "Route requests through an HTTP, HTTPS, SOCKS4 or SOCKS5 proxy, e.g. socks5://127.0.0.1:1080 or just 127.0.0.1:1080. Leave blank to use your system proxy."
             ),
+            S::ProxyCredentials if !self.proxy_auth_error && win => tr!(
+                "Optional username and password for this proxy, kept in Windows Credential Manager."
+            ),
+            S::ProxyCredentials if !self.proxy_auth_error => {
+                tr!("Optional username and password for this proxy, kept in your keyring.")
+            }
             S::DnsOverHttps if self.proxied => {
                 tr!("A proxy is set, and it finds YouTube's servers itself, so this has no effect.")
             }
@@ -1793,6 +1811,8 @@ mod tests {
             start_with_system: false,
             sleep_timer: false,
             proxy_error: false,
+            has_proxy: false,
+            proxy_auth_error: false,
             proxied: false,
             has_tray: false,
             has_notifications: true,
@@ -1822,6 +1842,7 @@ mod tests {
             SettingId::StartInTray,
             SettingId::StartMinimised,
             SettingId::SleepFade,
+            SettingId::ProxyCredentials,
             SettingId::LyricsSize,
             SettingId::CloseAction,
             SettingId::TrayClickOpensWindow,

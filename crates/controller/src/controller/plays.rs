@@ -1,7 +1,7 @@
 //! The play record (`featherplay_store::stats`): each song heard 5 s is one line, appended
 //! when it's left (`Effect::Listened`) on the saves' thread, and at quit on this one. Where
 //! the queue came from is taken when the song starts, since by its end the queue may be
-//! another's. Off with "Keep listening stats".
+//! another's. Off with "Listening stats".
 //!
 //! Settings › Stats brings the ListenBrainz listens in from here, one task at a time
 //! (`stats::import`), saying how it goes (`UiEvent::PastListens`).

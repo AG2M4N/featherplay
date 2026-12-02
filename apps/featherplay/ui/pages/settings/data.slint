@@ -164,6 +164,7 @@ export enum SettingId {
     playback-speed,
     volume-step,
     proxy,
+    proxy-credentials,
     dns-over-https,
     // Sound.
     equalizer,
@@ -492,7 +493,7 @@ export global SettingsData {
     in-out property <bool> desktop-lyrics-why;
     // Signed in, songs that really play go in the music account's history.
     in property <bool> play-history: true;
-    // Songs heard go in the play record for the Stats page ("Keep listening stats").
+    // Songs heard go in the play record for the Stats page ("Listening stats").
     in property <bool> keep-listening-stats: true;
     // Ask GitHub once a day whether a newer featherplay is out.
     in property <bool> check-for-updates: true;
@@ -502,6 +503,13 @@ export global SettingsData {
     in property <string> proxy;
     in-out property <string> proxy-input;
     in-out property <string> proxy-error;
+    // Saved proxy credentials (kept in the system credential store, never in settings.toml).
+    // The password itself is never loaded back into the UI.
+    in property <bool> proxy-has-auth;
+    in property <string> proxy-username;
+    in-out property <string> proxy-username-input;
+    in-out property <string> proxy-password-input;
+    in-out property <string> proxy-auth-error;
     // "Look up YouTube directly": YouTube's hosts over DNS over HTTPS. Does nothing while a
     // proxy is set for YouTube (`youtube-proxied`), which looks the names up itself.
     in property <bool> dns-over-https;
@@ -572,6 +580,10 @@ export global SettingsData {
     callback discord-custom-app-id-entered(string);
     // Enter in the proxy field, Apply, or Clear ("").
     callback proxy-entered(string);
+    // Save proxy username and password to the system credential store.
+    callback proxy-auth-entered(string, string);
+    // Remove saved proxy credentials from the system credential store.
+    callback proxy-auth-cleared();
     // Enter in the port field, or leaving it, with the text as typed.
     callback local-api-port-entered(string);
     callback local-api-copy();

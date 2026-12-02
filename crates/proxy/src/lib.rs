@@ -101,9 +101,16 @@ impl fmt::Debug for CustomProxy {
 impl Proxy {
     /// `host:port` (HTTP, as Windows writes a proxy) or an `http://`, `https://`, `socks4://`,
     /// `socks4a://`, `socks5://`, or `socks5h://` URL as a proxy. `None` for anything else,
-    /// and for an address with a user name or password.
+    /// and for an address with a user name or password. A bare `host`, as Windows and proxy
+    /// scripts give one, is port 80; only a typed-in setting has to name its port.
     pub fn parse(value: &str) -> Option<Proxy> {
-        let custom = parse_custom(value).ok()??;
+        let value = value.trim();
+        let custom = if value.contains("://") || has_explicit_port(value) {
+            parse_custom(value)
+        } else {
+            parse_custom(&format!("http://{value}"))
+        };
+        let custom = custom.ok()??;
         (!custom.public.secret).then_some(custom.public)
     }
 
@@ -308,10 +315,185 @@ fn custom_proxy() -> Option<CustomProxy> {
         .clone()
 }
 
+/// Percent-encoded proxy credentials (`user:pass`, `user`, or `:pass`), kept in the OS
+/// credential store. Neither `Debug` nor `Display` ever prints the secret.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ProxyAuth(String);
+
+impl ProxyAuth {
+    /// Encodes raw (unencoded) username and password fields as a percent-encoded URL
+    /// userinfo string. Returns `None` when both are empty.
+    pub fn from_raw_pair(username: &str, password: &str) -> Option<Self> {
+        if username.is_empty() && password.is_empty() {
+            return None;
+        }
+        let mut url = Url::parse("http://placeholder").ok()?;
+        url.set_username(username).ok()?;
+        if !password.is_empty() {
+            url.set_password(Some(password)).ok()?;
+        }
+        let encoded = extract_userinfo(&url);
+        (!encoded.is_empty()).then_some(Self(encoded))
+    }
+
+    /// Wraps an already percent-encoded userinfo string (from [`split_credentials`] or the
+    /// credential store). Returns `None` if empty.
+    pub fn from_stored(encoded: String) -> Option<Self> {
+        (!encoded.is_empty()).then_some(Self(encoded))
+    }
+
+    /// The percent-encoded userinfo (`user:pass`, `user`, or `:pass`) for credential storage
+    /// or [`combine_credentials`].
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The percent-decoded username (never the password), for display in Settings.
+    pub fn username(&self) -> String {
+        credentials_username(&self.0)
+    }
+}
+
+impl fmt::Debug for ProxyAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ProxyAuth(..)")
+    }
+}
+
+fn extract_userinfo(url: &Url) -> String {
+    let user = url.username();
+    match url.password() {
+        Some(pass) => format!("{user}:{pass}"),
+        None => user.to_string(),
+    }
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The percent-decoded username portion of a percent-encoded `user:pass` (or `user`)
+/// credential string. Never returns the password.
+pub fn credentials_username(auth: &str) -> String {
+    let user = auth.split_once(':').map_or(auth, |(u, _)| u);
+    percent_decode(user)
+}
+
 /// Validates a custom proxy setting without modifying active state.
 /// Blank returns `Ok(None)`; a valid proxy returns `Ok(Some(redacted))`.
 pub fn validate_custom(value: &str) -> Result<Option<Proxy>, String> {
     Ok(parse_custom(value)?.map(|c| c.public))
+}
+
+/// Validates a custom proxy setting and separates any embedded `user:pass@` credentials.
+///
+/// Blank returns `Ok(None)`. A valid proxy returns `Ok(Some((clean_url, auth)))`, where
+/// `clean_url` is credential-free (`scheme://host:port`) and `auth` is the exact
+/// percent-encoded userinfo (`user:pass`, `user`, or `:pass`) when credentials were present.
+pub fn split_credentials(raw: &str) -> Result<Option<(String, Option<String>)>, String> {
+    let Some(custom) = parse_custom(raw)? else {
+        return Ok(None);
+    };
+    let clean = custom.public.to_string();
+    let auth = custom.public.secret.then(|| extract_userinfo(&custom.raw));
+    Ok(Some((clean, auth)))
+}
+
+/// Reattaches percent-encoded `auth` (`user:pass`) to a credential-free proxy address for
+/// [`set_custom`]. Blank `clean_url` returns `Ok(String::new())`.
+pub fn combine_credentials(clean_url: &str, auth: Option<&str>) -> Result<String, String> {
+    let Some(custom) = parse_custom(clean_url)? else {
+        return Ok(String::new());
+    };
+    let base = custom.public.to_string();
+    let Some(auth) = auth.filter(|a| !a.is_empty()) else {
+        return Ok(base);
+    };
+    if auth
+        .bytes()
+        .any(|b| matches!(b, b'@' | b'/' | b'\\' | b'?' | b'#' | 0x00..=0x20 | 0x7F))
+    {
+        return Err("Invalid proxy credentials.".into());
+    }
+    let Some((scheme, host_port)) = base.split_once("://") else {
+        return Err("Invalid proxy address.".into());
+    };
+    let combined = format!("{scheme}://{auth}@{host_port}");
+    let verified = parse_custom(&combined)?;
+    if verified
+        .as_ref()
+        .is_none_or(|c| c.public.to_string() != base)
+    {
+        return Err("Invalid proxy credentials.".into());
+    }
+    Ok(combined)
+}
+
+/// Formats a credential-free proxy URL with a masked credential indicator
+/// (`scheme://••••@host:port`) when `has_auth` is true.
+pub fn mask_url(clean_url: &str, has_auth: bool) -> String {
+    if clean_url.is_empty() || !has_auth {
+        return clean_url.to_string();
+    }
+    match clean_url.split_once("://") {
+        Some((scheme, rest)) => format!("{scheme}://••••@{rest}"),
+        None => clean_url.to_string(),
+    }
+}
+
+/// Whether two custom proxy strings resolve to the same host (ignoring scheme, port and
+/// credentials). Returns `false` if either string is blank or invalid.
+pub fn same_host(a: &str, b: &str) -> bool {
+    let Ok(Some(pa)) = parse_custom(a) else {
+        return false;
+    };
+    let Ok(Some(pb)) = parse_custom(b) else {
+        return false;
+    };
+    pa.public.host().is_some() && pa.public.host() == pb.public.host()
+}
+
+/// Clears the active custom proxy override (restoring environment / system proxy / PAC).
+pub fn clear_custom() {
+    let _ = set_custom("");
+}
+
+/// Applies a credential-free custom proxy URL while preserving any credentials already
+/// active on the same host (e.g. when only the port or scheme changed). Never exposes the
+/// stored password to callers.
+pub fn set_custom_preserving_auth(clean_url: &str) -> Result<Option<Proxy>, String> {
+    let existing = custom_proxy();
+    let auth = existing.as_ref().and_then(|cur| {
+        let parsed = parse_custom(clean_url).ok()??;
+        (cur.public.secret && cur.public.host() == parsed.public.host())
+            .then(|| extract_userinfo(&cur.raw))
+    });
+    let combined = combine_credentials(clean_url, auth.as_deref())?;
+    set_custom(&combined)
 }
 
 /// Sets or clears the active custom proxy override.
@@ -347,23 +529,46 @@ pub fn custom() -> Option<Proxy> {
     custom_proxy().map(|c| c.public)
 }
 
+/// The percent-decoded username of the active custom proxy, if it has credentials.
+/// Never returns the password.
+pub fn custom_username() -> Option<String> {
+    let custom = custom_proxy()?;
+    custom
+        .public
+        .secret
+        .then(|| percent_decode(custom.raw.username()))
+}
+
 /// The Chromium / WebView2 `--proxy-server=` argument for the active custom proxy,
 /// or `None` when none is set or when it carries credentials.
 pub fn custom_browser_arg() -> Option<String> {
     custom_proxy().and_then(|c| c.public.browser_arg())
 }
 
-/// Passes an authenticated custom proxy to a child process via `HTTPS_PROXY`/`HTTP_PROXY`/
-/// `ALL_PROXY` environment variables so credentials never appear on the child's command line.
-/// Does nothing when no custom proxy is set or when the custom proxy has no credentials.
+/// The proxy variables a child reads, both cases: Python on Linux prefers the lowercase ones,
+/// so a user's own `https_proxy` would otherwise win. Windows' names ignore case, so there
+/// each pair is one variable set twice to the same value.
+const PROXY_ENV: [&str; 6] = [
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "ALL_PROXY",
+    "https_proxy",
+    "http_proxy",
+    "all_proxy",
+];
+
+/// Passes an authenticated custom proxy to a child process via the `HTTPS_PROXY`/`HTTP_PROXY`/
+/// `ALL_PROXY` environment variables (and their lowercase names) so credentials never appear
+/// on the child's command line. Does nothing when no custom proxy is set or when the custom
+/// proxy has no credentials.
 pub fn apply_custom_env(cmd: &mut std::process::Command) {
     if let Some(custom) = custom_proxy()
         && custom.public.secret
     {
         let raw = custom.raw.as_str();
-        cmd.env("HTTPS_PROXY", raw)
-            .env("HTTP_PROXY", raw)
-            .env("ALL_PROXY", raw);
+        for name in PROXY_ENV {
+            cmd.env(name, raw);
+        }
     }
 }
 
@@ -1115,6 +1320,40 @@ mod tests {
     }
 
     #[test]
+    fn an_authenticated_proxy_reaches_a_child_under_both_cases_and_never_in_argv() {
+        let _lock = CUSTOM_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let _reset = CustomReset;
+        set_custom("http://ada:s3cret@proxy.example:8080").unwrap();
+
+        let mut cmd = std::process::Command::new("yt-dlp");
+        cmd.env("https_proxy", "http://own.example:3128");
+        apply_custom_env(&mut cmd);
+
+        let envs: Vec<(String, String)> = cmd
+            .get_envs()
+            .filter_map(|(k, v)| Some((k.to_str()?.to_owned(), v?.to_str()?.to_owned())))
+            .collect();
+        for name in PROXY_ENV {
+            // Windows keeps one entry per name whatever its case; elsewhere each is its own.
+            let set: Vec<&str> = envs
+                .iter()
+                .filter(|(k, _)| {
+                    if cfg!(windows) {
+                        k.eq_ignore_ascii_case(name)
+                    } else {
+                        k == name
+                    }
+                })
+                .map(|(_, v)| v.as_str())
+                .collect();
+            assert_eq!(set, ["http://ada:s3cret@proxy.example:8080/"], "{name}");
+        }
+        assert_eq!(cmd.get_args().count(), 0);
+    }
+
+    #[test]
     fn browser_arg_maps_socks_remote_dns_schemes() {
         assert_eq!(
             validate_custom("socks5h://127.0.0.1:1080")
@@ -1278,6 +1517,140 @@ mod tests {
             .unwrap();
         assert_eq!(reply, "via-shared");
         assert_eq!(through_proxy.try_recv(), Ok(format!("GET {url} HTTP/1.1")));
+    }
+
+    #[test]
+    fn split_and_combine_credentials_roundtrip_special_characters() {
+        assert_eq!(split_credentials(""), Ok(None));
+        assert_eq!(split_credentials("   "), Ok(None));
+        assert!(split_credentials("ftp://bad:21").is_err());
+
+        // Plain proxy without credentials.
+        assert_eq!(
+            split_credentials("socks5://127.0.0.1:1080"),
+            Ok(Some(("socks5://127.0.0.1:1080".into(), None)))
+        );
+        assert_eq!(
+            split_credentials("127.0.0.1:8080"),
+            Ok(Some(("http://127.0.0.1:8080".into(), None)))
+        );
+
+        // Raw username/password with @, :, /, #, ?, %, spaces, and Unicode.
+        let raw_user = "ada@corp:eu";
+        let raw_pass = "p:ss@1/2#3?4%5 space café";
+        let auth = ProxyAuth::from_raw_pair(raw_user, raw_pass).expect("non-empty auth");
+        assert_eq!(format!("{auth:?}"), "ProxyAuth(..)");
+        assert!(!format!("{auth:?}").contains("p:ss"));
+        assert_eq!(auth.username(), raw_user);
+
+        for clean in [
+            "http://proxy.example:8080",
+            "https://proxy.example:8443",
+            "socks5://127.0.0.1:1080",
+            "socks5h://[::1]:1080",
+        ] {
+            let combined = combine_credentials(clean, Some(auth.as_str())).unwrap();
+            let (split_clean, split_auth) = split_credentials(&combined).unwrap().unwrap();
+            assert_eq!(split_clean, clean);
+            assert_eq!(split_auth.as_deref(), Some(auth.as_str()));
+            assert!(!split_clean.contains('@'));
+            assert_eq!(
+                credentials_username(split_auth.as_deref().unwrap()),
+                raw_user
+            );
+        }
+
+        // Username-only and password-only auth.
+        let user_only = ProxyAuth::from_raw_pair("ada", "").unwrap();
+        assert_eq!(user_only.as_str(), "ada");
+        assert_eq!(user_only.username(), "ada");
+        let combined = combine_credentials("http://proxy.example:8080", Some("ada")).unwrap();
+        assert_eq!(
+            split_credentials(&combined),
+            Ok(Some((
+                "http://proxy.example:8080".into(),
+                Some("ada".into())
+            )))
+        );
+
+        let pass_only = ProxyAuth::from_raw_pair("", "tok:1@2").unwrap();
+        assert_eq!(pass_only.username(), "");
+        let combined =
+            combine_credentials("http://proxy.example:8080", Some(pass_only.as_str())).unwrap();
+        assert_eq!(
+            split_credentials(&combined),
+            Ok(Some((
+                "http://proxy.example:8080".into(),
+                Some(pass_only.as_str().into())
+            )))
+        );
+
+        assert_eq!(ProxyAuth::from_raw_pair("", ""), None);
+        assert_eq!(
+            combine_credentials("", Some("ada:secret")),
+            Ok(String::new())
+        );
+        assert_eq!(
+            combine_credentials("http://proxy.example:8080", None),
+            Ok("http://proxy.example:8080".into())
+        );
+        // Unencoded `@` in auth that tries to hijack the host is rejected.
+        assert!(
+            combine_credentials("http://proxy.example:8080", Some("a@evil.example:80")).is_err()
+        );
+    }
+
+    #[test]
+    fn mask_url_and_same_host_and_preserving_auth() {
+        assert_eq!(
+            mask_url("http://proxy.example:8080", true),
+            "http://••••@proxy.example:8080"
+        );
+        assert_eq!(
+            mask_url("http://proxy.example:8080", false),
+            "http://proxy.example:8080"
+        );
+        assert_eq!(mask_url("", true), "");
+
+        assert!(same_host(
+            "http://proxy.example:8080",
+            "https://PROXY.EXAMPLE:8443"
+        ));
+        assert!(same_host(
+            "http://ada:secret@proxy.example:8080",
+            "http://proxy.example:9090"
+        ));
+        assert!(!same_host(
+            "http://proxy.example:8080",
+            "http://other.example:8080"
+        ));
+        assert!(!same_host("", "http://proxy.example:8080"));
+
+        let _lock = CUSTOM_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let _reset = CustomReset;
+
+        set_custom("http://ada%40corp:s3cret@proxy.example:8080").unwrap();
+        assert_eq!(custom_username().as_deref(), Some("ada@corp"));
+
+        // Changing port on the same host preserves credentials without exposing the password.
+        let p = set_custom_preserving_auth("https://proxy.example:8443")
+            .unwrap()
+            .unwrap();
+        assert!(p.has_auth());
+        assert_eq!(p.to_string(), "https://proxy.example:8443");
+        assert_eq!(custom_username().as_deref(), Some("ada@corp"));
+
+        // Switching to a different host does not carry credentials over.
+        let p = set_custom_preserving_auth("socks5://127.0.0.1:1080")
+            .unwrap()
+            .unwrap();
+        assert!(!p.has_auth());
+        assert_eq!(custom_username(), None);
+
+        clear_custom();
+        assert_eq!(custom(), None);
     }
 
     mod prop_tests {

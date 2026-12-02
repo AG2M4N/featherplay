@@ -214,7 +214,7 @@ pub fn set_lyrics_romanization(ctx: &Ctx, on: bool) {
     }
 }
 
-/// Whether songs heard go in the play record ("Keep listening stats").
+/// Whether songs heard go in the play record ("Listening stats").
 pub fn keep_listening_stats() -> bool {
     SETTINGS.with(|s| s.borrow().keep_listening_stats)
 }
@@ -326,7 +326,8 @@ pub fn card_size() -> CardSize {
     SETTINGS.with(|s| s.borrow().card_size)
 }
 
-/// Whether in-app frosted glass (and Acrylic on popups when Background is Solid) is enabled.
+/// Whether in-app frosted glass (and Windows transient Acrylic on floating popups when
+/// Background is Solid) is enabled.
 pub fn frosted_glass() -> bool {
     SETTINGS.with(|s| s.borrow().frosted_glass)
 }
@@ -476,6 +477,10 @@ pub fn init(ctx: &Rc<Ctx>) {
     data.on_discord_custom_app_id_entered(move |text| discord_custom_app_id_entered(&c, &text));
     let c = ctx.clone();
     data.on_proxy_entered(move |text| proxy_entered(&c, &text));
+    let c = ctx.clone();
+    data.on_proxy_auth_entered(move |user, pass| proxy_auth_entered(&c, &user, &pass));
+    let c = ctx.clone();
+    data.on_proxy_auth_cleared(move || proxy_auth_cleared(&c));
     let c = ctx.clone();
     data.on_local_api_port_entered(move |text| local_api_port_entered(&c, &text));
     data.on_local_api_copy(copy_api_token);
@@ -740,9 +745,26 @@ fn show(ctx: &Ctx) {
     data.set_play_history(s.play_history);
     data.set_check_for_updates(s.check_for_updates);
     data.set_install_updates(s.install_updates);
-    data.set_proxy(s.proxy.as_str().into());
-    data.set_proxy_input(s.proxy.as_str().into());
+    let clean_proxy = featherplay_proxy::split_credentials(&s.proxy)
+        .ok()
+        .flatten()
+        .map(|(clean, _)| clean)
+        .unwrap_or_default();
+    let has_auth =
+        !clean_proxy.is_empty() && featherplay_proxy::custom().is_some_and(|p| p.has_auth());
+    let username = if has_auth {
+        featherplay_proxy::custom_username().unwrap_or_default()
+    } else {
+        String::new()
+    };
+    data.set_proxy(clean_proxy.as_str().into());
+    data.set_proxy_input(clean_proxy.as_str().into());
     data.set_proxy_error("".into());
+    data.set_proxy_has_auth(has_auth);
+    data.set_proxy_username(username.as_str().into());
+    data.set_proxy_username_input(username.as_str().into());
+    data.set_proxy_password_input("".into());
+    data.set_proxy_auth_error("".into());
     data.set_dns_over_https(s.dns_over_https);
     // A proxy looks the names up itself: the setting does nothing then.
     data.set_youtube_proxied(featherplay_proxy::for_url(featherplay_proxy::YOUTUBE).is_some());
@@ -787,21 +809,137 @@ fn proxy_entered(ctx: &Ctx, text: &str) {
     let Some(ui) = ctx.window() else { return };
     let data = ui.global::<SettingsData>();
     let trimmed = text.trim().to_string();
-    match featherplay_proxy::set_custom(&trimmed) {
-        Ok(_) => {
+    match featherplay_proxy::split_credentials(&trimmed) {
+        Ok(None) => {
+            featherplay_proxy::clear_custom();
             data.set_proxy_error("".into());
-            data.set_proxy(trimmed.as_str().into());
-            data.set_proxy_input(trimmed.as_str().into());
+            data.set_proxy("".into());
+            data.set_proxy_input("".into());
+            data.set_proxy_has_auth(false);
+            data.set_proxy_username("".into());
+            data.set_proxy_username_input("".into());
+            data.set_proxy_password_input("".into());
+            data.set_proxy_auth_error("".into());
             data.set_youtube_proxied(
                 featherplay_proxy::for_url(featherplay_proxy::YOUTUBE).is_some(),
             );
-            commit(ctx, Change::Proxy(trimmed));
+            commit(ctx, Change::Proxy(String::new()));
+        }
+        Ok(Some((clean, Some(auth)))) => {
+            match featherplay_proxy::combine_credentials(&clean, Some(&auth))
+                .and_then(|combined| featherplay_proxy::set_custom(&combined))
+            {
+                Ok(_) => {
+                    let username = featherplay_proxy::credentials_username(&auth);
+                    data.set_proxy_error("".into());
+                    data.set_proxy(clean.as_str().into());
+                    data.set_proxy_input(clean.as_str().into());
+                    data.set_proxy_has_auth(true);
+                    data.set_proxy_username(username.as_str().into());
+                    data.set_proxy_username_input(username.as_str().into());
+                    data.set_proxy_password_input("".into());
+                    data.set_proxy_auth_error("".into());
+                    data.set_youtube_proxied(
+                        featherplay_proxy::for_url(featherplay_proxy::YOUTUBE).is_some(),
+                    );
+                    commit(ctx, Change::Proxy(trimmed));
+                }
+                Err(err) => {
+                    data.set_proxy_error(err.into());
+                    search::refresh(&ui);
+                }
+            }
+        }
+        Ok(Some((clean, None))) => {
+            let prev = SETTINGS.with(|s| s.borrow().proxy.clone());
+            let keep_auth =
+                data.get_proxy_has_auth() && featherplay_proxy::same_host(&prev, &clean);
+            let applied = if keep_auth {
+                featherplay_proxy::set_custom_preserving_auth(&clean)
+            } else {
+                featherplay_proxy::set_custom(&clean)
+            };
+            match applied {
+                Ok(_) => {
+                    data.set_proxy_error("".into());
+                    data.set_proxy(clean.as_str().into());
+                    data.set_proxy_input(clean.as_str().into());
+                    if !keep_auth {
+                        data.set_proxy_has_auth(false);
+                        data.set_proxy_username("".into());
+                        data.set_proxy_username_input("".into());
+                        data.set_proxy_password_input("".into());
+                        data.set_proxy_auth_error("".into());
+                    }
+                    data.set_youtube_proxied(
+                        featherplay_proxy::for_url(featherplay_proxy::YOUTUBE).is_some(),
+                    );
+                    commit(ctx, Change::Proxy(clean));
+                }
+                Err(err) => {
+                    data.set_proxy_error(err.into());
+                    search::refresh(&ui);
+                }
+            }
         }
         Err(err) => {
             data.set_proxy_error(err.into());
             search::refresh(&ui);
         }
     }
+}
+
+fn proxy_auth_entered(ctx: &Ctx, username: &str, password: &str) {
+    let Some(ui) = ctx.window() else { return };
+    let data = ui.global::<SettingsData>();
+    let clean = SETTINGS.with(|s| s.borrow().proxy.clone());
+    if clean.is_empty() {
+        return;
+    }
+    let username = username.trim();
+    let Some(auth) = featherplay_proxy::ProxyAuth::from_raw_pair(username, password) else {
+        data.set_proxy_auth_error(
+            tr!("Enter a username or password, or click Remove to clear saved credentials.").into(),
+        );
+        search::refresh(&ui);
+        return;
+    };
+    match featherplay_proxy::combine_credentials(&clean, Some(auth.as_str()))
+        .and_then(|combined| featherplay_proxy::set_custom(&combined))
+    {
+        Ok(_) => {
+            let shown_user = auth.username();
+            data.set_proxy_auth_error("".into());
+            data.set_proxy_has_auth(true);
+            data.set_proxy_username(shown_user.as_str().into());
+            data.set_proxy_username_input(shown_user.as_str().into());
+            data.set_proxy_password_input("".into());
+            data.set_youtube_proxied(
+                featherplay_proxy::for_url(featherplay_proxy::YOUTUBE).is_some(),
+            );
+            commit(ctx, Change::ProxyAuth(Some(auth)));
+        }
+        Err(err) => {
+            data.set_proxy_auth_error(err.into());
+            search::refresh(&ui);
+        }
+    }
+}
+
+fn proxy_auth_cleared(ctx: &Ctx) {
+    let Some(ui) = ctx.window() else { return };
+    let data = ui.global::<SettingsData>();
+    let clean = SETTINGS.with(|s| s.borrow().proxy.clone());
+    if !clean.is_empty() {
+        let _ = featherplay_proxy::set_custom(&clean);
+    }
+    data.set_proxy_auth_error("".into());
+    data.set_proxy_has_auth(false);
+    data.set_proxy_username("".into());
+    data.set_proxy_username_input("".into());
+    data.set_proxy_password_input("".into());
+    data.set_youtube_proxied(featherplay_proxy::for_url(featherplay_proxy::YOUTUBE).is_some());
+    commit(ctx, Change::ProxyAuth(None));
 }
 
 fn toggled(ctx: &Rc<Ctx>, key: SettingKey, on: bool) {

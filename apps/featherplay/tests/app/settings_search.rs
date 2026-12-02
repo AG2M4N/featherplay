@@ -513,11 +513,50 @@ fn search_finds_proxy_and_proxy_setting_updates_youtube_proxied() {
     assert_eq!(data.get_proxy_error(), "");
     assert_eq!(data.get_proxy(), "socks5://127.0.0.1:1080");
     assert_eq!(data.get_proxy_input(), "socks5://127.0.0.1:1080");
+    assert!(!data.get_proxy_has_auth());
     assert!(data.get_youtube_proxied());
+
+    // Saving credentials via the masked credentials row never leaves the password in UI state.
+    data.invoke_proxy_auth_entered("ada".into(), "s3cret@1".into());
+    assert_eq!(data.get_proxy_auth_error(), "");
+    assert!(data.get_proxy_has_auth());
+    assert_eq!(data.get_proxy_username(), "ada");
+    assert_eq!(data.get_proxy_username_input(), "ada");
+    assert_eq!(data.get_proxy_password_input(), "");
+    assert_eq!(data.get_proxy(), "socks5://127.0.0.1:1080");
+    assert!(!data.get_proxy_input().contains("s3cret"));
+    assert!(featherplay_proxy::custom().unwrap().has_auth());
+
+    // Pasting user:pass@ into the Proxy field splits credentials out of the address field.
+    data.invoke_proxy_entered("http://bob:hunter2@proxy.example:8080".into());
+    assert_eq!(data.get_proxy_error(), "");
+    assert_eq!(data.get_proxy(), "http://proxy.example:8080");
+    assert_eq!(data.get_proxy_input(), "http://proxy.example:8080");
+    assert!(!data.get_proxy_input().contains("hunter2"));
+    assert!(data.get_proxy_has_auth());
+    assert_eq!(data.get_proxy_username(), "bob");
+    assert_eq!(data.get_proxy_password_input(), "");
+    assert!(featherplay_proxy::custom().unwrap().has_auth());
+
+    // Changing port on the same host keeps credentials attached.
+    data.invoke_proxy_entered("https://proxy.example:8443".into());
+    assert_eq!(data.get_proxy(), "https://proxy.example:8443");
+    assert!(data.get_proxy_has_auth());
+    assert_eq!(data.get_proxy_username(), "bob");
+    assert!(featherplay_proxy::custom().unwrap().has_auth());
+
+    // Removing credentials keeps the proxy address.
+    data.invoke_proxy_auth_cleared();
+    assert!(!data.get_proxy_has_auth());
+    assert_eq!(data.get_proxy_username(), "");
+    assert_eq!(data.get_proxy_password_input(), "");
+    assert_eq!(data.get_proxy(), "https://proxy.example:8443");
+    assert!(!featherplay_proxy::custom().unwrap().has_auth());
 
     data.invoke_proxy_entered("".into());
     assert_eq!(data.get_proxy_error(), "");
     assert_eq!(data.get_proxy(), "");
     assert_eq!(data.get_proxy_input(), "");
-    let _ = featherplay_proxy::set_custom("");
+    assert!(!data.get_proxy_has_auth());
+    featherplay_proxy::clear_custom();
 }

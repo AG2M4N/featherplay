@@ -760,6 +760,9 @@ mod tests {
                 "https",
                 Some("http://c.corp:3128"),
             ),
+            // A script's `PROXY host` without a port means port 80.
+            ("bare.corp", "https", Some("http://bare.corp:80")),
+            ("https=bare.corp", "https", Some("http://bare.corp:80")),
             ("socks=s.corp:1080", "https", None),
             ("DIRECT;a.corp:8080", "https", None),
             ("", "https", None),

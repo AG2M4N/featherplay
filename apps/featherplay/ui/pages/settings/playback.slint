@@ -148,7 +148,7 @@ export component PlaybackSection inherits Group {
             label: @tr("Proxy");
             search: SettingId.proxy;
             detail: SettingsData.proxy-error != "" ? SettingsData.proxy-error
-                : @tr("Route requests through an http://, https://, or socks5:// proxy (e.g. socks5://127.0.0.1:1080). Leave blank to use your system proxy.");
+                : @tr("Route requests through an HTTP, HTTPS, SOCKS4 or SOCKS5 proxy, e.g. socks5://127.0.0.1:1080 or just 127.0.0.1:1080. Leave blank to use your system proxy.");
             detail-error: SettingsData.proxy-error != "";
             Field {
                 min-width: 140px;
@@ -181,6 +181,78 @@ export component PlaybackSection inherits Group {
                     accessible-label: @tr("Clear proxy");
                     enabled: SettingsData.proxy != "" || SettingsData.proxy-input != "";
                     clicked => { SettingsData.proxy-entered(""); }
+                }
+            }
+        }
+        if SettingsData.proxy != "": SettingRow {
+            label: @tr("Proxy credentials");
+            search: SettingId.proxy-credentials;
+            detail: SettingsData.proxy-auth-error != "" ? SettingsData.proxy-auth-error
+                : SettingsData.on-windows ? @tr("Optional username and password for this proxy, kept in Windows Credential Manager.")
+                : @tr("Optional username and password for this proxy, kept in your keyring.");
+            detail-error: SettingsData.proxy-auth-error != "";
+            Field {
+                min-width: 96px;
+                preferred-width: 132px;
+                max-width: 150px;
+                horizontal-stretch: 1;
+                text <=> SettingsData.proxy-username-input;
+                label: @tr("Proxy username");
+                placeholder: @tr("Username");
+                commit-on-blur: false;
+                edited => { SettingsData.proxy-auth-error = ""; }
+                committed(_) => {
+                    SettingsData.proxy-auth-entered(
+                        SettingsData.proxy-username-input,
+                        SettingsData.proxy-password-input,
+                    );
+                }
+            }
+            Field {
+                min-width: 96px;
+                preferred-width: 132px;
+                max-width: 150px;
+                horizontal-stretch: 1;
+                input-type: InputType.password;
+                text <=> SettingsData.proxy-password-input;
+                label: @tr("Proxy password");
+                placeholder: SettingsData.proxy-has-auth ? @tr("Saved") : @tr("Password");
+                commit-on-blur: false;
+                edited => { SettingsData.proxy-auth-error = ""; }
+                committed(_) => {
+                    SettingsData.proxy-auth-entered(
+                        SettingsData.proxy-username-input,
+                        SettingsData.proxy-password-input,
+                    );
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Pill {
+                    height: 32px;
+                    label: @tr("Save");
+                    accessible-label: @tr("Save proxy credentials");
+                    enabled: SettingsData.proxy-password-input != ""
+                        || (SettingsData.proxy-username-input != "" && SettingsData.proxy-username-input != SettingsData.proxy-username);
+                    solid: self.enabled;
+                    clicked => {
+                        SettingsData.proxy-auth-entered(
+                            SettingsData.proxy-username-input,
+                            SettingsData.proxy-password-input,
+                        );
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Pill {
+                    height: 32px;
+                    label: @tr("Remove");
+                    accessible-label: @tr("Remove proxy credentials");
+                    enabled: SettingsData.proxy-has-auth
+                        || SettingsData.proxy-username-input != ""
+                        || SettingsData.proxy-password-input != "";
+                    clicked => { SettingsData.proxy-auth-cleared(); }
                 }
             }
         }
