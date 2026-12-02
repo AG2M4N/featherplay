@@ -514,6 +514,7 @@ component LyricLine inherits Rectangle {
     property <float> glow-k: root.on-screen ? root.glow-active * root.reveal : 0;
     property <color> glow-color: Theme.lyric-glow;
     property <length> glow-sigma: Theme.dark ? 8.5px : 5.0px;
+    property <length> halo: LyricsData.effects ? 12px : 0px;
     accessible-role: button;
     accessible-enabled: root.live;
     accessible-label: root.text
@@ -532,11 +533,13 @@ component LyricLine inherits Rectangle {
         }
         // Group text blur wrapper for depth-of-field on inactive lines (0×0 sentinel with
         // `border-radius: 0px`, zero-cost passthrough on the active line where `dof-blur == 0px`).
+        // Its room for the blur's halo only with the effects on: without, it widened every
+        // line's repaint by the halo (2026-12-02).
         Rectangle {
-            x: -12px;
-            y: -12px;
-            width: parent.width + 24px;
-            height: parent.height + 24px;
+            x: -root.halo;
+            y: -root.halo;
+            width: parent.width + 2 * root.halo;
+            height: parent.height + 2 * root.halo;
             opacity: root.dof-blur > 0px ? root.reveal * 0.9999 : 1.0;
             Rectangle {
                 width: 0px;
@@ -552,10 +555,10 @@ component LyricLine inherits Rectangle {
             // 400, then the English in 600, both at `LyricsData.extra-size`, `s1` apart. While the
             // English is on its way (`waiting`), a bar holds its place, so nothing jumps when it lands.
             lay := VerticalLayout {
-                x: 12px;
-                y: 12px;
-                width: parent.width - 24px;
-                height: parent.height - 24px;
+                x: root.halo;
+                y: root.halo;
+                width: parent.width - 2 * root.halo;
+                height: parent.height - 2 * root.halo;
                 padding-left: Theme.s3;
                 padding-right: Theme.s3;
                 // A sixth of the type above and below: the lines keep their spacing at any size.
@@ -1353,8 +1356,9 @@ export component LyricsView inherits Rectangle {
     property <length> box-w: root.card ? root.width - 2 * Theme.s4 : root.width;
     property <length> box-h: root.card ? root.list-h - Theme.s2 : root.list-h;
     // Horizontal clip breathing room in the full view so the active line's ±32 px glow halo
-    // never clips against `body` while text stays at the exact same X coordinate.
-    property <length> bleed: root.card ? 0px : 32px;
+    // never clips against `body` while text stays at the exact same X coordinate. Only with
+    // the effects on: there's no glow without them, and it widened the view's repaints.
+    property <length> bleed: root.card || !LyricsData.effects ? 0px : 32px;
     property <bool> moving: LyricsData.has-lines;
     // No lines to show (none found, a failed lookup, nothing playing): the side tab says why
     // (`NoLyrics`); the full view shows then only for a song the user chose no lyrics for
