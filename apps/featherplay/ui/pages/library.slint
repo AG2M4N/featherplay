@@ -4,13 +4,86 @@
 // the library is the account's: the page asks to sign in instead. The Playlists tab has New
 // playlist at the chips' end.
 import { ListView } from "../list_view.slint";
-import { Theme, Icons } from "../theme.slint";
-import { TrackRow, CardItem, PageTitle, RowsShown, ShownRows, SongList, Pill } from "../parts.slint";
+import { Theme, Icons, Curves } from "../theme.slint";
+import { TrackRow, CardItem, Icon, PageTitle, RowsShown, ShownRows, SongList, Pill } from "../parts.slint";
+import { BarTip } from "../bar_tip.slint";
 import { PlaylistMenu } from "../playlist_menu.slint";
 import { Nav, PageKind } from "../nav.slint";
 import { SongMenu } from "../song_menu.slint";
 import { SidebarData } from "../sidebar.slint";
 import { SongListRow, CardGrid, Chips, SkeletonList, SkeletonGrid, ErrorState, EmptyState, AccountGate, FadeIn, Open } from "content.slint";
+import { SettingsData } from "settings/data.slint";
+
+// Compact / Standard / Large density control on Library's card-grid tabs (Playlists, Albums,
+// Artists). Matches Settings' recessed `Segmented` capsule at the chips' 36 px height, with
+// 3×3 / 2×2 / 2×1 grid glyphs and tooltips below each segment.
+component CardDensity inherits Rectangle {
+    in property <int> active;
+    callback selected(int);
+    property <float> at: root.active;
+    animate at { duration: Theme.t-morph; easing: Curves.glide; }
+    width: 106px;
+    height: 36px;
+    Rectangle {
+        border-radius: self.height / 2;
+        background: Theme.see-through ? Theme.pick(#0000002B, #0000000B) : Theme.pick(#00000038, #0000000C);
+        border-width: 1px;
+        border-color: Theme.pick(#FFFFFF0D, #0000000F);
+        Rectangle {
+            x: 3px + root.at * 34px;
+            y: 3px;
+            width: 32px;
+            height: 30px;
+            border-radius: self.height / 2;
+            background: Theme.pick(#FFFFFF24, #FFFFFF);
+            border-width: 1px;
+            border-color: Theme.pick(#FFFFFF1C, #00000014);
+        }
+        for i in 3: Rectangle {
+            property <bool> on: i == root.active;
+            property <string> name: i == 0 ? @tr("card size" => "Compact") : (i == 1 ? @tr("card size" => "Standard") : @tr("card size" => "Large"));
+            property <string> glyph: i == 0 ? Icons.grid-compact : (i == 1 ? Icons.grid-standard : Icons.grid-large);
+            x: 3px + i * 34px;
+            y: 3px;
+            width: 32px;
+            height: 30px;
+            border-radius: self.height / 2;
+            background: self.on
+                ? (ta.pressed ? Theme.pick(#00000018, #0000000C) : transparent)
+                : (ta.pressed ? Theme.pick(#FFFFFF16, #00000014) : ta.has-hover ? Theme.pick(#FFFFFF0B, #00000008) : transparent);
+            transform-scale: ta.pressed ? Theme.press-scale : 1.0;
+            accessible-role: tab;
+            accessible-label: self.name;
+            accessible-item-selected: self.on;
+            accessible-action-default => { root.selected(i); }
+            animate background { duration: Theme.t-hover; }
+            animate transform-scale {
+                duration: ta.pressed ? Theme.t-press : Theme.t-release;
+                easing: ta.pressed ? Curves.ease-out : Curves.release;
+            }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    tip.dismiss();
+                    root.selected(i);
+                }
+            }
+            Icon {
+                width: 16px;
+                height: 16px;
+                commands: parent.glyph;
+                stroke: parent.on ? Theme.text1 : (ta.has-hover ? Theme.text1.mix(Theme.text2, 0.4) : Theme.text2);
+                stroke-width: 1.5px;
+                animate stroke { duration: Theme.t-hover; }
+            }
+            tip := BarTip {
+                over: ta.has-hover;
+                name: parent.name;
+                under: true;
+            }
+        }
+    }
+}
 
 export global LibraryData {
     in property <bool> loading;
@@ -44,10 +117,14 @@ export component LibraryPage inherits Rectangle {
         text: @tr("Library");
     }
     property <bool> new-pill: root.account && LibraryData.tab == 1;
+    // Card size capsule on the grid tabs; tucked away when the page is too narrow for it
+    // beside the chips (and New playlist on Playlists).
+    property <length> density-w: 106px;
+    property <bool> show-density: root.account && LibraryData.tab != 0 && root.width >= (root.new-pill ? 560px : 440px);
     if root.account: Chips {
         x: root.pad;
         y: Theme.page-top + 48px + Theme.s4;
-        width: parent.width - 2 * root.pad - (root.new-pill ? new-playlist.width + Theme.s2 : 0px);
+        width: parent.width - 2 * root.pad - (root.new-pill ? new-playlist.width + Theme.s2 : 0px) - (root.show-density ? root.density-w + Theme.s2 : 0px);
         labels: [@tr("Liked"), @tr("Playlists"), @tr("Albums"), @tr("Artists")];
         active: LibraryData.tab;
         selected(i) => { Nav.open-library(i); }
@@ -140,5 +217,12 @@ export component LibraryPage inherits Rectangle {
                 play(it) => { LibraryData.play-card(it); }
             }
         }
+    }
+    // Drawn after the list container so its hover tooltips float cleanly over the grid.
+    if root.show-density: CardDensity {
+        x: parent.width - root.pad - self.width - (root.new-pill ? new-playlist.width + Theme.s2 : 0px);
+        y: Theme.page-top + 48px + Theme.s4;
+        active: Theme.card-size;
+        selected(i) => { SettingsData.pick-card-size(i); }
     }
 }

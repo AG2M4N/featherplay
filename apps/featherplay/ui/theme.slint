@@ -513,6 +513,9 @@ export global Theme {
     out property <int> cards-per-row: 5;
     out property <length> card-gap: 20px;
     out property <length> card-text-gap: 8px;
+    // Card size in vertical grids (Settings › Window, and Library's tabs): 0 Compact, 1 Standard,
+    // 2 Large.
+    in-out property <int> card-size: 1;
 
     // Motion follows user actions only, then stops. Durations:
     out property <duration> t-hover: fading && !switching ? 100ms : 0ms;      // hover/press colour
@@ -638,4 +641,9 @@ export global Icons {
     out property <string> reload: "M18.5 12 A6.5 6.5 0 1 1 16.5 7.3 M17 4.5 V8 H13.5";
     // A single note: the placeholder on empty covers.
     out property <string> note: "M11.5 17 V4.5 C13 6.5 17 6.5 17.5 10.5 M11.5 17 a2.5 2.5 0 1 1 -5 0 a2.5 2.5 0 1 1 5 0 Z";
+    // Card grid densities (Library's header row): 3×3 (Compact), 2×2 (Standard), 2×1 (Large),
+    // sharing the same outer 15 px rounded box on the 24 px stroke grid.
+    out property <string> grid-compact: "M6 4.5 H18 A1.5 1.5 0 0 1 19.5 6 V18 A1.5 1.5 0 0 1 18 19.5 H6 A1.5 1.5 0 0 1 4.5 18 V6 A1.5 1.5 0 0 1 6 4.5 Z M9.5 4.5 V19.5 M14.5 4.5 V19.5 M4.5 9.5 H19.5 M4.5 14.5 H19.5";
+    out property <string> grid-standard: "M6 4.5 H18 A1.5 1.5 0 0 1 19.5 6 V18 A1.5 1.5 0 0 1 18 19.5 H6 A1.5 1.5 0 0 1 4.5 18 V6 A1.5 1.5 0 0 1 6 4.5 Z M12 4.5 V19.5 M4.5 12 H19.5";
+    out property <string> grid-large: "M6 4.5 H18 A1.5 1.5 0 0 1 19.5 6 V18 A1.5 1.5 0 0 1 18 19.5 H6 A1.5 1.5 0 0 1 4.5 18 V6 A1.5 1.5 0 0 1 6 4.5 Z M12 4.5 V19.5";
 }

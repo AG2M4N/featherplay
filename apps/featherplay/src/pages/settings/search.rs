@@ -76,7 +76,13 @@ fn topic(id: SettingId) -> usize {
         | S::StartMinimised
         | S::CloseAction
         | S::TrayClickOpensWindow => 17,
-        S::Appearance | S::TitleBar | S::Backdrop | S::FrostedGlass | S::Language | S::Accent => 18,
+        S::Appearance
+        | S::TitleBar
+        | S::Backdrop
+        | S::FrostedGlass
+        | S::CardSize
+        | S::Language
+        | S::Accent => 18,
         S::DrawWith => 19,
         S::Notifications | S::Tooltips | S::SettingsInSuggestions => 20,
         S::Shortcuts | S::Hotkeys | S::QuickSearch => 21,
@@ -607,6 +613,17 @@ fn table() -> Vec<Row> {
             tr!("search keywords" => "blur, glass, translucent, translucency, Acrylic, backdrop, GPU, effects"),
         ),
         row(
+            SettingId::CardSize,
+            6,
+            tr!("Card size"),
+            &[
+                tr!("card size" => "Compact"),
+                tr!("card size" => "Standard"),
+                tr!("card size" => "Large"),
+            ],
+            tr!("search keywords" => "card size, grid, density, zoom, compact, large, library, albums, playlists"),
+        ),
+        row(
             SettingId::Language,
             6,
             tr!("Language"),
@@ -1059,6 +1076,7 @@ impl View {
             S::FrostedGlass => tr!(
                 "Translucent blur on the player bar, menus, toasts, mini player and quick search."
             ),
+            S::CardSize => tr!("How large cards are in Library, Search and discographies."),
             S::Language if win => tr!(
                 "System follows Windows' display language when featherplay has it, and English otherwise."
             ),

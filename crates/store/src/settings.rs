@@ -250,6 +250,10 @@ pub struct Settings {
     /// default) or Large. A value this build doesn't know loads as Medium.
     #[serde(deserialize_with = "lenient")]
     pub lyrics_size: LyricsSize,
+    /// The size of cards in grids (Settings > Window, and Library's tabs): Compact, Standard
+    /// (the default) or Large. A value this build doesn't know loads as Standard.
+    #[serde(deserialize_with = "lenient")]
+    pub card_size: CardSize,
     /// Where the main window was left (`[main_window]`), saved as it's moved, resized,
     /// maximised and closed. `None` (the first run, a file from before 0.4.1, or a table
     /// this build can't read) opens it at its own size where the desktop puts it.
@@ -270,6 +274,21 @@ pub enum LyricsSize {
 impl LyricsSize {
     /// Every size, smallest first, as Settings and the menu show them.
     pub const ALL: [LyricsSize; 3] = [LyricsSize::Small, LyricsSize::Medium, LyricsSize::Large];
+}
+
+/// How large cards are in grids (`Settings::card_size`): Library, Search and Discography.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CardSize {
+    Compact,
+    #[default]
+    Standard,
+    Large,
+}
+
+impl CardSize {
+    /// Every size, smallest first, as Settings and Library show them.
+    pub const ALL: [CardSize; 3] = [CardSize::Compact, CardSize::Standard, CardSize::Large];
 }
 
 /// The Equalizer setting: off, one of three presets, or the user's own bands.
@@ -548,6 +567,7 @@ impl Default for Settings {
             shortcut_suggestions: true,
             keep_listening_stats: true,
             lyrics_size: LyricsSize::Medium,
+            card_size: CardSize::Standard,
             main_window: None,
         }
     }
@@ -989,5 +1009,32 @@ mod tests {
         let dbg = format!("{o:?}");
         assert!(!dbg.contains("123456789012345678"), "{dbg}");
         assert!(dbg.contains("<custom>"), "{dbg}");
+    }
+
+    #[test]
+    fn card_size_defaults_roundtrips_and_falls_back_leniently() {
+        assert_eq!(CardSize::default(), CardSize::Standard);
+        assert_eq!(Settings::default().card_size, CardSize::Standard);
+
+        for (text, want) in [
+            ("compact", CardSize::Compact),
+            ("standard", CardSize::Standard),
+            ("large", CardSize::Large),
+        ] {
+            let s: Settings = toml::from_str(&format!("card_size = \"{text}\"\n")).unwrap();
+            assert_eq!(s.card_size, want);
+            let encoded = toml::to_string(&s).unwrap();
+            assert!(
+                encoded.contains(&format!("card_size = \"{text}\"")),
+                "{encoded}"
+            );
+        }
+
+        for bad in ["\"tiny\"", "\"Standard\"", "2", "true"] {
+            let s: Settings =
+                toml::from_str(&format!("volume = 0.5\ncard_size = {bad}\n")).unwrap();
+            assert_eq!(s.card_size, CardSize::Standard, "{bad}");
+            assert_eq!(s.volume, 0.5);
+        }
     }
 }

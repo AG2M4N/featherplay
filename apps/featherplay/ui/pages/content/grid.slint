@@ -21,6 +21,17 @@ export global Grid {
     public pure function card(width: length, per-row: int) -> length {
         return floor((width - (per-row - 1) * Theme.card-gap) / per-row / 1px) * 1px;
     }
+    // Vertical grids (`CardGrid`, `SkeletonGrid`): responsive column counts for the user's
+    // Card size (0 Compact, 1 Standard, 2 Large). Horizontal shelves keep `per-row` and `card`.
+    public pure function grid-gap(size: int) -> length {
+        return size == 0 ? 16px : Theme.card-gap;
+    }
+    public pure function grid-per-row(width: length, size: int) -> int {
+        return max(2, floor((width + self.grid-gap(size)) / ((size == 0 ? 134px : (size == 2 ? 220px : 176px)) + self.grid-gap(size))));
+    }
+    public pure function grid-card(width: length, per-row: int, gap: length) -> length {
+        return floor((width - (per-row - 1) * gap) / per-row / 1px) * 1px;
+    }
     // `cards` in lines of `per-row`, each line a model of its own (src/pages/grid.rs), so a
     // card set (its cover in) reaches that card only.
     pure callback lines(cards: [CardItem], per-row: int) -> [CardLine];
@@ -43,22 +54,24 @@ export component CardGrid inherits Rectangle {
     // and how many it holds (the discography asks for their covers then).
     callback line-shown(int, int);
     property <length> inner: root.width - 2 * root.pad;
-    property <int> per-row: Grid.per-row(root.inner);
-    property <length> card: Grid.card(root.inner, root.per-row);
-    property <length> line-h: root.card + Theme.card-text-gap + 40px + Theme.s6;
+    property <length> gap: Grid.grid-gap(Theme.card-size);
+    property <length> row-gap: Theme.card-size == 0 ? Theme.s5 : Theme.s6;
+    property <int> per-row: Grid.grid-per-row(root.inner, Theme.card-size);
+    property <length> card: Grid.grid-card(root.inner, root.per-row, root.gap);
+    property <length> line-h: root.card + Theme.card-text-gap + 40px + root.row-gap;
     // Each card is its line's own data, not read out of `items` by index: a model read by
     // index is one dependency for all of it, so a cover handed to one card repainted them all.
     property <[CardLine]> lines: Grid.lines(root.items, root.per-row);
     ListView {
         for line[r] in root.lines: Rectangle {
             // The last line leaves room to scroll past the floating bar.
-            height: (r == 0 ? root.top : 0px) + root.line-h + (r == root.lines.length - 1 ? Theme.page-end - Theme.s6 : 0px);
+            height: (r == 0 ? root.top : 0px) + root.line-h + (r == root.lines.length - 1 ? Theme.page-end - root.row-gap : 0px);
             init => { root.line-shown(line.first, line.cards.length); }
             for it[c] in line.cards: Rectangle {
-                x: root.pad + c * (root.card + Theme.card-gap);
+                x: root.pad + c * (root.card + root.gap);
                 y: r == 0 ? root.top : 0px;
                 width: root.card;
-                height: root.line-h - Theme.s6;
+                height: root.line-h - root.row-gap;
                 if root.keys: KeyRing {
                     x: 0;
                     y: 0;

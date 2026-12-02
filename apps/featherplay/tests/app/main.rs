@@ -79,6 +79,7 @@ mod bar_total;
 #[cfg(target_os = "linux")]
 mod body_font;
 mod card_hint;
+mod card_size;
 mod card_veil;
 mod close_choice;
 mod content_fade;

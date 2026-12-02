@@ -8,10 +8,11 @@ use featherplay_core::model::{
 use featherplay_core::player::{Input, PlaybackPrefs, Player, Status};
 use featherplay_store::settings::SCHEMA;
 use featherplay_store::{
-    Accent, AccentColour, Backdrop, CloseAction, DesktopLyrics, DiscordOptions, DiscordStatusText,
-    DiscordTime, Equalizer, Hotkeys, Loudness, LyricsSize, Paths, Renderer, Settings, SkipSilence,
-    StreamingQuality, StripPlace, StripSize, ThemeMode, WindowPlace, load_client_version,
-    load_session, save_client_version, save_session, save_session_position, write_atomic,
+    Accent, AccentColour, Backdrop, CardSize, CloseAction, DesktopLyrics, DiscordOptions,
+    DiscordStatusText, DiscordTime, Equalizer, Hotkeys, Loudness, LyricsSize, Paths, Renderer,
+    Settings, SkipSilence, StreamingQuality, StripPlace, StripSize, ThemeMode, WindowPlace,
+    load_client_version, load_session, save_client_version, save_session, save_session_position,
+    write_atomic,
 };
 
 use crate::home::{self, TestHome};
@@ -103,6 +104,7 @@ fn settings_defaults_when_missing() {
             shortcut_suggestions: true,
             keep_listening_stats: true,
             lyrics_size: LyricsSize::Medium,
+            card_size: CardSize::Standard,
             main_window: None,
         }
     );
@@ -214,6 +216,7 @@ fn every_setting_changed() -> Settings {
         shortcut_suggestions: false,
         keep_listening_stats: false,
         lyrics_size: LyricsSize::Large,
+        card_size: CardSize::Compact,
         main_window: Some(WindowPlace {
             width: 1101.33,
             height: 744.67,
@@ -363,6 +366,9 @@ clear_after_minutes = 3"
     }
     for bad in ["\"huge\"", "7", "true"] {
         cases.push((format!("lyrics_size = {bad}"), d()));
+    }
+    for bad in ["\"tiny\"", "\"Standard\"", "2", "true"] {
+        cases.push((format!("card_size = {bad}"), d()));
     }
     for bad in ["\"yes\"", "1", "[true]"] {
         cases.push((format!("start_in_tray = {bad}"), d()));
@@ -547,6 +553,16 @@ fn each_choice_is_spelled_the_same_in_the_file() {
             ..d()
         };
         cases.push((format!("streaming_quality = \"{name}\""), s));
+    }
+    for (name, card_size) in [
+        ("compact", CardSize::Compact),
+        ("standard", CardSize::Standard),
+        ("large", CardSize::Large),
+    ] {
+        cases.push((
+            format!("card_size = \"{name}\""),
+            Settings { card_size, ..d() },
+        ));
     }
     for volume_step in Settings::VOLUME_STEPS {
         let s = Settings { volume_step, ..d() };

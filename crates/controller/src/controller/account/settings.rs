@@ -3,9 +3,9 @@
 
 use featherplay_core::player::Input;
 use featherplay_store::{
-    Accent, AccentColour, Backdrop, CloseAction, DesktopLyrics, DiscordOptions, Equalizer, Hotkeys,
-    Loudness, LyricsSize, Renderer, Settings, SkipSilence, StreamingQuality, ThemeMode,
-    WindowPlace,
+    Accent, AccentColour, Backdrop, CardSize, CloseAction, DesktopLyrics, DiscordOptions,
+    Equalizer, Hotkeys, Loudness, LyricsSize, Renderer, Settings, SkipSilence, StreamingQuality,
+    ThemeMode, WindowPlace,
 };
 
 use super::start_presence;
@@ -134,6 +134,8 @@ pub enum Change {
     Proxy(String),
     /// The lyrics' text size (the window applies it).
     LyricsSize(LyricsSize),
+    /// How large cards are in grids (the window applies it).
+    CardSize(CardSize),
     /// Where the main window was left (the window saves it as it settles and at quit).
     MainWindow(WindowPlace),
     /// The sidebar folded to its icon rail, or unfolded (the window applies it).
@@ -219,6 +221,7 @@ impl Change {
             Change::DnsOverHttps(v) => s.dns_over_https = v,
             Change::Proxy(v) => s.proxy = v,
             Change::LyricsSize(v) => s.lyrics_size = v,
+            Change::CardSize(v) => s.card_size = v,
             Change::MainWindow(v) => s.main_window = Some(v),
             Change::SidebarCollapsed(v) => s.sidebar_collapsed = v,
         }

@@ -218,6 +218,7 @@ export enum SettingId {
     title-bar,
     backdrop,
     frosted-glass,
+    card-size,
     language,
     accent,
     draw-with,
@@ -428,6 +429,8 @@ export global SettingsData {
     in property <bool> transparency-off;
     // Settings › Window › Frosted glass: translucent blur on floating surfaces and popups.
     in-out property <bool> frosted-glass: true;
+    // Settings › Window › Card size: 0 Compact, 1 Standard, 2 Large.
+    in-out property <int> card-size: 1;
     // Draw with: the processor picked (`processor-draws`), or the graphics card; and the
     // graphics card picked but unusable this run, so the processor draws (`drawing-fallback`),
     // with its "Why?" open (`drawing-why`).
@@ -522,6 +525,7 @@ export global SettingsData {
     callback pick-device(int);
     callback pick-appearance(Appearance);
     callback pick-backdrop(int);
+    callback pick-card-size(int);
     // "Open Windows settings" under Background: Windows' Colors page.
     callback open-colour-settings();
     callback pick-language(int);

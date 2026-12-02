@@ -226,12 +226,14 @@ export component SkeletonGrid inherits Skeleton {
     in property <length> pad: Theme.pad-for(root.width);
     in property <length> top: 0px;
     property <length> inner: root.width - 2 * root.pad;
-    property <int> per-row: Grid.per-row(root.inner);
-    property <length> card: Grid.card(root.inner, root.per-row);
-    property <length> line-h: root.card + Theme.card-text-gap + 40px + Theme.s6;
+    property <length> gap: Grid.grid-gap(Theme.card-size);
+    property <length> row-gap: Theme.card-size == 0 ? Theme.s5 : Theme.s6;
+    property <int> per-row: Grid.grid-per-row(root.inner, Theme.card-size);
+    property <length> card: Grid.grid-card(root.inner, root.per-row, root.gap);
+    property <length> line-h: root.card + Theme.card-text-gap + 40px + root.row-gap;
     property <int> lines: max(1, min(3, ceil((root.height - root.top) / root.line-h)));
     for i in root.lines * root.per-row: SkeletonCard {
-        x: root.pad + mod(i, root.per-row) * (root.card + Theme.card-gap);
+        x: root.pad + mod(i, root.per-row) * (root.card + root.gap);
         y: root.top + floor(i / root.per-row) * root.line-h;
         size: root.card;
         round: root.round;

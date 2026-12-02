@@ -24,7 +24,8 @@ use featherplay_core::tr;
 use featherplay_integrations::local_api::Token;
 use featherplay_platform::{Feature, supports};
 use featherplay_store::{
-    Backdrop, CloseAction, DesktopLyrics, Equalizer, Paths, Renderer, Settings, WindowPlace,
+    Backdrop, CardSize, CloseAction, DesktopLyrics, Equalizer, Paths, Renderer, Settings,
+    WindowPlace,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
@@ -83,8 +84,8 @@ use sound::{
 use window::{
     CLOSE_ACTIONS, accent_index, accent_swatches, appearance, close_action_index,
     custom_hex_entered, custom_hue_moved, fill_default_hotkeys, hotkeys_edited,
-    open_colour_settings, pick_accent, pick_backdrop, pick_language, pick_theme, show_custom,
-    show_languages, theme_mode,
+    open_colour_settings, pick_accent, pick_backdrop, pick_card_size, pick_language, pick_theme,
+    show_card_size, show_custom, show_languages, theme_mode,
 };
 
 /// Shown with `--fixtures`, so snapshots don't depend on the machine.
@@ -320,6 +321,11 @@ pub fn backdrop() -> Backdrop {
     SETTINGS.with(|s| s.borrow().backdrop)
 }
 
+/// The card size in vertical grids (Library, Search, Discography).
+pub fn card_size() -> CardSize {
+    SETTINGS.with(|s| s.borrow().card_size)
+}
+
 /// Whether in-app frosted glass (and Acrylic on popups when Background is Solid) is enabled.
 pub fn frosted_glass() -> bool {
     SETTINGS.with(|s| s.borrow().frosted_glass)
@@ -402,6 +408,8 @@ pub fn init(ctx: &Rc<Ctx>) {
     data.on_pick_appearance(move |a| pick_theme(&c, theme_mode(a)));
     let c = ctx.clone();
     data.on_pick_backdrop(move |i| pick_backdrop(&c, i));
+    let c = ctx.clone();
+    data.on_pick_card_size(move |i| pick_card_size(&c, i));
     let c = ctx.clone();
     data.on_open_colour_settings(move || open_colour_settings(&c));
     let c = ctx.clone();
@@ -624,6 +632,7 @@ fn show_shell(ctx: &Ctx) {
     lyrics_data.set_translation_on(s.lyrics_translation);
     lyrics_data.set_romanization_on(s.lyrics_romanization);
     show_lyrics_size(ctx, s.lyrics_size);
+    show_card_size(ctx, s.card_size);
     data.set_sleep_timer(s.sleep_timer);
     data.set_crossfade(crossfade_index(s.crossfade));
     data.set_close_action(close_action_index(s.close_action));
@@ -695,6 +704,7 @@ fn show(ctx: &Ctx) {
     data.set_system_title_bar(s.system_title_bar);
     data.set_backdrop(crate::backdrop::index(s.backdrop));
     data.set_frosted_glass(s.frosted_glass);
+    show_card_size(ctx, s.card_size);
     data.set_lyrics_effects(s.lyrics_effects);
     data.set_processor_draws(s.renderer == Renderer::Software);
     data.set_drawing_fallback(crate::app::gpu_unavailable());

@@ -468,6 +468,16 @@ export component WindowSection inherits Group {
                 key: SettingKey.frosted-glass;
                 checked: SettingsData.frosted-glass;
             }
+            SettingRow {
+                label: @tr("Card size");
+                search: SettingId.card-size;
+                detail: @tr("How large cards are in Library, Search and discographies.");
+                Segmented {
+                    labels: [@tr("card size" => "Compact"), @tr("card size" => "Standard"), @tr("card size" => "Large")];
+                    active: SettingsData.card-size;
+                    selected(i) => { SettingsData.pick-card-size(i); }
+                }
+            }
             if SettingsData.offer-languages: SettingRow {
                 label: @tr("Language");
                 search: SettingId.language;

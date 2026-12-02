@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use featherplay_core::tr;
 use featherplay_integrations::parse_hotkey;
-use featherplay_store::{Accent, AccentColour, CloseAction, Hotkeys, ThemeMode};
+use featherplay_store::{Accent, AccentColour, CardSize, CloseAction, Hotkeys, ThemeMode};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{SETTINGS, commit};
@@ -37,6 +37,32 @@ pub(super) fn pick_backdrop(ctx: &Ctx, i: i32) {
     if let Some(ui) = ctx.window() {
         ui.global::<SettingsData>().set_backdrop(i);
         crate::backdrop::apply(&ui, ctx.native().as_deref(), b);
+    }
+}
+
+/// Card size's index in `CardSize::ALL`: 0 Compact, 1 Standard, 2 Large.
+pub(super) fn card_size_index(size: CardSize) -> i32 {
+    CardSize::ALL.iter().position(|&s| s == size).unwrap_or(1) as i32
+}
+
+/// Shows `size` on vertical card grids (`Theme.card-size`) and the Settings row
+/// (`SettingsData.card-size`).
+pub(super) fn show_card_size(ctx: &Ctx, size: CardSize) {
+    let Some(ui) = ctx.window() else { return };
+    let i = card_size_index(size);
+    ui.global::<Theme>().set_card_size(i);
+    ui.global::<SettingsData>().set_card_size(i);
+}
+
+/// Card size's choice `i` (0 Compact, 1 Standard, 2 Large), from Library or Settings: applied
+/// at once and saved.
+pub(super) fn pick_card_size(ctx: &Ctx, i: i32) {
+    let Some(&size) = usize::try_from(i).ok().and_then(|i| CardSize::ALL.get(i)) else {
+        return;
+    };
+    show_card_size(ctx, size);
+    if SETTINGS.with(|s| s.borrow().card_size != size) {
+        commit(ctx, Change::CardSize(size));
     }
 }
 

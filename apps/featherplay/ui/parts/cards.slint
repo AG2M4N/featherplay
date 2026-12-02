@@ -122,12 +122,13 @@ export component Card inherits Rectangle {
         if root.playable: play-button := Rectangle {
             // 8 px from the cover's corner; on a round cover, inside the circle.
             property <length> inset: root.item.round ? root.size * 0.146 : Theme.s2;
+            property <bool> compact: root.size < 152px;
             // Fades through each part's colour, not `opacity` (see IconButton.fade).
             property <float> fade: root.button-shown ? 1 : 0;
             x: root.size - self.width - self.inset;
             y: root.art-h - self.height - self.inset;
-            width: 40px;
-            height: 40px;
+            width: self.compact ? 34px : 40px;
+            height: self.compact ? 34px : 40px;
             border-radius: self.width / 2;
             background: (pa.pressed ? Theme.cover-button-pressed : (pa.has-hover ? Theme.cover-button-hover : Theme.cover-button)).transparentize(1 - self.fade);
             drop-shadow-blur: 8px;
@@ -154,8 +155,8 @@ export component Card inherits Rectangle {
                 clicked => { root.play(); }
             }
             Icon {
-                width: 20px;
-                height: 20px;
+                width: play-button.compact ? 17px : 20px;
+                height: play-button.compact ? 17px : 20px;
                 commands: Icons.play;
                 fill: #FFFFFF.transparentize(1 - play-button.fade);
                 stroke: transparent;
