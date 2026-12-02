@@ -254,7 +254,12 @@ tab of `SideTabs` and in Now playing's full lyrics view.
   pages scroll under the bar and the bar blits a cached quarter-res blurred backdrop
   (vendored `i-slint-renderer-skia`, changes 54 and 58) with an inner specular rim (`Theme.glass-*`),
   while menus, popovers, dialogs, toasts, sheets, mini player and quick search share the same
-  frosted palette. The Up next card is its pair: one flat
+  frosted palette. Frosted surfaces carry the active accent (`Theme.accent`, from the cover or
+  a chosen colour, staying neutral when `Theme.neutral` is true), keeping WCAG AA contrast; on
+  Now playing, the bar and Up next card use lighter veils (`Theme.glass-bar-now`,
+  `Theme.glass-sheet-now`) so the blurred cover field glows through. A pinned mini player over
+  Mica, Mica Alt or Acrylic crossfades to a material-matched opaque backing (`Theme.popup-inactive`)
+  while unfocused (`MiniData.active` false) so DWM's flat grey fallback never shows. The Up next card is its pair: one flat
   colour, the field's mean toned the same way (`Theme.float-card`), with the same edge and a
   shadow only while it rests (the field itself, toned, cost the card's slide and the side
   tab's glide ~1 ms a 4K frame). Until the field is in, and with nothing playing, the bar is
@@ -361,6 +366,11 @@ times, gaps, wheel messages and the UI thread's CPU time inside the paints (`src
   What changes a component's arrangement with its own width inside a layout (`Segmented`, the
   Accent row) is worked out in a change handler, not bound: bound, its size would feed back
   into the width the layout gives it.
+- Vertical card grids (`CardGrid` and `SkeletonGrid` in `pages/content/grid.slint`, used by
+  Library's Playlists, Albums and Artists tabs, Search and artist discographies) adapt their
+  column count to the page width using `Theme.card-size` (`0` Compact, `1` Standard, `2` Large;
+  changed from Library's `CardDensity` capsule or Settings › Window › Card size). Horizontal
+  shelves keep `Grid.per-row` and `Grid.card`.
 - Everything clickable shows hover and pressed: `Theme.state(pressed, hovered)` for overlays,
   `Theme.tonal(…)` and `Theme.solid-state(…)` for buttons, over `Theme.t-hover`.
 - The accent comes from the current cover by default (`src/follow.rs`; on black-and-white,

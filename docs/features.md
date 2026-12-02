@@ -170,7 +170,11 @@ All off until you turn them on, except Match song volumes.
   Solid while Windows' Transparency effects are off or a contrast theme is on.
 - **Frosted glass** (Settings > Window, Windows with the graphics card, on by default) adds
   translucent blur to the player bar, menus, search suggestions, dialogs, toasts, sheets, mini
-  player and quick search, turning itself off in a contrast theme.
+  player and quick search, tinted in the cover's or chosen accent's colour (staying neutral for
+  monochrome or missing art) and turning itself off in a contrast theme.
+- **Card size** (Compact, Standard or Large, in Settings > Window and on Library's Playlists,
+  Albums and Artists tabs) sets card density across Library, Search and artist discographies,
+  adjusting column count to the window width.
 - The accent comes from the cover that's playing, or pick a fixed colour.
 - On Settings, the top bar's field searches the settings instead of music (`Ctrl+K` or
   `Ctrl+F` there), and a link after the results searches music for the same words. Settings

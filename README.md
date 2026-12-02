@@ -195,8 +195,11 @@ All off until you turn them on, except Match song volumes.
 
 - Dark, light, or System to follow Windows; the whole window crossfades as it changes.
 - **Mica** and **Mica Alt** backgrounds on Windows 11 (22H2 and later), **Frosted glass** on
-  the player bar, menus, search and popups (on by default on Windows with the graphics card),
-  and an integrated or system title bar (Settings > Window).
+  the player bar, menus, search and popups (on by default on Windows with the graphics card,
+  carrying the cover's or chosen accent's colour), and an integrated or system title bar
+  (Settings > Window).
+- **Card size** switches vertical card grids in Library, Search and artist discographies
+  between Compact, Standard and Large, from Library's grid tabs or Settings > Window.
 - The accent comes from the cover that's playing, or pick a fixed colour.
 
 <p align="center">

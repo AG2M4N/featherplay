@@ -10,9 +10,17 @@ Notable changes to featherplay, newest first. The format follows
 
 - **Frosted glass**: translucent blur across the player bar, menus, search suggestions,
   dialogs, toasts, sheets, mini player and quick search on Windows when drawing with the
-  graphics card (on by default; turns itself off in a contrast theme). **Frosted glass** in
+  graphics card (on by default; turns itself off in a contrast theme). Frosted surfaces carry
+  the active accent colour (from the current cover or a chosen accent, staying neutral on
+  monochrome or missing art), with lighter veils on Now playing's bar and Up next card so the
+  blurred cover field shows through while keeping contrast readable. **Frosted glass** in
   Settings › Window turns it off. The mini player, quick search and sign-in window also follow
   your Mica, Mica Alt or Acrylic background live.
+- **Card size** ([#26](https://github.com/candygoogy/featherplay/issues/26)): vertical card
+  grids in Library (Playlists, Albums and Artists), Search and artist discographies now adapt
+  their column count to the window width instead of locking to five columns, with a saved
+  **Card size** choice (Compact, Standard or Large) on Library's grid tabs and in
+  Settings › Window › Card size.
 - **Lyrics glow and depth**: a soft glow on the words being sung and a gentle depth-of-field
   blur on the surrounding lines, clearing when you hover or scroll through the lyrics (on by
   default on Windows with the graphics card). Turn it off in Settings › Lyrics or in the
@@ -42,6 +50,8 @@ Notable changes to featherplay, newest first. The format follows
 - **Listening stats toggle**: **Keep listening stats** is renamed to **Listening stats**
   (Settings › Scrobbling › Stats). Turning it off now hides **Stats** from the sidebar and
   play counts from artist and album pages and the song menu, as well as stopping recording.
+- **Mica and Mica Alt translucency**: refined page-layer, bar and edge tones on Mica and Mica
+  Alt so the wallpaper tint comes through cleanly while keeping crisp separation.
 - **Lighter and smoother throughout**:
   - Windows GPU drawing now presents through a direct DXGI `FLIP_SEQUENTIAL` swapchain with
     buffer age 2 (dropping the separate kept-frame texture and copy), skips empty-dirty-region
@@ -54,6 +64,10 @@ Notable changes to featherplay, newest first. The format follows
     interleaved samples; stream and YouTube Music JSON responses parse in a single pass without
     intermediate DOM allocations; and the audio engine shares the controller's Tokio runtime,
     saving two background threads.
+  - Windows release builds enable `/OPT:ICF` and keep PNG and deflate crates optimised for size
+    while preserving `opt-level = 3` on JPEG and WebP cover decoders; unused `tokio/signal` and
+    dead helpers were dropped, `MadeWithSlint` shares its badge paths, and hot-path string
+    handling trims allocations.
 
 ### Fixed
 
@@ -73,7 +87,9 @@ Notable changes to featherplay, newest first. The format follows
 - **Live backdrop switches on popups**: switching between Solid, Mica and Mica Alt now updates
   the mini player, quick search and sign-in window reliably without falling back to a solid
   background, keeps their dark/light material in sync across Windows theme changes, and repaints
-  immediately when toggling Frosted glass.
+  immediately when toggling Frosted glass. When the mini player is pinned over Mica, Mica Alt or
+  Acrylic and loses focus, it now crossfades to a material-matched opaque backing so Windows'
+  flat grey inactive backdrop never shows, returning to translucent glass on focus.
 
 ## [0.8.1] - 2026-11-28
 
