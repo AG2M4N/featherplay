@@ -253,13 +253,17 @@ tab of `SideTabs` and in Now playing's full lyrics view.
   the default on Windows with the graphics card), `BarField.on` is false: on Solid ground,
   pages scroll under the bar and the bar blits a cached quarter-res blurred backdrop
   (vendored `i-slint-renderer-skia`, changes 54 and 58) with an inner specular rim (`Theme.glass-*`),
-  while menus, popovers, dialogs, toasts, sheets, mini player and quick search share the same
-  frosted palette. Frosted surfaces carry the active accent (`Theme.accent`, from the cover or
-  a chosen colour, staying neutral when `Theme.neutral` is true), keeping WCAG AA contrast; on
-  Now playing, the bar and Up next card use lighter veils (`Theme.glass-bar-now`,
+  while menus, popovers, dialogs, toasts and sheets share the same frosted palette inside the
+  main window. Outside the main window, the floating mini player and quick search windows
+  follow Mica or Mica Alt when chosen and use Windows' transient Acrylic
+  (`DWMSBT_TRANSIENTWINDOW`) on Solid while Frosted glass is active so they blur what sits
+  behind them on the desktop. Frosted surfaces carry the active accent (`Theme.accent`, from
+  the cover or a chosen colour, staying neutral when `Theme.neutral` is true), keeping WCAG AA
+  contrast; on Now playing, the bar and Up next card use lighter veils (`Theme.glass-bar-now`,
   `Theme.glass-sheet-now`) so the blurred cover field glows through. A pinned mini player over
-  Mica, Mica Alt or Acrylic crossfades to a material-matched opaque backing (`Theme.popup-inactive`)
-  while unfocused (`MiniData.active` false) so DWM's flat grey fallback never shows. The Up next card is its pair: one flat
+  Mica, Mica Alt or transient Acrylic crossfades to a material-matched opaque backing
+  (`Theme.popup-inactive`) while unfocused (`MiniData.active` false) so DWM's flat grey
+  fallback never shows. The Up next card is its pair: one flat
   colour, the field's mean toned the same way (`Theme.float-card`), with the same edge and a
   shadow only while it rests (the field itself, toned, cost the card's slide and the side
   tab's glide ~1 ms a 4K frame). Until the field is in, and with nothing playing, the bar is

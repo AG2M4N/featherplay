@@ -20,7 +20,7 @@ this file does; when the two disagree, the code is right and this file needs fix
 | `site/` | The website. |
 | `docs/` | User-facing docs, such as `docs/local-api.md`. |
 
-The app crate is about 83,000 lines of Rust, its tests included, and 32,000 of Slint. The
+The app crate is about 84,000 lines of Rust, its tests included, and 32,000 of Slint. The
 crates together have about 101,000 lines of Rust.
 
 ## How a click becomes sound
@@ -195,11 +195,14 @@ draws, and the click into the system command. Settings > Window > Title bar swit
 caption and back, live.
 
 On Windows 11 (22H2 and later), `apps/featherplay/src/backdrop.rs` sets DWM's Mica or Mica Alt
-backdrop under the window (`platform::window::backdrop`), falling back to Solid while
-Transparency effects are off or a contrast theme is on, and applies Mica, Mica Alt or Acrylic
-live to the mini player, quick search and sign-in windows. It also keeps `Theme.frosted`
-(Settings > Window > Frosted glass) and `LyricsData.effects` (Settings > Lyrics > Lyrics glow
-and depth) in sync with GPU drawing and Windows' contrast theme. For the cover-following accent
+backdrop under the main window (`platform::window::backdrop`), falling back to Solid while
+Transparency effects are off or a contrast theme is on. The sign-in window follows that same
+background live; the floating borderless popups (mini player and quick search) follow Mica or
+Mica Alt when picked, and on Solid use Windows' transient Acrylic (`DWMSBT_TRANSIENTWINDOW`)
+while Frosted glass is active so those separate windows blur what sits behind them on the
+desktop. It also keeps `Theme.frosted` (Settings > Window > Frosted glass) and
+`LyricsData.effects` (Settings > Lyrics > Lyrics glow and depth) in sync with GPU drawing and
+Windows' contrast theme. For the cover-following accent
 and Now playing's blurred background, `apps/featherplay/src/follow.rs` extracts a palette on
 tokio's blocking pool (`apps/featherplay/src/follow/colour.rs`) and builds the blurred row bank
 on a persistent worker pool (`apps/featherplay/src/follow/backdrop.rs`, consumed by the
@@ -690,9 +693,11 @@ column gives the split that would help:
 |---|---|---|
 | `apps/featherplay/src/follow/backdrop.rs` | 1,963 | The field blur/tone maths apart from row-bank baking, worker pool and tests |
 | `apps/featherplay/src/covers.rs` | 1,944 | The disk cache and decode pipeline apart from the GPU/memory eviction and tests |
-| `apps/featherplay/src/pages/settings/search.rs` | 1,853 | `table()`, the settings' row table, to `search/table.rs`, and the tests to `search/tests.rs` |
+| `apps/featherplay/src/pages/settings/search.rs` | 1,892 | `table()`, the settings' row table, to `search/table.rs`, and the tests to `search/tests.rs` |
+| `crates/proxy/src/lib.rs` | 1,732 | Custom proxy validation/redaction and tests apart from client building |
 | `apps/featherplay/src/lyrics.rs` | 1,697 | View updates, word-timing and instrumental-break state apart from tests |
 | `crates/core/src/player.rs` | 1,696 | One state machine reads best in one place (decision 9) |
+| `crates/streams/src/native/request.rs` | 1,692 | Request building, direct JSON parser and property tests |
 | `crates/ytm/tests/it/convert.rs` | 1,624 | Test file (decision 8) |
 | `crates/streams/src/chain/tests.rs` | 1,561 | Test file (decision 8): `chain.rs`'s tests, moved out whole |
 | `apps/featherplay/ui/bottom_bar.slint` | 1,556 | The volume's pieces (`VolumeSlider`, `VolumeRow`, `VolumeButton`, `VolumeLayer`) and the speed's (`SpeedPill`, `SpeedLayer`) to files of their own |
@@ -702,24 +707,24 @@ column gives the split that would help:
 | `apps/featherplay/ui/pages/lyrics.slint` | 1,496 | Line/word rendering and glow/depth layers apart from the full-view header and menus |
 | `apps/featherplay/ui/app.slint` | 1,481 | Main window shell, overlays and dialogs |
 | `apps/featherplay/src/app.rs` | 1,472 | `Ctx` and its load helpers apart from `run`, `run_window` and `on_event`; not an obvious line |
-| `crates/platform/src/windows/window.rs` | 1,417 | The tests to `window/tests.rs` |
+| `crates/platform/src/windows/window.rs` | 1,439 | The tests to `window/tests.rs` |
 | `apps/featherplay/src/lyrics/lookup.rs` | 1,410 | The provider race and fallback logic apart from its tests |
-| `crates/proxy/src/lib.rs` | 1,365 | Custom proxy validation/redaction and tests apart from client building |
-| `apps/featherplay/src/follow.rs` | 1,339 | The tests to `follow/tests.rs` |
+| `apps/featherplay/src/follow.rs` | 1,333 | The tests to `follow/tests.rs` |
 | `crates/streams/src/chain.rs` | 1,277 | Ad-gate, bot-check and client-retry state apart from `Chain::run` |
 | `apps/featherplay/ui/pages/home/hero.slint` | 1,262 | Hero card apart from the band field and narrow-width layout |
 | `apps/featherplay/ui/pages/settings/rows.slint` | 1,229 | `Segmented`, `Switch`, `Field` and `Dropdown` controls apart from row wrappers |
 | `apps/featherplay/src/sidebar.rs` | 1,229 | Persistence records (`recent`, `played`, `hidden`, `pinned`) apart from UI syncing and tests |
 | `apps/featherplay/src/pages/stats.rs` | 1,195 | Formatting/chart builders apart from page callbacks and tests |
-| `apps/featherplay/src/pages/content.rs` | 1,171 | Track-list model updates and cover release apart from tests |
-| `crates/store/tests/it/store.rs` | 1,156 | Test file (decision 8); its per-key tests are two tables now |
-| `apps/featherplay/src/quick_search.rs` | 1,134 | The tests can move out to `quick_search/tests.rs` |
+| `apps/featherplay/src/pages/content.rs` | 1,188 | Track-list model updates and cover release apart from tests |
+| `apps/featherplay/src/pages/settings.rs` | 1,188 | Section bindings apart from shell/page wiring |
+| `crates/store/tests/it/store.rs` | 1,172 | Test file (decision 8); its per-key tests are two tables now |
+| `apps/featherplay/src/quick_search.rs` | 1,162 | The tests can move out to `quick_search/tests.rs` |
 | `crates/streams/src/js.rs` | 1,128 | Bytecode cache and QuickJS runner apart from tests |
 | `crates/streams/src/native.rs` | 1,123 | The resolver's health/cache helpers apart from request building and tests |
 | `apps/featherplay/ui/pages/home.slint` | 1,119 | Shortcuts grid apart from the shelves |
 | `crates/ytm/src/api.rs` | 1,102 | Raw InnerTube query types apart from `YtMusic` methods |
-| `apps/featherplay/src/pages/settings.rs` | 1,040 | Section bindings apart from shell/page wiring |
 | `crates/controller/src/updates/install.rs` | 1,034 | The tests to `updates/install/tests.rs` |
+| `crates/store/src/settings.rs` | 1,020 | Barely over; setting enums and lenient deserialisation can split if it grows |
 | `crates/audio/src/voice/source.rs` | 1,012 | Barely over; tests can move out if it grows |
 | `crates/controller/src/presence.rs` | 1,006 | Discord presence formatting and custom app ID handling apart from tests |
 | `crates/controller/src/scrobbler.rs` | 1,000 | Barely over; Last.fm and ListenBrainz workers can split if it grows |

@@ -61,9 +61,9 @@ Every feature, with its keys and where its setting is. The
   it says why.
 - **Lyrics glow and depth** (Settings > Lyrics or the ⋯ beside the Lyrics pill; Windows with
   the graphics card, on by default): adds a soft glow on the words being sung and gently blurs
-  the surrounding lines, clearing when you hover or scroll through them. During long
-  instrumental breaks (10 seconds or more), synced lyrics fade out until you move the pointer
-  or vocals return.
+  the surrounding lines, clearing when you hover or scroll through them, and turns itself off
+  in a contrast theme. During long instrumental breaks (10 seconds or more), synced lyrics fade
+  out until you move the pointer or vocals return.
 - In Now playing's full lyrics view, Translate adds an English line under each lyric and
   Romanize the line in Latin letters, for lyrics written in another script. Both are off until
   you turn them on, with the round buttons beside the ⋯ or in Settings > Lyrics.
@@ -96,7 +96,8 @@ Every feature, with its keys and where its setting is. The
   mouse wheel anywhere over the player bar sets it.
 - **Proxy** (Settings > Playback > Proxy) routes requests through a custom `http://`,
   `https://`, `socks4://`, `socks4a://`, `socks5://` or `socks5h://` proxy instead of your
-  system proxy, and **Look up YouTube directly** (Settings > Playback) asks Google's or
+  system proxy, keeping any proxy username and password in your system credential store and
+  masked in Settings; **Look up YouTube directly** (Settings > Playback) asks Google's or
   Cloudflare's DNS over HTTPS for YouTube's server names when a DNS filter reroutes YouTube.
 
 ## Shape the sound
@@ -169,9 +170,12 @@ All off until you turn them on, except Match song volumes.
   Mica (tints the window with your wallpaper) and Mica Alt (more strongly), falling back to
   Solid while Windows' Transparency effects are off or a contrast theme is on.
 - **Frosted glass** (Settings > Window, Windows with the graphics card, on by default) adds
-  translucent blur to the player bar, menus, search suggestions, dialogs, toasts, sheets, mini
-  player and quick search, tinted in the cover's or chosen accent's colour (staying neutral for
-  monochrome or missing art) and turning itself off in a contrast theme.
+  translucent blur to the player bar, menus, search suggestions, dialogs, toasts and sheets
+  inside the main window, tinted in the cover's or chosen accent's colour (staying neutral for
+  monochrome or missing art). When Background is Solid, it also applies Windows' transient
+  Acrylic backdrop to the floating mini player and quick search windows so they blur what sits
+  behind them on the desktop (on Mica or Mica Alt they follow that background instead). It
+  turns itself off in a contrast theme or when the processor draws.
 - **Card size** (Compact, Standard or Large, in Settings > Window and on Library's Playlists,
   Albums and Artists tabs) sets card density across Library, Search and artist discographies,
   adjusting column count to the window width.

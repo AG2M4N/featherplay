@@ -11,15 +11,18 @@ Notable changes to featherplay, newest first. The format follows
 - **Frosted glass**: on Windows, drawing with the graphics card, the player bar, menus,
   search suggestions, dialogs, toasts and Up next blur what's behind them, tinted lightly
   with the song's colours or your chosen accent. On Now playing the veil is lighter, so the
-  cover's colours come through. It's on by default; Settings › Window › Frosted glass turns
-  it off, and it stays off in a contrast theme or when the processor draws.
+  cover's colours come through. On a Solid background, the floating mini player and quick
+  search windows use Windows' transient Acrylic backdrop so they keep the same frosted look
+  over other windows (on Mica or Mica Alt, they follow that instead). It's on by default;
+  Settings › Window › Frosted glass turns it off, and it stays off in a contrast theme or
+  when the processor draws.
 - **Lyrics glow and depth** ([#13](https://github.com/candygoogy/featherplay/issues/13)):
   the line being sung glows softly, and the lines around it blur a little more the further
   they are from it, easing as the lyrics move. Hovering or scrolling the lyrics clears the
   blur. It works with synced lyrics, on Windows when the graphics card draws, and is on by
-  default; Settings › Lyrics or the lyrics' ⋯ menu turns it off. In an instrumental break of
-  10 seconds or more, synced lyrics fade out until the singing comes back or you move the
-  pointer.
+  default; Settings › Lyrics or the lyrics' ⋯ menu turns it off, and it stays off in a
+  contrast theme. In an instrumental break of 10 seconds or more, synced lyrics fade out
+  until the singing comes back or you move the pointer.
 - **Mica for the mini player** ([#13](https://github.com/candygoogy/featherplay/issues/13)):
   the mini player, quick search and the sign-in window follow Settings › Window › Background,
   and change with it at once. Pinned on top and not focused, the mini player keeps an opaque
@@ -33,7 +36,8 @@ Notable changes to featherplay, newest first. The format follows
   Playback › Proxy sends featherplay's traffic, and yt-dlp's, through an HTTP, HTTPS, SOCKS4
   or SOCKS5 proxy, with a user name and password if it needs them. Left empty, featherplay
   connects as before, through the system's proxy if there is one. The sign-in window uses the
-  proxy when it needs no password. Passwords never appear in the log.
+  proxy when it needs no password. Proxy credentials are kept in your system's credential
+  store, masked in Settings, and never written to the settings file or the log.
 - **Your own Discord app**: Settings › Discord › Custom app ID shows your status under your
   own Discord application's name. Builds made without featherplay's Discord ID can show a
   status this way too.
