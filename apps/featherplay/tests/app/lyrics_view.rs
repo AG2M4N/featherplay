@@ -262,8 +262,15 @@ fn instrumental_break_fades_out_reveals_on_mouse_move_and_clears_on_pause() {
         "animations still running after peek-hide fade-out"
     );
 
-    // Advance into the 1.2 s lead-in before 175 s (at ~165.8 s now; +8.5 s -> ~174.3 s).
-    advance_ms(&scene, 8500);
+    // Advance into the 1.2 s lead-in before 175 s. The position ran in real time until the
+    // clock froze, so on a busy machine it starts later than 161 s: step until the fade lifts
+    // (at 173.8 s) instead of counting from an assumed start, then let the lines fade in.
+    let mut waited = 0;
+    while data.get_instrumental() && waited < 14_000 {
+        advance_ms(&scene, 100);
+        waited += 100;
+    }
+    advance_ms(&scene, 500);
     assert!(
         !data.get_instrumental(),
         "lyrics did not leave instrumental fade during lead-in before vocals"
