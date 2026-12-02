@@ -117,7 +117,7 @@ export const faqGroups: FaqGroup[] = [
         a: [
           "YouTube refuses some songs where it places you, when they aren’t licensed there. featherplay dims them, skips them in the queue and says so once per queue.",
           "If many songs fail but play in a browser, the usual cause is a DNS service or filter that sends YouTube to its own servers in another country, as NextDNS’s YouTube option and some smart-DNS services do. featherplay may then say “Songs can’t play: DNS reroutes YouTube.” Turn that option off in your DNS service, or turn on *Look up YouTube directly* in *Settings > Playback*: featherplay then asks Google’s or Cloudflare’s DNS over HTTPS for YouTube’s servers only.",
-          "On a VPN or proxy, YouTube sometimes asks to confirm you aren’t a bot. If you’re signed in, featherplay falls back to a signed-in lookup automatically; if you’re signed out or YouTube still blocks that network, playback stops with a notice so you can sign in, switch servers, or set a custom *Proxy* (http://, https:// or socks5://) in *Settings > Playback*.",
+          "On a VPN or proxy, YouTube sometimes asks to confirm you aren’t a bot. If you’re signed in, featherplay falls back to a signed-in lookup automatically; if you’re signed out or YouTube still blocks that network, playback stops with a notice so you can sign in, switch servers, or set a custom *Proxy* (HTTP, HTTPS, SOCKS4 or SOCKS5) in *Settings > Playback*.",
         ],
         link: { href: links.cantPlay, text: "How to check, in the README" },
       },
