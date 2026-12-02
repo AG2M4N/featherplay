@@ -4,6 +4,7 @@
 // suggestions), Keyboard (the shortcuts, the global hotkeys and the quick search's key); and
 // the Home group after it.
 import { Theme, Appearance, Curves } from "../../theme.slint";
+import { Frame } from "../../nav.slint";
 import { Body, KeyReveal, TextLink, Pill } from "../../parts.slint";
 import { Chips } from "../content.slint";
 import { SettingId, SettingKey, SettingsData, SettingsDialog, SettingsSearch } from "data.slint";
@@ -461,10 +462,12 @@ export component WindowSection inherits Group {
             if SettingsData.on-windows: ToggleRow {
                 label: @tr("Frosted glass");
                 search: SettingId.frosted-glass;
-                detail: !SettingsData.gpu-drawing && SettingsData.frosted-glass
-                    ? @tr("Solid for now: needs graphics card drawing.")
-                    : @tr("Translucent blur on the player bar, menus, toasts, mini player and quick search.");
-                detail-error: !SettingsData.gpu-drawing && SettingsData.frosted-glass;
+                detail: Frame.contrast && SettingsData.frosted-glass
+                    ? @tr("Solid for now: a contrast theme is on in Windows.")
+                    : !SettingsData.gpu-drawing && SettingsData.frosted-glass
+                        ? @tr("Solid for now: needs graphics card drawing.")
+                        : @tr("Translucent blur on the player bar, menus, toasts, mini player and quick search.");
+                detail-error: (Frame.contrast || !SettingsData.gpu-drawing) && SettingsData.frosted-glass;
                 key: SettingKey.frosted-glass;
                 checked: SettingsData.frosted-glass;
             }

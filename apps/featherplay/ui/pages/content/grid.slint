@@ -26,7 +26,11 @@ export global Grid {
     public pure function grid-gap(size: int) -> length {
         return size == 0 ? 16px : Theme.card-gap;
     }
+    // Large always holds fewer than Standard where Standard holds 3 or more, so the pick shows.
     public pure function grid-per-row(width: length, size: int) -> int {
+        return size == 2 && self.fits(width, 1) >= 3 ? min(self.fits(width, 2), self.fits(width, 1) - 1) : self.fits(width, size);
+    }
+    pure function fits(width: length, size: int) -> int {
         return max(2, floor((width + self.grid-gap(size)) / ((size == 0 ? 134px : (size == 2 ? 220px : 176px)) + self.grid-gap(size))));
     }
     public pure function grid-card(width: length, per-row: int, gap: length) -> length {

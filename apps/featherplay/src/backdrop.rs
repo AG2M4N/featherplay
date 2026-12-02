@@ -186,7 +186,7 @@ pub fn sync_visual_effects(ui: &AppWindow) {
     let gpu = ui.global::<SettingsData>().get_gpu_drawing();
     let contrast = ui.global::<crate::ui::Frame>().get_contrast();
     let frosted = crate::pages::settings::frosted_glass() && gpu && !contrast;
-    let effects = crate::pages::settings::lyrics_effects() && gpu;
+    let effects = crate::pages::settings::lyrics_effects() && gpu && !contrast;
     let theme = ui.global::<Theme>();
     let lyrics = ui.global::<crate::ui::LyricsData>();
     let changed = theme.get_frosted() != frosted || lyrics.get_effects() != effects;

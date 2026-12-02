@@ -101,6 +101,26 @@ fn responsive_grid_formula_and_card_widths_follow_window_width_and_card_size() {
     assert_eq!(grid.invoke_grid_per_row(2240.0, 1), 11);
     assert_eq!(grid.invoke_grid_per_row(2240.0, 2), 9);
 
+    // Where Large's own count would match Standard's, it holds one fewer; at 2 both stay 2.
+    for (width, standard, large) in [
+        (700.0, 3, 2),
+        (763.0, 3, 2),
+        (940.0, 4, 3),
+        (959.0, 4, 3),
+        (400.0, 2, 2),
+    ] {
+        assert_eq!(
+            grid.invoke_grid_per_row(width, 1),
+            standard,
+            "Standard at {width}"
+        );
+        assert_eq!(
+            grid.invoke_grid_per_row(width, 2),
+            large,
+            "Large at {width}"
+        );
+    }
+
     // Actual rendered cards on Library > Playlists at 1280 px across all three densities.
     let data = scene.ui.global::<SettingsData>();
     let standard = first_row_cards(&scene);

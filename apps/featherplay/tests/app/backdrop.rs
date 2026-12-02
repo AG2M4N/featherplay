@@ -484,3 +484,62 @@ fn frosted_glass_preserves_cover_and_manual_accent_colours_with_aa_contrast() {
         }
     }
 }
+
+/// A Windows contrast theme forces both `Theme.frosted` and `LyricsData.effects` off even when
+/// their settings are on and GPU drawing is enabled, and Settings says why under each row.
+#[test]
+fn contrast_theme_disables_frosted_glass_and_lyrics_effects_and_says_so_in_settings() {
+    use featherplay::ui::{Frame, LyricsData};
+
+    let scene = Scene::new(1280, 800, true, false).expect("scene");
+    scene.open("settings").expect("settings");
+    scene.settle();
+    let data = scene.ui.global::<SettingsData>();
+    let frame = scene.ui.global::<Frame>();
+    let theme = scene.ui.global::<Theme>();
+    let lyrics = scene.ui.global::<LyricsData>();
+
+    data.set_on_windows(true);
+    data.set_gpu_drawing(true);
+    assert!(featherplay::pages::settings::frosted_glass());
+    assert!(featherplay::pages::settings::lyrics_effects());
+    support::settle_settings(&scene);
+
+    frame.set_contrast(false);
+    featherplay::backdrop::sync_visual_effects(&scene.ui);
+    scene.settle();
+    assert!(theme.get_frosted());
+    assert!(lyrics.get_effects());
+
+    frame.set_contrast(true);
+    featherplay::backdrop::sync_visual_effects(&scene.ui);
+    scene.settle();
+    assert!(
+        !theme.get_frosted(),
+        "contrast theme must disable frosted glass"
+    );
+    assert!(
+        !lyrics.get_effects(),
+        "contrast theme must disable lyrics glow and depth"
+    );
+    assert!(
+        !label::any_where(&scene, |_, l| {
+            l == "Solid for now: a contrast theme is on in Windows."
+        })
+        .is_empty(),
+        "Settings > Window > Frosted glass should explain why it is solid"
+    );
+    assert!(
+        !label::any_where(&scene, |_, l| {
+            l == "Off for now: a contrast theme is on in Windows."
+        })
+        .is_empty(),
+        "Settings > Lyrics > Lyrics glow and depth should explain why it is off"
+    );
+
+    frame.set_contrast(false);
+    featherplay::backdrop::sync_visual_effects(&scene.ui);
+    scene.settle();
+    assert!(theme.get_frosted());
+    assert!(lyrics.get_effects());
+}
