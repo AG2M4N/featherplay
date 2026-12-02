@@ -464,7 +464,7 @@ export component QueuePanel inherits Rectangle {
         visible: Theme.frosted && (root.card || root.card-k > 0);
         border-radius: root.border-radius;
         backdrop-blur: Frame.full-page ? 0px : Theme.glass-blur;
-        background: Theme.glass-sheet;
+        background: Frame.full-page ? Theme.glass-sheet-now : Theme.glass-sheet;
         opacity: root.card ? 1 : root.card-k;
     }
     Rectangle {

@@ -306,3 +306,181 @@ fn frosted_glass_combines_cleanly_with_dark_light_solid_mica_and_mica_alt() {
         }
     }
 }
+
+fn srgb_to_linear(channel: u8) -> f64 {
+    let c = f64::from(channel) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn relative_luminance(c: slint::Color) -> f64 {
+    0.2126 * srgb_to_linear(c.red())
+        + 0.7152 * srgb_to_linear(c.green())
+        + 0.0722 * srgb_to_linear(c.blue())
+}
+
+fn contrast_ratio(a: slint::Color, b: slint::Color) -> f64 {
+    let la = relative_luminance(a);
+    let lb = relative_luminance(b);
+    let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+fn composite_over(base: slint::Color, top: slint::Color) -> slint::Color {
+    let a = f64::from(top.alpha()) / 255.0;
+    let inv = 1.0 - a;
+    let blend = |b: u8, t: u8| (f64::from(b) * inv + f64::from(t) * a).round() as u8;
+    slint::Color::from_rgb_u8(
+        blend(base.red(), top.red()),
+        blend(base.green(), top.green()),
+        blend(base.blue(), top.blue()),
+    )
+}
+
+fn hex_color(rgb: u32) -> slint::Color {
+    slint::Color::from_rgb_u8(
+        ((rgb >> 16) & 0xFF) as u8,
+        ((rgb >> 8) & 0xFF) as u8,
+        (rgb & 0xFF) as u8,
+    )
+}
+
+fn chroma_spread(c: slint::Color) -> u8 {
+    let hi = c.red().max(c.green()).max(c.blue());
+    let lo = c.red().min(c.green()).min(c.blue());
+    hi - lo
+}
+
+/// Frosted glass preserves both cover-extracted and manual accent colours across glass surfaces
+/// while staying neutral for neutral covers, keeps Now Playing's glass translucent enough for the
+/// cover field to shine through, and holds WCAG AA contrast across all accent presets.
+#[test]
+fn frosted_glass_preserves_cover_and_manual_accent_colours_with_aa_contrast() {
+    use featherplay::follow;
+    use featherplay_store::Accent;
+
+    let scene = Scene::new(1280, 800, true, false).expect("scene");
+    scene.open("home").expect("home");
+    let theme = scene.ui.global::<Theme>();
+    theme.set_frosted(true);
+
+    let (teal_dark, teal_light) = follow::preset(Accent::Teal);
+    let teal_d = hex_color(teal_dark);
+    let teal_l = hex_color(teal_light);
+
+    for dark in [true, false] {
+        scene.theme(dark);
+        theme.set_backdrop(1);
+        scene.settle();
+        let tag = if dark { "dark" } else { "light" };
+        let teal = if dark { teal_d } else { teal_l };
+
+        // Now Playing glass tokens stay translucent enough for the cover field to shine through.
+        let bar_now = theme.get_glass_bar_now();
+        let sheet_now = theme.get_glass_sheet_now();
+        assert!(
+            bar_now.alpha() > 0 && bar_now.alpha() <= 135,
+            "{tag}: glass-bar-now alpha {} out of range",
+            bar_now.alpha()
+        );
+        assert!(
+            sheet_now.alpha() > 0 && sheet_now.alpha() <= 135,
+            "{tag}: glass-sheet-now alpha {} out of range",
+            sheet_now.alpha()
+        );
+
+        // Neutral cover: frosted surfaces stay neutral and tint overlays turn transparent.
+        theme.set_follow(true);
+        theme.set_follow_accent(teal);
+        theme.set_follow_neutral(true);
+        scene.settle();
+        assert_eq!(
+            theme.get_glass_bar_tint().alpha(),
+            0,
+            "{tag}: neutral glass-bar-tint should be transparent"
+        );
+        assert_eq!(
+            theme.get_bar_tint().alpha(),
+            0,
+            "{tag}: neutral bar-tint should be transparent"
+        );
+        let neutral_menu = theme.get_glass_menu();
+        let neutral_toast = theme.get_glass_toast();
+        let neutral_sheet = theme.get_glass_sheet();
+        assert!(chroma_spread(neutral_menu) <= 4, "{tag}: neutral menu");
+        assert!(chroma_spread(neutral_toast) <= 4, "{tag}: neutral toast");
+        assert!(chroma_spread(neutral_sheet) <= 4, "{tag}: neutral sheet");
+
+        // Both "From the cover" (non-neutral) and manual Accent (Teal preset) tint all frosted
+        // surfaces visibly toward the active accent.
+        for (mode, follow_on) in [("cover", true), ("manual", false)] {
+            theme.set_follow(follow_on);
+            theme.set_follow_neutral(false);
+            theme.set_follow_accent(teal);
+            theme.set_preset_dark(teal_d);
+            theme.set_preset_light(teal_l);
+            scene.settle();
+
+            let bar_tint = theme.get_glass_bar_tint();
+            let mica_tint = theme.get_bar_tint();
+            assert!(
+                bar_tint.alpha() >= 30,
+                "{tag} {mode}: glass-bar-tint alpha {}",
+                bar_tint.alpha()
+            );
+            assert!(
+                mica_tint.alpha() >= 30,
+                "{tag} {mode}: bar-tint alpha {}",
+                mica_tint.alpha()
+            );
+
+            for (name, got, base) in [
+                ("glass-menu", theme.get_glass_menu(), neutral_menu),
+                ("glass-toast", theme.get_glass_toast(), neutral_toast),
+                ("glass-sheet", theme.get_glass_sheet(), neutral_sheet),
+            ] {
+                assert!(
+                    chroma_spread(got) > chroma_spread(base) + 4,
+                    "{tag} {mode} {name}: expected visible tint ({got:?} vs neutral {base:?})"
+                );
+                assert!(
+                    got.green() > got.red() && got.blue() > got.red(),
+                    "{tag} {mode} {name}: expected Teal shift, got {got:?}"
+                );
+            }
+        }
+
+        // WCAG AA contrast floors (>= 4.5:1) for text1 and text2 on the composited frosted bar
+        // across every Accent preset.
+        theme.set_backdrop(0);
+        theme.set_follow(false);
+        for preset in [
+            Accent::Red,
+            Accent::Rose,
+            Accent::Amber,
+            Accent::Teal,
+            Accent::Violet,
+        ] {
+            let (d, l) = follow::preset(preset);
+            theme.set_preset_dark(hex_color(d));
+            theme.set_preset_light(hex_color(l));
+            scene.settle();
+
+            let bar_base = composite_over(theme.get_ground(), theme.get_glass_bar());
+            let bar_bg = composite_over(bar_base, theme.get_glass_bar_tint());
+            let c1 = contrast_ratio(theme.get_text1(), bar_bg);
+            let c2 = contrast_ratio(theme.get_text2(), bar_bg);
+            assert!(
+                c1 >= 4.5,
+                "{tag} {preset:?}: text1 contrast {c1:.2} < 4.5 on {bar_bg:?}"
+            );
+            assert!(
+                c2 >= 4.5,
+                "{tag} {preset:?}: text2 contrast {c2:.2} < 4.5 on {bar_bg:?}"
+            );
+        }
+    }
+}

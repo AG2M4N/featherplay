@@ -491,3 +491,212 @@ fn waiting_for_a_window_handle_gives_up_and_stays_quiet_once_the_window_is_gone(
     run_timers_for(2600);
     assert_eq!(*gone.borrow(), 0, "it ran for a window that's gone");
 }
+
+/// Alpha-composites `top` over an opaque `base`, as the software renderer blends `Theme.bar-tint`
+/// over `Theme.bar`.
+fn over_opaque(base: slint::Color, top: slint::Color) -> Rgba8Pixel {
+    let a = u16::from(top.alpha());
+    let inv = 255 - a;
+    let blend = |b: u8, t: u8| ((u16::from(b) * inv + u16::from(t) * a + 127) / 255) as u8;
+    Rgba8Pixel::new(
+        blend(base.red(), top.red()),
+        blend(base.green(), top.green()),
+        blend(base.blue(), top.blue()),
+        255,
+    )
+}
+
+#[test]
+fn pinned_mini_player_uses_an_opaque_backing_when_unfocused_on_mica_and_mica_alt() {
+    let scene = playing_scene();
+    let mini = open(&scene);
+    click(mini.window(), LogicalPosition::new(PIN.0, PIN.1));
+    scene.settle();
+    assert!(mini.global::<MiniData>().get_pinned());
+    assert!(mini.global::<MiniData>().get_active());
+
+    for (dark, backdrop, name) in [
+        (true, 1, "dark Mica"),
+        (true, 2, "dark Mica Alt"),
+        (false, 1, "light Mica"),
+        (false, 2, "light Mica Alt"),
+    ] {
+        scene.theme(dark);
+        scene.settle();
+        let theme = mini.global::<Theme>();
+        theme.set_backdrop(backdrop);
+        assert!(theme.get_follow(), "{name}: cover follow should be active");
+
+        // Focused: translucent over the system backdrop.
+        mini.global::<MiniData>().set_active(true);
+        scene.settle();
+        let active_px = pixel(&mini.window().take_snapshot().expect("active"), 6, 140);
+        assert!(
+            active_px.a < 255,
+            "{name}: focused pixel should be translucent, got {active_px:?}"
+        );
+
+        // Unfocused while pinned: settles to the quiet material-matched neutral glass backing
+        // with the faint cover tint (not the heavy solid `Theme.bar` / `follow-bar`).
+        mini.global::<MiniData>().set_active(false);
+        scene.settle();
+        let inactive_px = pixel(&mini.window().take_snapshot().expect("inactive"), 6, 140);
+        let want = over_opaque(theme.get_popup_inactive(), theme.get_bar_tint());
+        assert_eq!(
+            inactive_px.a, 255,
+            "{name}: unfocused pixel should be opaque, got {inactive_px:?}"
+        );
+        for (got, exp, ch) in [
+            (inactive_px.r, want.r, "r"),
+            (inactive_px.g, want.g, "g"),
+            (inactive_px.b, want.b, "b"),
+        ] {
+            assert!(
+                got.abs_diff(exp) <= 2,
+                "{name}: unfocused {ch} was {got}, expected ~{exp} ({inactive_px:?} vs {want:?})"
+            );
+        }
+
+        // Focused again: returns to the translucent DWM surface.
+        mini.global::<MiniData>().set_active(true);
+        scene.settle();
+        let back_px = pixel(&mini.window().take_snapshot().expect("refocused"), 6, 140);
+        assert!(
+            back_px.a < 255,
+            "{name}: refocused pixel should be translucent again, got {back_px:?}"
+        );
+    }
+}
+
+/// Steps the frozen clock past `ms` and pumps a few frames so Slint retires finished animations.
+fn settle_animations(mini: &MiniPlayer, ms: u64) -> SharedPixelBuffer<Rgba8Pixel> {
+    run_timers_for(ms);
+    let mut shot = None;
+    for _ in 0..3 {
+        slint::platform::update_timers_and_animations();
+        shot = Some(mini.window().take_snapshot().expect("snapshot"));
+    }
+    shot.expect("at least one snapshot")
+}
+
+#[test]
+fn focus_surface_crossfade_settles_without_leaving_active_animations() {
+    let scene = Scene::new(1280, 800, false, false).expect("scene");
+    scene.play(false).expect("player");
+    scene.open("home").expect("home");
+    scene.theme(true);
+    scene.settle();
+
+    let mini = open(&scene);
+    click(mini.window(), LogicalPosition::new(PIN.0, PIN.1));
+    scene.settle();
+    mini.global::<Theme>().set_backdrop(1);
+    offscreen::freeze_clock();
+    mini.window().take_snapshot().expect("start");
+    let active_px = pixel(&settle_animations(&mini, 800), 6, 140);
+    assert!(active_px.a < 255, "active pixel was {active_px:?}");
+    assert!(
+        !mini.window().has_active_animations(),
+        "animations remained active at rest"
+    );
+
+    mini.global::<MiniData>().set_active(false);
+    mini.window().take_snapshot().expect("fade to opaque");
+    assert!(
+        mini.window().has_active_animations(),
+        "losing focus did not animate the backing"
+    );
+    let inactive_px = pixel(&settle_animations(&mini, 300), 6, 140);
+    assert_eq!(inactive_px.a, 255, "inactive pixel was {inactive_px:?}");
+    assert!(
+        !mini.window().has_active_animations(),
+        "animations remained active after settling unfocused"
+    );
+
+    mini.global::<MiniData>().set_active(true);
+    mini.window().take_snapshot().expect("fade to translucent");
+    assert!(
+        mini.window().has_active_animations(),
+        "regaining focus did not animate the backing"
+    );
+    let back_px = pixel(&settle_animations(&mini, 300), 6, 140);
+    assert!(back_px.a < 255, "refocused pixel was {back_px:?}");
+    assert!(
+        !mini.window().has_active_animations(),
+        "animations remained active after settling refocused"
+    );
+}
+
+#[test]
+fn frosted_mini_player_tints_with_manual_accent_on_system_backdrop() {
+    use featherplay::follow;
+    use featherplay_store::Accent;
+
+    let scene = playing_scene();
+    let mini = open(&scene);
+    click(mini.window(), LogicalPosition::new(PIN.0, PIN.1));
+    scene.settle();
+
+    let (teal_dark, teal_light) = follow::preset(Accent::Teal);
+    let to_color = |rgb: u32| {
+        slint::Color::from_rgb_u8(
+            ((rgb >> 16) & 0xFF) as u8,
+            ((rgb >> 8) & 0xFF) as u8,
+            (rgb & 0xFF) as u8,
+        )
+    };
+
+    for (dark, backdrop, name) in [
+        (true, 1, "dark Mica"),
+        (false, 1, "light Mica"),
+        (true, 3, "dark Acrylic"),
+        (false, 3, "light Acrylic"),
+    ] {
+        scene.theme(dark);
+        scene.settle();
+        let theme = mini.global::<Theme>();
+        theme.set_frosted(true);
+        theme.set_backdrop(backdrop);
+        theme.set_follow(false);
+        theme.set_preset_dark(to_color(teal_dark));
+        theme.set_preset_light(to_color(teal_light));
+        mini.global::<MiniData>().set_active(true);
+        scene.settle();
+
+        let tint = theme.get_bar_tint();
+        assert!(
+            tint.alpha() >= 30,
+            "{name}: frosted manual accent bar-tint alpha was {}",
+            tint.alpha()
+        );
+        let active_px = pixel(&mini.window().take_snapshot().expect("active"), 6, 140);
+        assert!(
+            active_px.a < 255,
+            "{name}: focused frosted mini player should stay translucent, got {active_px:?}"
+        );
+        assert!(
+            active_px.g > active_px.r && active_px.b > active_px.r,
+            "{name}: expected manual Teal tint in focused pixel, got {active_px:?}"
+        );
+
+        // Pinned & unfocused: settles to opaque backing tinted with the manual accent.
+        mini.global::<MiniData>().set_active(false);
+        scene.settle();
+        let inactive_px = pixel(&mini.window().take_snapshot().expect("inactive"), 6, 140);
+        let want = over_opaque(theme.get_popup_inactive(), tint);
+        assert_eq!(
+            inactive_px.a, 255,
+            "{name}: unfocused pixel should be opaque, got {inactive_px:?}"
+        );
+        for (got, exp, ch) in [
+            (inactive_px.r, want.r, "r"),
+            (inactive_px.g, want.g, "g"),
+            (inactive_px.b, want.b, "b"),
+        ] {
+            assert!(
+                got.abs_diff(exp) <= 2,
+                "{name}: unfocused {ch} was {got}, expected ~{exp} ({inactive_px:?} vs {want:?})"
+            );
+        }
+    }
+}

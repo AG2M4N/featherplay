@@ -43,7 +43,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WINDOWPLACEMENT, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_MBUTTONDOWN,
     WM_MOUSEACTIVATE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WM_POINTERACTIVATE, WM_POINTERDOWN,
     WM_RBUTTONDOWN, WM_SETICON, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND, WM_XBUTTONDOWN,
-    WPF_RESTORETOMAXIMIZED, WS_CAPTION, WS_OVERLAPPEDWINDOW, WindowFromPoint,
+    WPF_RESTORETOMAXIMIZED, WS_OVERLAPPEDWINDOW, WindowFromPoint,
 };
 
 pub use crate::common::window::*;
@@ -166,16 +166,12 @@ pub fn backdrop(h: Handle, backdrop: Option<Backdrop>) -> Result<(), String> {
         Some(Backdrop::Acrylic) => DWMSBT_TRANSIENTWINDOW,
     };
     let hwnd = h.hwnd();
-    // Framed windows (`WS_CAPTION`) extend from the bottom by their client height and track
-    // `WM_SIZE` (`glass_proc`), so DWM draws no caption buttons in the top band under the app's
-    // own title bar. Borderless popups (Mini Player, Quick Search) have no caption or sysmenu
-    // and need sheet-of-glass margins (-1) so DWM reliably paints Mica, Mica Alt or Acrylic
-    // across the whole client area even across live switches and resizes.
-    // SAFETY: handle-only style read.
-    let framed = (unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } & WS_CAPTION.0 as isize) != 0;
+    // Extend from the bottom by the client height and track `WM_SIZE` (`glass_proc`), keeping
+    // the top margin at 0 so DWM never draws ghost caption buttons (`WS_SYSMENU`, which winit
+    // keeps even on undecorated popups) into the client area.
     // SAFETY: a live HWND of this thread; `glass_proc` keeps no data.
     let followed = unsafe {
-        if backdrop.is_some() && framed {
+        if backdrop.is_some() {
             SetWindowSubclass(hwnd, Some(glass_proc), GLASS_SUBCLASS, 0).as_bool()
         } else {
             let _ = RemoveWindowSubclass(hwnd, Some(glass_proc), GLASS_SUBCLASS);
@@ -185,10 +181,7 @@ pub fn backdrop(h: Handle, backdrop: Option<Backdrop>) -> Result<(), String> {
     if !followed {
         return Err("SetWindowSubclass failed".into());
     }
-    extend(
-        hwnd,
-        glass_for(backdrop.is_some(), framed, client_size(hwnd).1),
-    )?;
+    extend(hwnd, glass(backdrop.is_some(), client_size(hwnd).1))?;
     set(h, DWMWA_SYSTEMBACKDROP_TYPE, &kind)?;
     // Notify DWM to re-evaluate the frame and backdrop material immediately (for example when
     // switching directly between Mica and Mica Alt on an already-shown window).
@@ -211,24 +204,6 @@ pub fn backdrop(h: Handle, backdrop: Option<Backdrop>) -> Result<(), String> {
         )
     };
     Ok(())
-}
-
-/// The frame's margins into a client area `height` pixels tall: none without a backdrop; on a
-/// borderless popup (`!framed`), sheet-of-glass (`-1`) across the whole window; on a framed
-/// window, `glass(true, height)`.
-fn glass_for(on: bool, framed: bool, height: u32) -> Margins {
-    if !on {
-        glass(false, height)
-    } else if !framed {
-        Margins {
-            left: -1,
-            right: -1,
-            top: -1,
-            bottom: -1,
-        }
-    } else {
-        glass(true, height)
-    }
 }
 
 /// The frame's margins into a client area `height` pixels tall: none without a backdrop; with
@@ -1312,18 +1287,6 @@ mod tests {
             );
         }
         assert_eq!(glass(true, u32::MAX).bottom, i32::MAX);
-        // Framed windows use the bottom band; borderless popups use sheet-of-glass (-1).
-        assert_eq!(glass_for(true, true, 640), glass(true, 640));
-        assert_eq!(
-            glass_for(true, false, 170),
-            Margins {
-                left: -1,
-                right: -1,
-                top: -1,
-                bottom: -1,
-            }
-        );
-        assert_eq!(glass_for(false, false, 170), none);
     }
 
     #[test]

@@ -96,17 +96,23 @@ export global Theme {
     out property <bool> see-through: backdrop != 0;
     // Frosted glass (Settings › Window › Frosted glass): on while the setting is on, the
     // graphics card draws, and no contrast theme is active. Calm Glass (WCAG AA across dark
-    // and light, paired with the GPU renderer's 1.22x backdrop vibrancy filter).
+    // and light, paired with the GPU renderer's 1.22x backdrop vibrancy filter), carrying the
+    // active accent (from the cover or a manual choice) unless neutral.
     in-out property <bool> frosted: false;
     out property <length> glass-blur: frosted ? 22px : 0px;
-    out property <color> glass-bar: pick(#1A1A1DC0, #FAFAFCC4);
-    out property <color> glass-bar-mica: pick(#1C1C1F66, #FFFFFF80);
-    out property <color> glass-bar-tint: follow ? pick(follow-accent.with-alpha(0.09), follow-accent.with-alpha(0.08)) : transparent;
-    out property <color> glass-menu: pick(#1C1C1FCA, #FCFCFDCF);
-    out property <color> glass-popover: pick(#1C1C1FCC, #FCFCFDD1);
-    out property <color> glass-dialog: pick(#1B1B1ED4, #FCFCFDE0);
-    out property <color> glass-toast: pick(#222225CF, #FFFFFFD6);
-    out property <color> glass-sheet: pick(#17171AC7, #F7F7F9CC);
+    pure function glass(dark-base: color, light-base: color, dark-alpha: float, light-alpha: float, tint-dark: float, tint-light: float) -> color {
+        return (neutral ? pick(dark-base, light-base) : pick(dark-base, light-base).mix(accent, 1 - between(tint-dark, tint-light))).with-alpha(between(dark-alpha, light-alpha));
+    }
+    out property <color> glass-bar: pick(#1414189E, #F9F9FBAD);
+    out property <color> glass-bar-now: pick(#12121666, #FFFFFF7A);
+    out property <color> glass-bar-mica: backdrop == 2 ? pick(#16161A47, #FFFFFF66) : pick(#18181C40, #FFFFFF5E);
+    out property <color> glass-bar-tint: !neutral ? pick(accent.with-alpha(0.22), accent.with-alpha(0.14)) : transparent;
+    out property <color> glass-menu: glass(#1A1A1E, #FCFCFD, 0.74, 0.78, 0.13, 0.08);
+    out property <color> glass-popover: glass(#1A1A1E, #FCFCFD, 0.75, 0.79, 0.13, 0.08);
+    out property <color> glass-dialog: glass(#19191D, #FCFCFD, 0.79, 0.84, 0.11, 0.07);
+    out property <color> glass-toast: glass(#1E1E22, #FFFFFF, 0.76, 0.81, 0.15, 0.09);
+    out property <color> glass-sheet: glass(#16161A, #F7F7F9, 0.70, 0.75, 0.15, 0.09);
+    out property <color> glass-sheet-now: pick(#1212166B, #FFFFFF80);
     out property <color> glass-search: see-through ? pick(#FFFFFF14, #FFFFFFBA) : pick(#232326CC, #F3F3F5D4);
     out property <color> glass-search-hover: see-through ? pick(#FFFFFF1A, #FFFFFFCC) : pick(#28282CD6, #F7F7F9DE);
     out property <color> glass-search-focus: see-through ? pick(#FFFFFF21, #FFFFFFE0) : pick(#2B2B30E3, #FFFFFFEB);
@@ -120,8 +126,16 @@ export global Theme {
     // Seamless inner optical catch-light rim for rounded frosted surfaces: curves around corners
     // with zero abrupt cutoffs.
     out property <brush> glass-rim: @linear-gradient(180deg, glass-spec-top 0%, transparent 26%, transparent 84%, glass-spec-bottom 100%);
-    // Popup window veils (MiniPlayer & QuickSearch over DWM Acrylic / Mica).
-    out property <color> popup-veil: backdrop == 3 ? pick(#1A1A1D99, #FAFAFCA6) : (see-through ? pick(#1A1A1D38, #FFFFFF4D) : transparent);
+    // Popup window veils (MiniPlayer & QuickSearch over DWM Acrylic / Mica / Mica Alt), and
+    // the opaque neutral glass-card backing a pinned Mini Player settles onto while unfocused
+    // so DWM's flat grey fallback never shows (distinct per material so switching Mica / Mica Alt
+    // / Solid stays visually coherent even while unfocused).
+    out property <color> popup-veil: backdrop == 3
+        ? pick(#16161A80, #F9F9FB94)
+        : (backdrop == 2 ? pick(#14141833, #FFFFFF4A) : (see-through ? pick(#16161A29, #FFFFFF40) : transparent));
+    out property <color> popup-inactive: backdrop == 2
+        ? pick(#141519, #EAECEF)
+        : (backdrop == 1 ? pick(#1C1D21, #F3F3F6) : pick(#1A1A1D, #FAFAFC));
     out property <color> popup-footer-glass: pick(#0000003B, #0000000B);
     // Sung-word glow colour for lyrics (Mix of A & B): luminous cover-tinted white bloom on dark,
     // soft cover-tinted pastel halo on light.
@@ -130,12 +144,12 @@ export global Theme {
     // the window's top) on the raw material, nothing over it; the page on one layer from the
     // sidebar's edge and from under the row (`PageLayer`, app.slint), WinUI's
     // `LayerFillColorDefault`, with an 8 px top-left corner and a 1 px edge on its top and left
-    // (`CardStrokeColorDefault`). On Mica (not Mica Alt) scaled down, so the material's
-    // faint tint reaches the page too while keeping clear separation.
-    property <float> layer-alpha: between(0.30, 0.52) * (backdrop == 1 ? 0.58 : 1);
+    // (`CardStrokeColorDefault`). Tuned per material so the wallpaper's tint reaches the page
+    // cleanly on both Mica and Mica Alt while keeping crisp separation.
+    property <float> layer-alpha: backdrop == 1 ? between(0.165, 0.30) : between(0.25, 0.50);
     property <color> layer-tone: pick(#3A3A3A, #FFFFFF);
     out property <color> page-layer: layer-tone.with-alpha(layer-alpha);
-    out property <color> page-layer-edge: pick(#FFFFFF12, #0000000F);
+    out property <color> page-layer-edge: backdrop == 2 ? pick(#FFFFFF17, #00000012) : pick(#FFFFFF12, #0000000F);
     out property <length> page-layer-r: 8px;
     // The frame runs round the page's layer on every side: the sidebar, the row at the top,
     // the strip the player bar floats in, and the Up next panel beside the page (`side-raw`,
@@ -153,18 +167,17 @@ export global Theme {
     out property <color> current-row-edge: side-raw ? pick(#FFFFFF14, #0000000F) : transparent;
     out property <color> tabs-track: frosted && (Frame.full-page || Frame.sheet) ? pick(#FFFFFF12, #0000000D) : (side-raw ? pick(#FFFFFF0F, #00000009) : hover);
     // The player bar off Now playing: a layer like the page's, on the frame's strip, with the
-    // page layer's corner and edge, no shadow (one would show through it), and the cover's
-    // colour as a faint tint while the accent follows it, instead of the cover field: on dark
-    // the accent at 6 % (the bar's tint there is too dark to colour it), on light the bar's
-    // tint at 50 %. 8 px in a 10 px gap: Windows' 8 px window corner leaves no concentric
-    // radius at that gap, and a small one keeps the corner's gap near the sides' (14 px
-    // across the diagonal). `BottomBar` turns between this and Now playing's card.
+    // page layer's corner and edge, no shadow (one would show through it), and the active
+    // accent's colour as a tint unless neutral (stronger when frosted so colour holds its own
+    // over translucent glass). 8 px in a 10 px gap: Windows' 8 px window corner leaves no
+    // concentric radius at that gap, and a small one keeps the corner's gap near the sides'
+    // (14 px across the diagonal). `BottomBar` turns between this and Now playing's card.
     out property <bool> bar-layer: see-through && !Frame.full-page;
     out property <length> bar-r: bar-layer ? page-layer-r : r-xl;
-    out property <color> bar-tint: see-through && follow ? pick(follow-accent.with-alpha(0.06), follow-accent.with-alpha(0.08)) : transparent;
+    out property <color> bar-tint: see-through && !neutral ? (frosted ? pick(accent.with-alpha(0.20), accent.with-alpha(0.13)) : pick(accent.with-alpha(0.11), accent.with-alpha(0.09))) : transparent;
     // Opaque surface approximation for cutouts on the player bar (Skip silence marks, Up next dot ring)
     // so semi-transparent Mica or Frosted fills never bleed through them.
-    out property <color> bar-cut: see-through ? solid-ground : (frosted ? pick(#1A1A1D, #FAFAFC) : float-bar);
+    out property <color> bar-cut: see-through ? solid-ground : (frosted ? (neutral ? pick(#141418, #F9F9FB) : pick(#141418, #F9F9FB).mix(accent, between(0.78, 0.86))) : float-bar);
     // The material's plain colour, as Windows shows it when it drops the material (an inactive
     // window, Transparency effects off, battery saver): `SolidBackgroundFillColorBase` (Mica
     // Alt: `BaseAlt`). The frame shows it, the page the layer over it (`solid-ground`).

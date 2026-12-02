@@ -432,13 +432,13 @@ export component QuickSearch inherits Window {
         }
     }
 
-    // Over DWM Acrylic / Mica: a translucent veil and faint cover tint behind the content.
+    // Over DWM Acrylic / Mica: a translucent veil and accent tint behind the content.
     Rectangle {
         visible: Theme.see-through;
         background: Theme.popup-veil;
     }
     Rectangle {
-        visible: Theme.see-through && Theme.follow;
+        visible: Theme.see-through;
         background: Theme.bar-tint;
         animate background { duration: Theme.t-colour; }
     }

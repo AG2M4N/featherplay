@@ -166,7 +166,9 @@ pub fn create(ctx: &Rc<Ctx>) -> Result<MiniPlayer, String> {
     let main = ctx.window().ok_or("no main window")?;
     let ui = popup::creating(|| {
         MiniPlayer::new().inspect(|ui| {
-            ui.global::<MiniData>().set_framed(!popup::placed());
+            let data = ui.global::<MiniData>();
+            data.set_framed(!popup::placed());
+            data.set_active(true);
             ui.window()
                 .set_size(slint::LogicalSize::new(SIZE.0, SIZE.1));
         })
@@ -380,10 +382,21 @@ fn wire(ui: &MiniPlayer, main: &AppWindow) {
     // it had can be lost: on X11, winit reports a new window unfocused before the window
     // manager has given it anything (seen in WSLg), which would close it as it opens.
     let had_focus = Cell::new(false);
+    let weak = ui.as_weak();
     ui.window().on_winit_window_event(move |_, ev| {
         match ev {
-            winit::event::WindowEvent::Focused(true) => had_focus.set(true),
-            winit::event::WindowEvent::Focused(false) if had_focus.get() => activation_lost(),
+            winit::event::WindowEvent::Focused(true) => {
+                had_focus.set(true);
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<MiniData>().set_active(true);
+                }
+            }
+            winit::event::WindowEvent::Focused(false) if had_focus.get() => {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<MiniData>().set_active(false);
+                }
+                activation_lost();
+            }
             _ => {}
         }
         EventResult::Propagate

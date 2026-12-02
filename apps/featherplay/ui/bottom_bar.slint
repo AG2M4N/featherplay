@@ -1044,9 +1044,9 @@ export component BottomBar inherits Rectangle {
     Rectangle {
         visible: Theme.frosted && (Theme.see-through || Frame.full-page);
         border-radius: root.border-radius;
-        background: Theme.see-through ? Theme.glass-bar-mica.mix(Theme.glass-bar, 1 - root.card-k) : Theme.glass-bar;
+        background: Theme.see-through ? Theme.glass-bar-mica.mix(Theme.glass-bar-now, 1 - root.card-k) : Theme.glass-bar-now;
     }
-    // Subtle cover tint wash over the frosted bar while the accent follows the cover.
+    // Accent tint wash over the frosted bar (from the cover or a manual accent).
     Rectangle {
         visible: Theme.frosted;
         border-radius: root.border-radius;

@@ -33,6 +33,9 @@ export global MiniData {
     callback drag();
     // An ordinary window in the desktop's frame, where the tray can't place it (Wayland).
     in property <bool> framed;
+    // Whether the window has activation: unfocused on a system backdrop (which only lasts
+    // while pinned), an opaque backing hides DWM's flat grey fallback.
+    in-out property <bool> active: true;
 }
 
 // A time under an end of the progress line.
@@ -68,14 +71,20 @@ export component MiniPlayer inherits Window {
     default-font-size: Theme.t-body;
     forward-focus: keys;
 
-    // Over DWM Acrylic / Mica: a translucent veil, a faint cover tint, a crisp 1 px glass
-    // rim, and a seamless inner specular rim.
+    // Over DWM Acrylic / Mica / Mica Alt: a translucent veil while focused, smoothly crossfading
+    // to a quiet neutral glass-card backing (`Theme.popup-inactive`) while unfocused (pinned) so
+    // DWM's flat grey fallback never shows; then an accent tint (from the cover or a manual
+    // choice), a crisp 1 px glass rim, and a seamless inner specular rim.
     Rectangle {
         visible: Theme.see-through;
-        background: Theme.popup-veil;
+        background: MiniData.active ? Theme.popup-veil : Theme.popup-inactive;
+        animate background {
+            duration: Theme.switching ? 0ms : Theme.t-page;
+            easing: Curves.ease-hover;
+        }
     }
     Rectangle {
-        visible: Theme.see-through && Theme.follow;
+        visible: Theme.see-through;
         background: Theme.bar-tint;
         animate background { duration: Theme.t-colour; }
     }
