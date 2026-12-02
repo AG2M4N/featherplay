@@ -134,9 +134,13 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=delayimp.lib");
     }
 
-    // Linux x86_64, release: the linker folds identical functions into one, as link.exe's
-    // /OPT:ICF does for the Windows exe; 0.3 MB less (2026-11-13). The default linker there
-    // is rust-lld; aarch64 links with the system's ld, which has no `--icf`.
+    // Release: fold identical functions into one. rustc passes /OPT:REF,NOICF to link.exe
+    // by default on MSVC, so /OPT:ICF turns ICF back on; Linux x86_64 uses rust-lld
+    // (0.3 MB less, 2026-11-13), whereas aarch64 links with the system's ld, which has no
+    // `--icf`.
+    if target("CARGO_CFG_TARGET_ENV") == "msvc" && target("PROFILE") == "release" {
+        println!("cargo:rustc-link-arg-bins=/OPT:ICF");
+    }
     if target("CARGO_CFG_TARGET_OS") == "linux"
         && target("CARGO_CFG_TARGET_ARCH") == "x86_64"
         && target("PROFILE") == "release"

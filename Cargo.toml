@@ -234,9 +234,10 @@ opt-level = 3
 opt-level = 3
 
 # Covers are decoded, cropped and resized on tokio's blocking pool for every page shown, and
-# that was most of a page's CPU. These crates at opt-level 3 speed up the decoding (~160 KB,
-# 2026-11-08). Only their own code gets the level: image's generic code, `resize` among it, is
-# compiled in the app at "z", so the resize is the app's own (`covers/resize.rs`, SSE2 on
+# that was most of a page's CPU. These JPEG/WebP cover-decoding crates stay at opt-level 3
+# (PNG and deflate stay at "z", as YTM covers are JPEG or WebP and PNGs are only written by
+# `--snapshot`). Only their own code gets the level: image's generic code, `resize` among it,
+# is compiled in the app at "z", so the resize is the app's own (`covers/resize.rs`, SSE2 on
 # x86-64). Slint's runtime, renderer and text crates at 3 cost ~950 KB and made a frame only
 # 3-11 % cheaper, within the noise: they stay at "z".
 [profile.release.package.image]
@@ -246,12 +247,6 @@ opt-level = 3
 [profile.release.package.zune-jpeg]
 opt-level = 3
 [profile.release.package.zune-core]
-opt-level = 3
-[profile.release.package.png]
-opt-level = 3
-[profile.release.package.fdeflate]
-opt-level = 3
-[profile.release.package.miniz_oxide]
 opt-level = 3
 [profile.release.package.simd-adler32]
 opt-level = 3

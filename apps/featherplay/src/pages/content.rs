@@ -497,13 +497,6 @@ impl TrackList {
         let row = self.rows.row_data(i)?;
         Some((TrackId(row.id.to_string()), !row.liked))
     }
-
-    /// Flips the like of row `i` (the heart in the row).
-    pub fn toggle_like(&self, ctx: &Ctx, i: usize) {
-        if let Some((id, liked)) = self.toggle_like_target(i) {
-            song_menu::set_like(ctx, &id, liked);
-        }
-    }
 }
 
 /// Releases decoded row covers held by every page's `TrackList` other than `shown`, so long
@@ -554,6 +547,30 @@ pub fn restore_active_page_covers(ctx: &Ctx, shown: PageKind) {
         PageKind::Artist => artist::restore_covers(&ctx.covers),
         PageKind::Stats => stats::restore_covers(&ctx.covers),
         _ => {}
+    }
+}
+
+/// Updates `liked` on `rows` matching `id`, borrowing `slot` when it isn't already borrowed.
+pub fn set_liked_cell(
+    slot: &RefCell<Option<TrackList>>,
+    rows: &ModelRc<TrackRow>,
+    id: &str,
+    liked: bool,
+) {
+    match slot.try_borrow() {
+        Ok(guard) => set_liked_with_list(guard.as_ref(), rows, id, liked),
+        Err(_) => set_liked(rows, id, liked),
+    }
+}
+
+/// Flips the like of row `i` in `slot`, dropping its borrow before invoking `song_menu::set_like`.
+pub fn toggle_like_cell(slot: &RefCell<Option<TrackList>>, ctx: &Ctx, i: i32) {
+    let target = slot
+        .borrow()
+        .as_ref()
+        .and_then(|list| list.toggle_like_target(i.max(0) as usize));
+    if let Some((id, liked)) = target {
+        song_menu::set_like(ctx, &id, liked);
     }
 }
 

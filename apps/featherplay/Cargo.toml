@@ -67,8 +67,7 @@ sha2 = { workspace = true }
 # `unstable-winit-030` reaches winit's window: the wheel filter, and the tray's mini player
 # (a borderless popup with no taskbar button, closed when it loses the activation).
 slint = { workspace = true, features = ["std", "compat-1-2", "backend-winit", "renderer-skia-software", "raw-window-handle-06", "unstable-winit-030"] }
-# `signal` for Ctrl+C, so the session is saved on exit.
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time"] }
 
 [target.'cfg(windows)'.dependencies]
 # The tray's menu events go to the one muda handler that Slint's native menus (the search

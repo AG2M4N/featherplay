@@ -253,29 +253,11 @@ pub fn init(ctx: &Rc<Ctx>) {
         })
     });
     let c = ctx.clone();
-    data.on_like(move |i| {
-        let target = TOP.with(|l| {
-            l.borrow()
-                .as_ref()
-                .and_then(|list| list.toggle_like_target(i.max(0) as usize))
-        });
-        if let Some((id, liked)) = target {
-            crate::song_menu::set_like(&c, &id, liked);
-        }
-    });
+    data.on_like(move |i| TOP.with(|l| content::toggle_like_cell(l, &c, i)));
     let c = ctx.clone();
     data.on_play_video(move |i| with_videos(|l| l.play(&c, i.max(0) as usize, false)));
     let c = ctx.clone();
-    data.on_like_video(move |i| {
-        let target = VIDEOS.with(|l| {
-            l.borrow()
-                .as_ref()
-                .and_then(|list| list.toggle_like_target(i.max(0) as usize))
-        });
-        if let Some((id, liked)) = target {
-            crate::song_menu::set_like(&c, &id, liked);
-        }
-    });
+    data.on_like_video(move |i| VIDEOS.with(|l| content::toggle_like_cell(l, &c, i)));
     let c = ctx.clone();
     data.on_play_card(move |it| content::play_card(&c, &it));
     let c = ctx.clone();
@@ -345,14 +327,8 @@ pub fn set_liked(
     id: &str,
     liked: bool,
 ) {
-    TOP.with(|l| match l.try_borrow() {
-        Ok(guard) => content::set_liked_with_list(guard.as_ref(), top_rows, id, liked),
-        Err(_) => content::set_liked(top_rows, id, liked),
-    });
-    VIDEOS.with(|l| match l.try_borrow() {
-        Ok(guard) => content::set_liked_with_list(guard.as_ref(), video_rows, id, liked),
-        Err(_) => content::set_liked(video_rows, id, liked),
-    });
+    TOP.with(|l| content::set_liked_cell(l, top_rows, id, liked));
+    VIDEOS.with(|l| content::set_liked_cell(l, video_rows, id, liked));
 }
 
 /// The page is being shown.

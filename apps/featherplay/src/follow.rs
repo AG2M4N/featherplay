@@ -482,15 +482,6 @@ fn refresh(ctx: &Rc<Ctx>) {
     }
 }
 
-/// Whether the colours of the cover at `url` are known (worked out, or neutral for one that
-/// failed): the lyrics' inks are made from them by now.
-pub fn colours_known(url: &str) -> bool {
-    STATE.with(|s| {
-        let s = s.borrow();
-        s.url.as_deref() == Some(url) && !matches!(s.colours, Colours::Pending)
-    })
-}
-
 /// The player changed: on a new cover, extract its colour and crossfade to it. Whatever the
 /// Accent setting: the lyrics' panel and Now playing's wash take the colour too.
 pub fn player_changed(ctx: &Rc<Ctx>, state: &PlayerState) {

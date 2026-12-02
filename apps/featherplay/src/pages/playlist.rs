@@ -57,10 +57,7 @@ pub fn restore_covers(covers: &crate::covers::Covers) {
 
 /// Updates `liked` on `rows` matching `id` without cloning non-matching `TrackRow`s.
 pub fn set_liked(rows: &slint::ModelRc<crate::ui::TrackRow>, id: &str, liked: bool) {
-    LIST.with(|l| match l.try_borrow() {
-        Ok(guard) => content::set_liked_with_list(guard.as_ref(), rows, id, liked),
-        Err(_) => content::set_liked(rows, id, liked),
-    });
+    LIST.with(|l| content::set_liked_cell(l, rows, id, liked));
 }
 
 /// What a playlist's load sends from the runtime (`fetch`): each page as it's read, then
@@ -158,16 +155,7 @@ pub fn init(ctx: &Rc<Ctx>) {
         with_list(|l| l.shuffle(&c));
     });
     let c = ctx.clone();
-    data.on_like(move |i| {
-        let target = LIST.with(|l| {
-            l.borrow()
-                .as_ref()
-                .and_then(|list| list.toggle_like_target(i.max(0) as usize))
-        });
-        if let Some((id, liked)) = target {
-            crate::song_menu::set_like(&c, &id, liked);
-        }
-    });
+    data.on_like(move |i| LIST.with(|l| content::toggle_like_cell(l, &c, i)));
     let c = ctx.clone();
     data.on_cover_needed(move |i| {
         with_list(|l| l.need_cover(&c.covers, i.max(0) as usize));

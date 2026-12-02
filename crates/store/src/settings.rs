@@ -718,8 +718,8 @@ where
         .unwrap_or(Settings::LOCAL_API_PORT))
 }
 
-/// Reads the volume step, or takes the default when it isn't one of the choices.
-fn lenient_volume_step<'de, D>(d: D) -> Result<u8, D::Error>
+/// Reads a `u8` from `choices`, or takes `default` when the value isn't one of them.
+fn lenient_u8_choice<'de, D>(d: D, choices: &[u8], default: u8) -> Result<u8, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -727,47 +727,24 @@ where
     Ok(value
         .as_integer()
         .and_then(|n| u8::try_from(n).ok())
-        .filter(|step| Settings::VOLUME_STEPS.contains(step))
-        .unwrap_or(Settings::VOLUME_STEP))
+        .filter(|n| choices.contains(n))
+        .unwrap_or(default))
 }
 
-/// Reads the crossfade: one of `Settings::CROSSFADES`, or off.
-fn lenient_crossfade<'de, D>(d: D) -> Result<u8, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let value = toml::Value::deserialize(d)?;
-    Ok(value
-        .as_integer()
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|s| Settings::CROSSFADES.contains(s))
-        .unwrap_or(0))
+fn lenient_volume_step<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    lenient_u8_choice(d, &Settings::VOLUME_STEPS, Settings::VOLUME_STEP)
 }
 
-/// Reads the sleep timer's fade: one of `Settings::SLEEP_FADES`, or the default.
-fn lenient_sleep_fade<'de, D>(d: D) -> Result<u8, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let value = toml::Value::deserialize(d)?;
-    Ok(value
-        .as_integer()
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|s| Settings::SLEEP_FADES.contains(s))
-        .unwrap_or(Settings::SLEEP_FADE))
+fn lenient_crossfade<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    lenient_u8_choice(d, &Settings::CROSSFADES, 0)
 }
 
-/// Reads the playback speed: one of `Settings::SPEEDS`, or normal.
-fn lenient_speed<'de, D>(d: D) -> Result<u8, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let value = toml::Value::deserialize(d)?;
-    Ok(value
-        .as_integer()
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|s| Settings::SPEEDS.contains(s))
-        .unwrap_or(Settings::NORMAL_SPEED))
+fn lenient_sleep_fade<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    lenient_u8_choice(d, &Settings::SLEEP_FADES, Settings::SLEEP_FADE)
+}
+
+fn lenient_speed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    lenient_u8_choice(d, &Settings::SPEEDS, Settings::NORMAL_SPEED)
 }
 
 /// Reads the Custom equalizer's bands: five numbers, each clamped to ±12 dB, or flat when

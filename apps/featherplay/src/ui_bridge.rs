@@ -2,7 +2,7 @@
 //! no event loop, so they are unit-tested below. Covers start empty;
 //! `covers::Covers` fills them in when they arrive.
 
-use std::fmt;
+use std::fmt::{self, Write};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -48,7 +48,9 @@ pub fn shown(s: &str) -> SharedString {
 
 /// `"A, B"`. Written straight into the one string: every row of a list makes one.
 pub fn artist_names(artists: &[ArtistRef]) -> String {
-    let mut names = String::new();
+    let cap =
+        artists.iter().map(|a| a.name.len()).sum::<usize>() + artists.len().saturating_sub(1) * 2;
+    let mut names = String::with_capacity(cap);
     for (i, a) in artists.iter().enumerate() {
         if i > 0 {
             names.push_str(", ");
@@ -56,6 +58,15 @@ pub fn artist_names(artists: &[ArtistRef]) -> String {
         names.push_str(&a.name);
     }
     names
+}
+
+/// `artist_names` as a Slint string, avoiding an intermediate `String` for 0 or 1 artist.
+fn shown_artists(artists: &[ArtistRef]) -> SharedString {
+    match artists {
+        [] => SharedString::default(),
+        [only] => shown(&only.name),
+        many => shown(&artist_names(many)),
+    }
 }
 
 /// One row per track, numbered from 1, in order. Titles are only `shown`; eliding long ones
@@ -73,7 +84,7 @@ pub fn to_rows_after(tracks: &[Track], base: usize) -> Vec<TrackRow> {
             id: t.id.0.as_str().into(),
             index: slint::format!("{}", base + i + 1),
             title: shown(&t.display_title()),
-            artist: shown(&artist_names(&t.artists)),
+            artist: shown_artists(&t.artists),
             artist_id: t
                 .artists
                 .iter()
@@ -135,21 +146,30 @@ pub fn artist_card(a: &ArtistSummary) -> CardItem {
 
 /// A playlist card's subtitle, as written: the author, then the track count when known.
 pub fn playlist_subtitle(p: &PlaylistSummary) -> String {
-    let mut parts = Vec::new();
+    let mut out = String::new();
+    let mut sep = false;
     if let Some(author) = &p.author {
-        parts.push(author.clone());
+        out.push_str(author);
+        sep = true;
     }
     if let Some(views) = &p.views {
-        parts.push(views.clone());
+        if sep {
+            out.push_str(", ");
+        }
+        out.push_str(views);
+        sep = true;
     }
     if let Some(n) = p.count {
-        parts.push(if n == 1 {
-            "1 song".to_string()
+        if sep {
+            out.push_str(", ");
+        }
+        if n == 1 {
+            out.push_str("1 song");
         } else {
-            format!("{n} songs")
-        });
+            let _ = write!(out, "{n} songs");
+        }
     }
-    parts.join(", ")
+    out
 }
 
 pub fn playlist_card(p: &PlaylistSummary) -> CardItem {
@@ -174,7 +194,7 @@ pub fn home_card(item: &HomeItem) -> CardItem {
             id: t.id.0.as_str().into(),
             kind: ItemKind::Song,
             title: shown(&t.display_title()),
-            subtitle: shown(&artist_names(&t.artists)),
+            subtitle: shown_artists(&t.artists),
             cover: Default::default(),
             round: false,
         },
@@ -384,5 +404,27 @@ mod tests {
             home_thumbnail(&community(Some("https://img/avatar"))).as_deref(),
             Some("https://img/collage")
         );
+    }
+
+    #[test]
+    fn playlist_subtitle_edge_cases() {
+        let make = |author: Option<&str>, views: Option<&str>, count: Option<u32>| {
+            playlist_subtitle(&PlaylistSummary {
+                id: PlaylistId("PL".into()),
+                title: String::new(),
+                author: author.map(str::to_string),
+                count,
+                views: views.map(str::to_string),
+                avatar: None,
+                thumbnail: None,
+                owned: false,
+            })
+        };
+        assert_eq!(make(None, None, None), "");
+        assert_eq!(make(Some(""), None, None), "");
+        assert_eq!(make(Some(""), Some("5 views"), None), ", 5 views");
+        assert_eq!(make(Some(" "), Some(""), Some(1)), " , , 1 song");
+        assert_eq!(make(Some("A"), None, Some(2)), "A, 2 songs");
+        assert_eq!(make(None, Some("10 views"), Some(0)), "10 views, 0 songs");
     }
 }
