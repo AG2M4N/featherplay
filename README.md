@@ -310,6 +310,9 @@ Most of Pear's plugins are settings in featherplay. Plugin by plugin, as of toda
 | Disable Autoplay | **Built in.** featherplay restores your last session paused and never starts playing by itself. |
 | Video Toggle | **Built in.** Audio only, always, plus "Prefer song versions" (plays the song instead of its music video) and "Skip non-music in radio". |
 | Album Color Theme | **Built in**, and the default: the accent comes from the current cover (Settings > Window > Accent: From the cover, a fixed colour or a custom one). |
+| Ambient Mode | **Built in**, from the cover, as there's no video: Now playing sits on the cover's colours, blurred into a soft field, and the player bar carries them on every page while a song plays. |
+| Transparent Player | **Partly**, on Windows 11 (22H2 and later): Mica and Mica Alt tint the window with your wallpaper (Settings > Window > Background). No Acrylic window and no opacity setting. |
+| Blur Navigation Bar | **Built in**, as Frosted glass (Settings > Window), on by default on Windows with the graphics card: the player bar, menus, search suggestions, dialogs and Up next blur what's behind them. |
 | Album Actions | **Built in.** The album page's ⋯ menu: Like all songs, Remove likes, Dislike all songs, Remove dislikes. |
 | Skip Disliked Songs | **Built in**, on by default, as "Skip songs I've disliked" (Settings > Playback). A song you pick yourself still plays. |
 | Equalizer | **Built in**, off by default (Settings > Sound): five bands with Bass, Treble and Vocal presets, or your own. |
@@ -323,7 +326,7 @@ Most of Pear's plugins are settings in featherplay. Plugin by plugin, as of toda
 | In-App Menu, Navigation, Unobtrusive Player, Performance Improvement | Not needed: featherplay has its own window, menus and back and forward buttons, and nothing to tune. Closing the window can keep it playing in the tray. |
 | Do Not Track, Auth Proxy | Not needed: featherplay has no telemetry. |
 | Video Quality Changer, Captions Selector | Not needed: there is no video. |
-| Picture-in-picture, Ambient Mode, Transparent Player, Clock, Visualizer | Later. |
+| Picture-in-picture, Clock, Visualizer | Later. |
 | Music Together | No. |
 
 ## Linux (experimental)
