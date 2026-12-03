@@ -6,7 +6,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-12-02
+## [0.9.0] - 2026-12-03
 
 ### Added
 
