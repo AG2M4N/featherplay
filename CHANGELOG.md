@@ -6,6 +6,13 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Português (Brasil)** ([#21](https://github.com/candygoogy/featherplay/pull/21)):
+  featherplay's first translation, by Sfielks. It follows the system's language, or
+  Settings › Window › Language picks it. The newest strings are still in English until
+  they're translated.
+
 ## [0.9.0] - 2026-12-03
 
 ### Added

@@ -82,9 +82,10 @@ fn picking_a_language_in_settings_applies_it_to_the_texts_rust_filled_in_too() {
         "[System (English)]",
         "a text Rust filled in"
     );
-    assert!(
-        !data.get_offer_languages(),
-        "the row stays hidden: the test language isn't a language to offer"
+    assert_eq!(
+        data.get_offer_languages(),
+        language::bundled().iter().any(|c| *c != language::PSEUDO),
+        "the row shows for a real language, never for the test language alone"
     );
 }
 
