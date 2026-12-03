@@ -113,6 +113,14 @@ and the log in `~/Library/Logs/featherplay`. There's no app bundle or release ye
 binary from `target/`. `docs/macos.md` lists what macOS does its own way. Run the tests as on
 Linux, with `--profile ci` and `FEATHERPLAY_PIXELS=unchecked`, as CI's `macos` job does.
 
+Without a Mac, run the **macOS look** workflow by hand (Actions › macOS look › Run workflow,
+or `gh workflow run macos-look.yml`). It draws the main pages with `--snapshot --fixtures`,
+dark and light, at 1100, 1568 and 2560 px wide and once at Retina scale, starts the app for
+a few seconds and captures the runner's screen. The images and the app's log are the run's
+`macos-look` artifact (`gh run download <run> -n macos-look`). Its `debug` input opens a
+tmate shell on the runner when a step fails, open only to the SSH keys on your GitHub
+profile; CI's `macos` job keeps the window tests' images as `test-shots-macos`.
+
 `scripts/linux-check.sh` runs `cargo check` and clippy for `x86_64-unknown-linux-gnu`, on
 Linux or in WSL: a quick check before a push.
 
