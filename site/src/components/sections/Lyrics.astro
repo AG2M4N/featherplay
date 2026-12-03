@@ -21,6 +21,7 @@ const glyph = {
   minus: "M7 12 H17",
   plus: "M7 12 H17 M12 7 V17",
   strip: "M3.5 6.5 H20.5 V17.5 H3.5 Z M7 10.5 H17 M9 13.5 H15",
+  glow: "M12 3.5 L14 9.5 L20.5 12 L14 14.5 L12 20.5 L10 14.5 L3.5 12 L10 9.5 Z",
 };
 // The three A's, each at its own size (the app's 12, 15 and 19 px).
 const sizes = [
@@ -52,7 +53,7 @@ const sizes = [
     <div class="lyr-head">
       <h2 id="lyrics-title" class="t-title">Lyrics, up close</h2>
       <p class="t-lede ink2">
-        Synced lines that follow the song, in its cover’s colour. Click a line to jump there. Make them larger, nudge a song’s timing,
+        Synced lines that follow the song, in its cover’s colour; the line being sung glows softly. Click a line to jump there. Make them larger, nudge a song’s timing,
         pick other lyrics when the match is wrong, or keep the line in a strip above your other apps. Turn lyrics off and featherplay
         never looks them up.
       </p>
@@ -123,6 +124,14 @@ const sizes = [
           </span>
         </div>
         <div class="lo-div" aria-hidden="true"></div>
+        <div class="lo-row">
+          <svg class="lo-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d={glyph.glow}></path></svg>
+          <span class="lo-text">
+            <span class="lo-label" id="lo-glow">Lyrics glow and depth</span>
+            <span class="lo-detail">Soft glow on sung words and blurred background lines</span>
+          </span>
+          <button class="lo-switch" type="button" role="switch" aria-checked="true" aria-labelledby="lo-glow" data-lo-glow></button>
+        </div>
         <div class="lo-row">
           <svg class="lo-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d={glyph.strip}></path></svg>
           <span class="lo-text">
