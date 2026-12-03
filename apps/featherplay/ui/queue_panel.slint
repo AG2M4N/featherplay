@@ -460,11 +460,22 @@ export component QueuePanel inherits Rectangle {
     drop-shadow-offset-y: Frame.sheet && root.card ? 8px : 0px;
     drop-shadow-color: Frame.sheet && root.card ? Theme.cover-shadow : transparent;
     clip: true;
+    // The glass: blurred over the pages, and on Now playing, whose field is soft already, its
+    // tint alone. Two elements, not one with its blur at 0 there: a `backdrop-blur` makes a
+    // blur element whatever its radius, and Slint repaints all of one whenever anything under
+    // it changes, so the playing mark in the current row repainted the whole card every frame
+    // it stepped (2026-12-03).
     Rectangle {
-        visible: Theme.frosted && (root.card || root.card-k > 0);
+        visible: Theme.frosted && !Frame.full-page && (root.card || root.card-k > 0);
         border-radius: root.border-radius;
-        backdrop-blur: Frame.full-page ? 0px : Theme.glass-blur;
-        background: Frame.full-page ? Theme.glass-sheet-now : Theme.glass-sheet;
+        backdrop-blur: Theme.glass-blur;
+        background: Theme.glass-sheet;
+        opacity: root.card ? 1 : root.card-k;
+    }
+    Rectangle {
+        visible: Theme.frosted && Frame.full-page && (root.card || root.card-k > 0);
+        border-radius: root.border-radius;
+        background: Theme.glass-sheet-now;
         opacity: root.card ? 1 : root.card-k;
     }
     Rectangle {
