@@ -1,9 +1,10 @@
 //! Finding Chrome, Chromium, Firefox, Edge, Brave, Vivaldi and the others on a Mac (their app
 //! bundles in /Applications or ~/Applications, and the default browser: `ThisPc`), and
 //! starting one in a process group of its own, plainly, for the user to sign in
-//! (`launch_plain`). Once the user has quit it, the app reads the cookies it kept from its
-//! profile on disk (`cookies`); nothing talks to the running browser. The browsers, and the
-//! order they're offered in, are in `common`.
+//! (`launch_plain`). Once it has quit, the app reads the cookies it kept: Firefox's from its
+//! profile on disk (`cookies`), a Chromium browser's through that browser, started again
+//! headless with the DevTools pipe (`launch`). The sign-in window itself has no pipe. The
+//! browsers, and the order they're offered in, are in `common`.
 //!
 //! # Where each fact comes from
 //! - **Bundles**: each browser installs as `{Name}.app` in /Applications (or ~/Applications

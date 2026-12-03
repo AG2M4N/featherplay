@@ -137,7 +137,8 @@ const QUIET_START: &[&str] = &[
 ];
 
 /// As on Windows. The cookies are kept under the browser's key in the login keychain, which
-/// `macos::browsers::cookies` reads (a mock keychain would keep a key nothing can read).
+/// only the browser reads: it hands them over itself, headless over the pipe
+/// (`macos::browsers::launch`). A mock keychain would keep a key nothing can read.
 #[cfg(target_os = "macos")]
 const QUIET_START: &[&str] = &["--no-first-run", "--no-default-browser-check"];
 

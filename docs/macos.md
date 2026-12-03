@@ -18,11 +18,13 @@ app as on Windows and Linux, built from the same code. These parts are macOS's o
   browser on a Mac, so featherplay watches the profile instead. Once YouTube's session
   cookie is in it (a few seconds after you reach YouTube Music), featherplay quits the
   browser itself and reads the cookies that profile kept. You can also quit it yourself
-  (⌘Q). A Chromium browser encrypts its cookies
-  with a key in your login keychain, its "Chrome Safe Storage" item (or "Brave Safe Storage",
-  and so on). macOS asks you once whether featherplay may read that key: choose **Allow** or
-  **Always Allow**. Firefox needs no key. Safari isn't offered, because no other app may read
-  its cookies. You can also sign in by pasting a request copied from the developer tools
+  (⌘Q). A Chromium browser encrypts its cookies with a key in your login keychain (its
+  "Chrome Safe Storage" item, or "Brave Safe Storage", and so on) that only the browser
+  reads: featherplay starts it once more on the temporary profile, without a window, and
+  the browser hands over that profile's cookies itself. featherplay never asks for that key,
+  and never opens your own browser profile. If macOS asks whether featherplay may use a
+  "Safe Storage" item, choose **Deny** and tell us. Firefox doesn't encrypt them. Safari
+  isn't offered, because no other app may read its cookies. You can also sign in by pasting a request copied from the developer tools
   (⌥⌘I): Sign in > Paste from any browser.
 - **Notifications** are posted through Notification Center by `osascript`. Until
   featherplay is a signed app that posts its own, macOS lists them under Script Editor.

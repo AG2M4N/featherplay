@@ -46,8 +46,8 @@
 //! keyring's key: `Outcome::Blocked`), or on Cancel. macOS reads a Chromium profile as
 //! Windows does (headless, over the pipe: its cookies' key is the browser's alone, in the
 //! login keychain) and Firefox's from disk, as Linux does; and since closing a window doesn't
-//! quit a browser there, the platform asks it to quit once the session is in its profile. Profiles a crash left behind are deleted
-//! at the next start (`sweep`).
+//! quit a browser there, the platform asks it to quit once the session is in its profile.
+//! Profiles a crash left behind are deleted at the next start (`sweep`).
 //!
 //! "Switch Google account" stays on the WebView2 window: it relies on that window's
 //! profile remembering earlier logins for Google's account chooser, and this profile is
