@@ -1265,8 +1265,12 @@
     background: var(--f-pressed);
   }
   /* "Playing from" and the list's name (now_playing.slint, SourceButton): the label in
-     t-meta in the second ink, the name in 600 with a chevron, 36 px tall. */
+     t-meta in the second ink, the name in 600 with a chevron, 36 px tall. Centred, it keeps
+     to the room the pill and the lyrics' buttons leave it on each side (the app's
+     tools-room), the name eliding; where that's under 96 px it goes (below, by the window's
+     width: the bar's Up next says where the songs come from). */
   .np-source {
+    max-width: calc(100cqw - 2 * (var(--head-end) + var(--pill-w, 108px) + 12px + var(--acts-w, 0px)));
     position: absolute;
     z-index: 2;
     top: 6px;
@@ -1297,12 +1301,22 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
+    max-width: 100%;
     font-weight: 600;
     line-height: 18px;
     white-space: nowrap;
   }
+  .src-n {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .src-t svg {
+    flex: none;
     color: var(--ink2);
+  }
+  &[data-view="lyrics"][data-has-lyrics="true"][data-lyrics-on="true"] .stage {
+    --acts-w: 92px;
   }
   /* The pill's end, and with it the lyrics' buttons' (--head-end from the stage's right). */
   .stage {
@@ -2622,6 +2636,18 @@
     padding-inline: 24px;
   }
   .replica .keys {
+    display: none;
+  }
+}
+/* Without the card the pill ends 150 px in: "Playing from" has no 96 px between it and the
+   pill under 636 px, or under 820 px beside the lyrics' buttons. */
+@container app (width < 820px) {
+  .replica[data-view="lyrics"][data-has-lyrics="true"][data-lyrics-on="true"] .np-source {
+    display: none;
+  }
+}
+@container app (width < 636px) {
+  .replica .np-source {
     display: none;
   }
 }

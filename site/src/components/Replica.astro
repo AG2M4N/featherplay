@@ -442,10 +442,11 @@ const pages: { page: View; icon: "home" | "library" | "explore" | "history" | "s
         <button class="fp-ib back" type="button" data-act="back" aria-label="Back">
           <Icon name="back" size={20} />
         </button>
-        <!-- Where the queue comes from, centred in the header row; it opens Up next. -->
+        <!-- Where the queue comes from, centred in the header row; it opens Up next. It elides
+             in the room the lyrics' buttons and the pill leave it, and goes under 96 px. -->
         <button class="np-source" type="button" data-act="source">
           <span class="src-l">Playing from</span>
-          <span class="src-t">Made for the demo<Icon name="chevronRight" size={16} /></span>
+          <span class="src-t"><span class="src-n">Made for the demo</span><Icon name="chevronRight" size={16} /></span>
         </button>
         <!-- Translate and the lyrics menu's ⋯, left of the pill while the lyrics show (the demo's
              lyrics are in English and have no other matches: only drawn). -->
