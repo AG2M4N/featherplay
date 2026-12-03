@@ -145,6 +145,7 @@ mod not_for_me_tint;
 mod not_for_me_toast;
 mod now_playing_info;
 mod nowplaying_side;
+mod np_cover_return;
 mod np_transition;
 mod page_ahead;
 mod paused_idle;

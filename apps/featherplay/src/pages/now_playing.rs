@@ -326,6 +326,7 @@ pub fn player_changed(ctx: &Rc<Ctx>, state: &PlayerState) {
     if ctx.current_page() == Page::NowPlaying {
         show(ctx, state);
     } else {
+        follow_cover(ctx, state.current.as_ref());
         side_changed(ctx, state);
     }
 }
@@ -448,20 +449,7 @@ fn show(ctx: &Rc<Ctx>, state: &PlayerState) {
         return;
     }
     STATE.with(|s| s.borrow_mut().track = id.cloned());
-
-    let url = track.and_then(|t| t.thumbnail.clone()).unwrap_or_default();
-    if STATE.with(|s| s.borrow().cover_url != url) {
-        STATE.with(|s| s.borrow_mut().cover_url = url.clone());
-        // On the page the last song's art stays until the new one's lands with its colours
-        // (`landing`); a song with no art has none to wait for.
-        if url.is_empty() || !data.get_page_shown() {
-            data.set_cover(Default::default());
-        }
-        // The wash comes from the cover's colour, which `follow` works out once per song
-        // whatever page is shown (`set_cover_colour`).
-        load_cover(ctx, url);
-    }
-
+    follow_cover(ctx, track);
     show_year(ctx, track);
     let frame = ui.global::<Frame>();
     // The side panel, or in a narrow window the Up next sheet in its place.
@@ -476,6 +464,27 @@ fn show(ctx: &Rc<Ctx>, state: &PlayerState) {
         // Shown when the tab is picked, or the hidden side panel shown again.
         clear_related_model(&data);
     }
+}
+
+/// The page's cover slot takes `track`'s cover when it's another, whatever page shows. Off
+/// the page nothing loads (`Covers::single` waits for the page), but the slot names the new
+/// cover: left on the last song's, opening the page would bring that art back from memory at
+/// once, and `landing` would put it over the new song's half a second later.
+fn follow_cover(ctx: &Rc<Ctx>, track: Option<&Track>) {
+    let Some(ui) = ctx.window() else { return };
+    let url = track.and_then(|t| t.thumbnail.clone()).unwrap_or_default();
+    if STATE.with(|s| s.borrow().cover_url == url) {
+        return;
+    }
+    STATE.with(|s| s.borrow_mut().cover_url = url.clone());
+    // On the page the last song's art stays until the new one's lands with its colours
+    // (`landing`); a song with no art has none to wait for.
+    if url.is_empty() || !ui.global::<NowPlayingData>().get_page_shown() {
+        ui.global::<NowPlayingData>().set_cover(Default::default());
+    }
+    // The wash comes from the cover's colour, which `follow` works out once per song
+    // whatever page is shown (`set_cover_colour`).
+    load_cover(ctx, url);
 }
 
 /// The playing song's cover colour is known (`follow`; `None`: no cover): its wash, for the

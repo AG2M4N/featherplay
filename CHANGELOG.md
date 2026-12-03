@@ -13,6 +13,13 @@ Notable changes to featherplay, newest first. The format follows
   Settings › Window › Language picks it. The newest strings are still in English until
   they're translated.
 
+### Fixed
+
+- **Now playing showed the previous song's cover**: a song started while another page
+  showed, for example from Search, could open Now playing with the cover of the song played
+  before it, while the player bar and Up next showed the right one. Now playing now always
+  shows the playing song's cover.
+
 ## [0.9.0] - 2026-12-03
 
 ### Added

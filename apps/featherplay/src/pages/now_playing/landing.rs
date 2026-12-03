@@ -46,6 +46,8 @@ fn page_shown(ctx: &Ctx) -> bool {
 /// The art of the cover at `url` is in.
 pub fn art_in(ctx: &Rc<Ctx>, url: &str, art: Image) {
     if !page_shown(ctx) || STATE.with(|s| s.borrow().colours == url) {
+        // Another cover's art still held would land over this one when its wait ran out.
+        STATE.with(|s| hold_for(&mut s.borrow_mut(), url));
         set_art(ctx, url, art);
         return;
     }
