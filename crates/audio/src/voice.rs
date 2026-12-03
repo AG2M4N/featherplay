@@ -44,7 +44,7 @@ const BATCH: usize = 4096;
 /// Most samples the audio thread takes from the ring at once (~23 ms of 44.1 kHz stereo).
 const TAKE: usize = 2048;
 /// Frames of silence output per step while paused or starved.
-const SILENCE_FRAMES: usize = 256;
+pub(crate) const SILENCE_FRAMES: usize = 256;
 /// How much the ring holds. The decoder fills it, and the audio thread wakes it once it's
 /// below three quarters full: a decoder held up for up to ~1.1 s (a busy machine) still
 /// doesn't starve the output. Woken at half, 0.75 s was enough to run it dry beside three
