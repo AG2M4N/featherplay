@@ -214,22 +214,46 @@ fn src(url: &str) -> StreamSource {
     }
 }
 
-/// Waits for `want`; panics on an error event or after `timeout`.
+/// Waits for `want`; panics on an error event or after `timeout`. The panic lists the events
+/// that did come, in order and with their time since the call, so a failure shows where
+/// playback stopped (e.g. `Buffering(false)` late: the stream was slow, not stuck).
 fn wait_event(
     rx: &std::sync::mpsc::Receiver<crate::AudioEvent>,
     timeout: Duration,
     want: crate::AudioEvent,
 ) -> Duration {
+    use std::fmt::Write as _;
+
     let t = Instant::now();
+    let mut seen = String::new();
     loop {
         let left = timeout.saturating_sub(t.elapsed());
         match rx.recv_timeout(left) {
-            Ok(crate::AudioEvent::Error(e)) => panic!("engine error: {e}"),
+            Ok(crate::AudioEvent::Error(e)) => {
+                panic!("engine error: {e}; before it:{}", or_none(&seen))
+            }
             Ok(ev) if ev == want => return t.elapsed(),
-            Ok(_) => {}
-            Err(_) => panic!("no {want:?} within {timeout:?}"),
+            Ok(ev) => {
+                let at = t.elapsed().as_secs_f64();
+                let _ = match ev {
+                    // Their payloads would bury the rest.
+                    crate::AudioEvent::Silences { .. } => write!(seen, " Silences@{at:.2}s"),
+                    crate::AudioEvent::PreloadRefused(_) => {
+                        write!(seen, " PreloadRefused@{at:.2}s")
+                    }
+                    ev => write!(seen, " {ev:?}@{at:.2}s"),
+                };
+            }
+            Err(_) => panic!(
+                "no {want:?} within {timeout:?}; received:{}",
+                or_none(&seen)
+            ),
         }
     }
+}
+
+fn or_none(seen: &str) -> &str {
+    if seen.is_empty() { " nothing" } else { seen }
 }
 
 /// A local fixture as a `file://` stream.
