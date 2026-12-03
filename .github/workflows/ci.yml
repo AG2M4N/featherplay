@@ -285,7 +285,8 @@ jobs:
           export FEATHERPLAY_TEST_SHOTS="$RUNNER_TEMP/test-shots"
           export FEATHERPLAY_PIXELS=unchecked
           mkdir -p "$FEATHERPLAY_HOME" "$FEATHERPLAY_TEST_SHOTS"
-          cargo nextest run --workspace --profile ci
+          # The job is new: every test runs and every failure is listed, while it settles.
+          cargo nextest run --workspace --profile ci --no-fail-fast
           cargo test --workspace --doc
 
       - name: Test images
