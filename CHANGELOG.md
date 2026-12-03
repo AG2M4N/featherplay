@@ -17,8 +17,9 @@ Notable changes to featherplay, newest first. The format follows
 
 - **Now playing showed the previous song's cover**: a song started while another page
   showed, for example from Search, could open Now playing with the cover of the song played
-  before it, while the player bar and Up next showed the right one. Now playing now always
-  shows the playing song's cover.
+  before it, while the player bar and Up next showed the right one. The same happened when a
+  new song's large cover failed to download. Now playing now always shows the playing song's
+  cover: if the large one can't be loaded, it shows the player bar's smaller copy, or no art.
 
 ## [0.9.0] - 2026-12-03
 

@@ -226,7 +226,8 @@ fn cover_px(ui: &AppWindow) -> u32 {
 /// so leaving the page or hiding the window releases the decoded art and returning restores it
 /// through `landing`. `url` is the one the page shows (`State::cover_url`). Nothing is set if the
 /// track or the size has changed by the time it's in, so a late load at the other size never
-/// replaces the right one.
+/// replaces the right one. When it can't be loaded, the page doesn't keep the last song's art:
+/// it shows the song's cover at the bar's size, or no art when that fails too (`fallback`).
 fn load_cover(ctx: &Rc<Ctx>, url: String) {
     let Some(ui) = ctx.window() else { return };
     let px = cover_px(&ui);
@@ -238,15 +239,34 @@ fn load_cover(ctx: &Rc<Ctx>, url: String) {
     let c = ctx.clone();
     let wanted = url.clone();
     ctx.covers
-        .single(PageKind::NowPlaying, COVER_SLOT, &url, px, move |img| {
+        .try_single(PageKind::NowPlaying, COVER_SLOT, &url, px, move |img| {
             let Some(ui) = c.window() else { return };
-            if img.size().width == 0 {
-                ui.global::<NowPlayingData>().set_cover(img);
+            if let Some(img) = &img
+                && img.size().width == 0
+            {
+                ui.global::<NowPlayingData>().set_cover(img.clone());
                 return;
             }
             let still = STATE.with(|s| s.borrow().cover_url == wanted) && cover_px(&ui) == px;
-            if still {
-                landing::art_in(&c, &wanted, img);
+            match img {
+                Some(img) if still => landing::art_in(&c, &wanted, img),
+                None if still => fallback(&c, &wanted),
+                _ => {}
+            }
+        });
+}
+
+/// The cover at `url` couldn't be loaded at the page's size: the bar's copy of it (in memory
+/// when the bar has shown it, a smaller file otherwise), drawn larger, or the page's empty
+/// cover, as for a song with no art. Through `landing`, with the song's colours.
+fn fallback(ctx: &Rc<Ctx>, url: &str) {
+    let Some(ui) = ctx.window() else { return };
+    let c = ctx.clone();
+    let wanted = url.to_owned();
+    ctx.covers
+        .try_load(url, crate::bar::cover_px(&ui), move |img| {
+            if STATE.with(|s| s.borrow().cover_url == wanted) {
+                landing::art_in(&c, &wanted, img.unwrap_or_default());
             }
         });
 }

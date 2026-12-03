@@ -135,12 +135,12 @@ enum Holder {
     /// One cover in a property (`slot` names it; a new one replaces the last). `current` tracks
     /// the image currently held in that property so visible GPU-backed single covers survive
     /// `show(None)` / `let_go` just like `Cards` covers, while off-page and off-screen singles
-    /// are still released.
+    /// are still released. `set` gets `None` when the cover couldn't be loaded.
     Single {
         slot: &'static str,
         url: String,
         size: Single,
-        set: Rc<dyn Fn(Image)>,
+        set: Rc<dyn Fn(Option<Image>)>,
         current: Rc<RefCell<Option<Image>>>,
     },
 }
@@ -508,6 +508,23 @@ impl Covers {
         px: u32,
         set: impl Fn(Image) + 'static,
     ) {
+        self.try_single(page, slot, url, px, move |img| {
+            if let Some(img) = img {
+                set(img);
+            }
+        });
+    }
+
+    /// As `single`, but `set` also hears of a failure, with `None` (asked again when the page
+    /// shows again).
+    pub fn try_single(
+        &self,
+        page: PageKind,
+        slot: &'static str,
+        url: &str,
+        px: u32,
+        set: impl Fn(Option<Image>) + 'static,
+    ) {
         self.hold_single(page, slot, url, Single::Square(px), Rc::new(set));
     }
 
@@ -526,6 +543,11 @@ impl Covers {
         set: impl Fn(Image) + 'static,
     ) {
         let size = Single::Banner(width.max(1), height.max(1), ground & 0xFF_FF_FF);
+        let set = move |img: Option<Image>| {
+            if let Some(img) = img {
+                set(img);
+            }
+        };
         self.hold_single(page, slot, url, size, Rc::new(set));
     }
 
@@ -535,7 +557,7 @@ impl Covers {
         slot: &'static str,
         url: &str,
         size: Single,
-        set: Rc<dyn Fn(Image)>,
+        set: Rc<dyn Fn(Option<Image>)>,
     ) {
         let what = Holder::Single {
             slot,
@@ -702,14 +724,14 @@ impl Covers {
         self.0.single_key(url, size)
     }
 
-    /// A `single` cover, as `load` gives one.
-    fn load_single(&self, url: &str, size: Single, done: impl FnOnce(Image) + 'static) {
+    /// A `single` cover, as `try_load` gives one.
+    fn load_single(&self, url: &str, size: Single, done: Waiter) {
         match size {
-            Single::Square(px) => self.load(url, px, done),
+            Single::Square(px) => self.request(url, px, px, done),
             Single::Banner(..) if !url.is_empty() => {
-                self.request_key(self.single_key(url, size), only_found(done));
+                self.request_key(self.single_key(url, size), done);
             }
-            Single::Banner(..) => {}
+            Single::Banner(..) => done(None),
         }
     }
 
@@ -949,7 +971,7 @@ impl Holder {
                 });
                 if !should_keep {
                     *current.borrow_mut() = None;
-                    set(Image::default());
+                    set(Some(Image::default()));
                 }
             }
         }
@@ -1008,16 +1030,20 @@ impl Holder {
                 let current_slot = current.clone();
                 let (owner, key) = (Rc::downgrade(&covers.0), covers.single_key(url, *size));
                 let size = *size;
-                covers.load_single(url, size, move |img| {
+                let done = move |img: Option<Image>| {
                     // Rescaled since: the one at the new scale is on its way.
                     let current_scale = owner
                         .upgrade()
                         .is_some_and(|i| i.single_key(&key.0, size) == key);
                     if showing() && current_scale {
-                        *current_slot.borrow_mut() = Some(img.clone());
+                        // A failure leaves nothing held: the page showing again asks again.
+                        if let Some(img) = &img {
+                            *current_slot.borrow_mut() = Some(img.clone());
+                        }
                         set(img);
                     }
-                });
+                };
+                covers.load_single(url, size, Box::new(done));
             }
         }
     }
