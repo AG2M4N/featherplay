@@ -46,6 +46,13 @@ filter = 'package(featherplay-audio) & test(/^under_load::/)'
 test-group = 'serial-perf'
 threads-required = 'num-test-threads'
 
+# A fetched-ahead start must come within a few hundred ms of the head's answer. On a crowded
+# CI runner a stall of ~20 ms past that has failed it twice (2026-12-02); 120 local runs under
+# load, before and after the change it was blamed on, never did. A retry keeps the bound.
+[[profile.default.overrides]]
+filter = 'package(featherplay-audio) & test(=stream_tests::engine::engine_starts_a_track_fetched_ahead_without_waiting)'
+retries = 2
+
 # The resolver's and the controller's stream tests wait on tasks and notifications: one that
 # never comes is ended after a minute, so a hang fails the run instead of holding the
 # machine-wide build lock (a hung test held it for 47 minutes on 2026-11-06).
