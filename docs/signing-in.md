@@ -2,7 +2,7 @@
 
 You don't need an account to listen. Signed out, featherplay searches, opens artists, albums
 and public playlists, shows Home and Explore, and plays songs with their radio and lyrics.
-Your library, liked songs, history, likes and playlists need your account. There are three
+Your library, liked songs, history and playlists need your account. There are three
 ways in:
 
 - **Sign in with Google**, the default on Windows, opens Google's own sign-in page in a small

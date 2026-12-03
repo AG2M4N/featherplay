@@ -6,7 +6,10 @@ featherplay sends no telemetry and has no server, only a static website. It conn
   looked up without your account; only a song YouTube restricts by age, or a lookup that hits
   YouTube's bot check on a VPN or proxy, is looked up again as your signed-in account, as
   YouTube Music's own player does (a bot-checked route stays on the signed-in lookup for 30
-  minutes, or until you change your proxy or DNS setting);
+  minutes, or until you change your proxy or DNS setting). Signed in, a song you play for more
+  than a few seconds goes in your account's History, as it does from the web player, with
+  **Add what I play to my history** on (Settings > Account; on by default). Off or signed
+  out, featherplay reports no plays;
 - **GitHub**, to download yt-dlp and Deno in the background on the first run and to update
   yt-dlp; **featherplay's site and dl.deno.land** only when GitHub can't be reached on the
   first run (on Linux, yt-dlp comes from GitHub only);

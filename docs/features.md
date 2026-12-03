@@ -60,10 +60,10 @@ Every feature, with its keys and where its setting is. The
   A song timed only by the line says "Timed by line" in the full view's header, and pointing at
   it says why.
 - **Lyrics glow and depth** (Settings > Lyrics or the ⋯ beside the Lyrics pill; Windows with
-  the graphics card, on by default): adds a soft glow on the words being sung and gently blurs
-  the surrounding lines, clearing when you hover or scroll through them, and turns itself off
-  in a contrast theme. During long instrumental breaks (10 seconds or more), synced lyrics fade
-  out until you move the pointer or vocals return.
+  the graphics card, on by default): the line being sung glows softly, and the lines around
+  it blur a little more the further they are from it, until you hover or scroll. It turns
+  itself off in a contrast theme. In an instrumental break of 10 seconds or more, synced
+  lyrics fade out until the singing comes back or you move the pointer.
 - In Now playing's full lyrics view, Translate adds an English line under each lyric and
   Romanize the line in Latin letters, for lyrics written in another script. Both are off until
   you turn them on, with the round buttons beside the ⋯ or in Settings > Lyrics.

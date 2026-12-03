@@ -7,8 +7,10 @@ desktop yet, so reports help, good or bad
 ([open an issue](https://github.com/candygoogy/featherplay/issues)). It's the same app as on
 Windows, except that there's no sign-in window (you sign in in your browser and close it
 when you're done) and no taskbar buttons, the session goes in your keyring, media keys work
-through MPRIS, and the body text is in Inter. Under Wayland there are no global hotkeys, no
-quick search shortcut and no desktop lyrics (see [Known limits](#known-limits)).
+through MPRIS, and the body text is in Inter. The processor draws the window, so the looks
+that need Windows' graphics card (Mica, frosted glass, and the lyrics' glow and depth) aren't
+there. Under Wayland there are no global hotkeys, no quick search shortcut and no desktop
+lyrics (see [Known limits](#known-limits)).
 
 **The AppImage.** Download `featherplay-x86_64.AppImage` (or `featherplay-aarch64.AppImage`)
 from the [latest release](https://github.com/candygoogy/featherplay/releases/latest), then:

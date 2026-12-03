@@ -21,7 +21,7 @@ Update featherplay first. If the latest version fails too,
 - **On Linux, "Chrome didn't let featherplay in"** (or another Chromium-based browser): it
   kept the cookies locked with your desktop's keyring, which featherplay never asks for,
   though it starts the browser with `--password-store=basic` to keep them out of it. A
-  wrapper or a policy may override that. Try Firefox, or paste a cookie header.
+  wrapper or a policy may override that. Try Firefox, or **Paste from any browser**.
 - **Nothing happens once you've signed in in a browser:** close the browser window
   featherplay opened. featherplay reads the session only once that browser has closed.
 - **On Linux, "Signed in for this run only":** no keyring is running to keep the session, so
