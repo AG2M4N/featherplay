@@ -923,6 +923,18 @@ Change 63 stops the GPU window's redraw at every refresh while DWM shows none of
     empty frame presents nothing; before: `frame 0 ended Occluded`), and
     `verify_swapchain_headless` checks the ages whether or not the presents were occluded.
 
+Change 64 lets a start skip the GPU warm-up (2026-12-03):
+
+64. `wgpu_30_surface.rs` (`set_warm_up`), `wgpu_30_surface/warm.rs` (`WARM_UP`,
+    `make_prepared_warm`), marked `featherplay patch (GPU, change 64)`: the app can turn off
+    change 38's warm-up for a start. It does on every start of a version after the first
+    (the app's disk cache of compiled shaders holds a `warmed` mark for it): the window's first
+    frame then makes the pipelines it needs from the cached bytecode inside the frame, which
+    took 14 ms more there than with the warm-up, where the window had waited 34 ms for the
+    warm-up's every kind of draw (release, 2026-12-03). The first opening of the lyrics view
+    took the same time either way once its shaders were in the file. The first start of a
+    version, and any start after the file started over, still warms up and so fills the file.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now

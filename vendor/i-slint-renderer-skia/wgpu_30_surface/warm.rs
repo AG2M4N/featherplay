@@ -24,6 +24,16 @@ pub(crate) fn set_warm_visual_effects(on: bool) {
     WARM_VISUAL_EFFECTS.store(on, Ordering::Relaxed);
 }
 
+/// featherplay patch (GPU, change 64): whether `prepare`'s thread draws the warm-up at all. The
+/// app turns it off on a start whose shaders a warm-up has already put in its disk cache
+/// (`set_warm_up`): Ganesh then makes the pipelines the first frame needs inside it, from the
+/// cached bytecode, rather than all of them before it.
+static WARM_UP: AtomicBool = AtomicBool::new(true);
+
+pub(crate) fn set_warm_up(on: bool) {
+    WARM_UP.store(on, Ordering::Relaxed);
+}
+
 /// The warmed context, for the surface made on `device` to take.
 struct Warmed {
     device: wgpu::Device,
@@ -44,11 +54,13 @@ static WARM_MS: AtomicU32 = AtomicU32::new(0);
 /// The warm-up target's side, in pixels: the pipelines don't depend on the size.
 const SIDE: u32 = 256;
 
-/// [`super::make_prepared`], then the warm-up on the same thread, unless
-/// `FEATHERPLAY_GPU_WARM` is `0` (to measure without it).
+/// [`super::make_prepared`], then the warm-up on the same thread, unless it's turned off
+/// ([`set_warm_up`]) or `FEATHERPLAY_GPU_WARM` is `0` (to measure without it).
 pub(super) fn make_prepared_warm() -> Result<SharedWgpuState, String> {
     let state = super::make_prepared()?;
-    if std::env::var_os("FEATHERPLAY_GPU_WARM").is_some_and(|v| v == "0") {
+    if !WARM_UP.load(Ordering::Relaxed)
+        || std::env::var_os("FEATHERPLAY_GPU_WARM").is_some_and(|v| v == "0")
+    {
         return Ok(state);
     }
     let started = std::time::Instant::now();

@@ -876,6 +876,15 @@ fn renderer_name(setting: featherplay_store::Renderer, warm_effects: bool, start
     if cfg!(feature = "gpu") && setting == featherplay_store::Renderer::Gpu && start != Start::Tray
     {
         i_slint_renderer_skia::warm_visual_effects(warm_effects);
+        // This version's first start drew every kind of draw through the disk cache of
+        // compiled shaders (`warmed`): the next ones skip that warm-up, and their first frame
+        // makes the pipelines it needs from the cache, sooner than the window would wait for
+        // all of them.
+        #[cfg(all(windows, feature = "gpu"))]
+        if featherplay_platform::shader_cache::warmed_for(env!("CARGO_PKG_VERSION")) {
+            i_slint_renderer_skia::wgpu_30_surface::set_warm_up(false);
+            log!("GPU warm-up: skipped, this version's shaders are compiled on disk");
+        }
         i_slint_renderer_skia::prepare_gpu();
     }
     if cfg!(feature = "gpu") {
@@ -919,6 +928,8 @@ pub fn drawn_with(adapter: Option<&str>) {
     DRAWN_WITH.set(adapter.map(adapter_label));
     if adapter.is_some() {
         crate::memory::gpu_rebuilt();
+        #[cfg(all(windows, feature = "gpu"))]
+        warmed();
     }
     crate::backdrop::clear_under();
     // On the GPU, covers decoded from now on are kept once, as textures (the renderer's
@@ -945,6 +956,22 @@ pub fn drawn_with(adapter: Option<&str>) {
 /// Whether the main window's last surface draws on the GPU (`drawn_with`).
 pub fn draws_on_gpu() -> bool {
     DRAWN_WITH.with_borrow(Option::is_some)
+}
+
+/// The window has taken a GPU warm-up's context: its shaders are in the disk cache now, so the
+/// next starts of this version skip the warm-up (`renderer_name`). Once a run, off this thread.
+#[cfg(all(windows, feature = "gpu"))]
+fn warmed() {
+    thread_local!(static MARKED: Cell<bool> = const { Cell::new(false) });
+    if i_slint_renderer_skia::gpu_warm_millis().is_none() || MARKED.replace(true) {
+        return;
+    }
+    let Some(ctx) = Ctx::get() else { return };
+    ctx.catalog.runtime().spawn_blocking(|| {
+        if let Err(e) = featherplay_platform::shader_cache::mark_warmed(env!("CARGO_PKG_VERSION")) {
+            log!("shader cache: {e}");
+        }
+    });
 }
 
 /// Settings' status line: what drew the main window last, by its name: the graphics card's,

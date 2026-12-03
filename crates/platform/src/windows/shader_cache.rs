@@ -41,6 +41,10 @@ const MAX_FILE: u64 = 8 << 20;
 /// The cache's file, in the folder [`set_dir`] gave.
 const FILE_NAME: &str = "shaders.dxbc";
 
+/// Beside the cache's file: the version of featherplay whose GPU warm-up last drew every kind
+/// of draw through this cache ([`mark_warmed`]).
+const WARMED_FILE: &str = "warmed";
+
 /// The file's first 8 bytes; the last two are the format's version.
 const MAGIC: &[u8; 8] = b"FPDXBC01";
 const HEADER: usize = 16;
@@ -60,6 +64,30 @@ pub fn set_dir(dir: PathBuf) {
 }
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Whether featherplay `version`'s GPU warm-up (the renderer's change 38, a draw of each kind
+/// before the first frame) has run through this cache before, so its shaders are in the file:
+/// the next starts' frames then take them from there, and the warm-up can be skipped. False
+/// before [`set_dir`], after another version's warm-up, and once the file has started over.
+pub fn warmed_for(version: &str) -> bool {
+    DIR.get().is_some_and(|dir| warmed_in(dir, version))
+}
+
+/// Records that featherplay `version`'s GPU warm-up has run through this cache ([`warmed_for`]).
+pub fn mark_warmed(version: &str) -> std::io::Result<()> {
+    let dir = DIR.get().ok_or(std::io::ErrorKind::NotFound)?;
+    mark_in(dir, version)
+}
+
+fn warmed_in(dir: &std::path::Path, version: &str) -> bool {
+    let has_shaders = std::fs::metadata(dir.join(FILE_NAME)).is_ok_and(|m| m.len() > HEADER as u64);
+    has_shaders && std::fs::read_to_string(dir.join(WARMED_FILE)).is_ok_and(|v| v == version)
+}
+
+fn mark_in(dir: &std::path::Path, version: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(dir.join(WARMED_FILE), version)
+}
 
 /// `D3DCompile`'s signature.
 type CompileFn = unsafe extern "system" fn(
@@ -381,6 +409,9 @@ impl Cache {
         let (index, end) = match read {
             Some(read) => (read.index, read.end as u64),
             None => {
+                // Another compiler's or format's file, or none: what a warm-up put in it is
+                // gone, so the next start warms up again (`warmed_for`).
+                let _ = std::fs::remove_file(dir.join(WARMED_FILE));
                 write_at(&file, &header(version), 0).map_err(|e| e.to_string())?;
                 (HashMap::new(), HEADER as u64)
             }
@@ -580,21 +611,19 @@ mod tests {
         assert_eq!(record(&[3; 16], b"not a shader"), None);
     }
 
-    /// Through FXC: compiled once, the shader comes from the cache the second time, the same
-    /// bytes, and its file holds it for the next start.
-    #[test]
-    fn a_shader_compiled_once_comes_from_the_file_after() {
+    struct TestDir(PathBuf);
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            // Close the cached file handle so Windows can remove the folder.
+            *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// An empty folder of this test's own, under the test home.
+    fn test_dir() -> TestDir {
         use std::path::Path;
         use std::sync::atomic::{AtomicU64, Ordering};
-
-        struct TestDir(PathBuf);
-        impl Drop for TestDir {
-            fn drop(&mut self) {
-                // Close the cached file handle so Windows can remove the folder.
-                *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
 
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let base = std::env::var_os("FEATHERPLAY_HOME")
@@ -617,7 +646,17 @@ mod tests {
         let seq = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = TestDir(base.join(format!("test-shader-cache-{}-{seq}", std::process::id())));
         let _ = std::fs::remove_dir_all(&dir.0);
+        dir
+    }
+
+    /// Through FXC: compiled once, the shader comes from the cache the second time, the same
+    /// bytes, and its file holds it for the next start. A file started over drops the warm-up's
+    /// mark, which then holds for its version once set again.
+    #[test]
+    fn a_shader_compiled_once_comes_from_the_file_after() {
+        let dir = test_dir();
         set_dir(dir.0.clone());
+        mark_warmed("1.0.0").expect("the mark");
         let source = b"float4 main(float4 p : SV_Position) : SV_Target { return p * 0.5; }";
         let compile = || {
             let (mut code, mut errors) = (std::ptr::null_mut(), std::ptr::null_mut());
@@ -653,6 +692,22 @@ mod tests {
         assert_eq!(counts, Some((1, 1)));
         let bytes = std::fs::read(dir.0.join(FILE_NAME)).expect("the file");
         assert_eq!(parse(&bytes, version).expect("records").index.len(), 1);
+        assert!(!warmed_for("1.0.0"), "the new file dropped the old mark");
+        mark_warmed("1.0.0").expect("the mark");
+        assert!(warmed_for("1.0.0"));
+        assert!(!warmed_for("1.0.1"), "another version warms up again");
+    }
+
+    /// The warm-up's mark counts only beside a file holding shaders.
+    #[test]
+    fn the_warm_up_mark_needs_shaders_beside_it() {
+        let dir = test_dir();
+        mark_in(&dir.0, "1.0.0").expect("the mark");
+        assert!(!warmed_in(&dir.0, "1.0.0"), "no file");
+        std::fs::write(dir.0.join(FILE_NAME), header(10)).expect("an empty cache");
+        assert!(!warmed_in(&dir.0, "1.0.0"), "no shaders in it");
+        std::fs::write(dir.0.join(FILE_NAME), file(10, &[([1; 16], dxbc(40, 7))])).expect("one");
+        assert!(warmed_in(&dir.0, "1.0.0"));
     }
 
     #[test]

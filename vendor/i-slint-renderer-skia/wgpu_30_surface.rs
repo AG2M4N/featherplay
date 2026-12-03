@@ -27,6 +27,15 @@ mod vulkan;
 mod warm;
 pub(crate) use warm::{millis as warm_millis, set_warm_visual_effects};
 
+/// featherplay patch (GPU, change 64): whether the next [`crate::prepare_gpu`] draws its
+/// warm-up (change 38) before the window takes the context; on by default. Turn it off for a
+/// start whose shaders an earlier warm-up has put in the app's disk cache of compiled shaders:
+/// the window's first frame then makes the pipelines it needs from there, which costs less
+/// than drawing every kind first while the window waits.
+pub fn set_warm_up(on: bool) {
+    warm::set_warm_up(on);
+}
+
 /// See [`crate::attachment_color_space`].
 pub(crate) fn attachment_color_space(texture: &wgpu::Texture) -> skia_safe::ColorSpace {
     crate::attachment_color_space(crate::TextureEncoding::from_format_is_srgb(
