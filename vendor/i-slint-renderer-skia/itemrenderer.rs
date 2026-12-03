@@ -227,6 +227,10 @@ pub(crate) fn frosted_vibrancy_filter(blur: skia_safe::ImageFilter) -> skia_safe
 struct RenderState {
     alpha: f32,
     transform: i_slint_core::lengths::ItemTransform,
+    /// featherplay patch (change 66): inside a group blur drawn from its cached image. Its
+    /// children are visited so the partial renderer re-evaluates their change trackers, but
+    /// nothing of them is drawn (see `visit_opacity_inner`).
+    hollow: bool,
 }
 
 /// featherplay patch (change 60): per-recompute-pass recording state that collects behind-bar
@@ -332,6 +336,7 @@ impl<'a> SkiaItemRenderer<'a> {
             current_state: RenderState {
                 alpha: 1.0,
                 transform: i_slint_core::lengths::ItemTransform::identity(),
+                hollow: false,
             },
             image_cache,
             layer_cache,
@@ -1473,6 +1478,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         size: LogicalSize,
         _cache: &CachedRenderingData,
     ) {
+        if self.current_state.hollow {
+            return;
+        }
         self.track_behind_bar(
             |r| r.item_size_intersects_bar(self_rc, size),
             |this| {
@@ -1502,6 +1510,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         size: LogicalSize,
         _: &CachedRenderingData,
     ) {
+        if self.current_state.hollow {
+            return;
+        }
         if size.width <= 0.0 || size.height <= 0.0 {
             return;
         }
@@ -1550,6 +1561,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         size: LogicalSize,
         _cache: &CachedRenderingData,
     ) {
+        if self.current_state.hollow {
+            return;
+        }
         self.track_behind_bar(
             |r| r.item_size_intersects_bar(self_rc, size),
             |this| {
@@ -1569,6 +1583,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         size: LogicalSize,
         _cache: &CachedRenderingData,
     ) {
+        if self.current_state.hollow {
+            return;
+        }
         self.track_behind_bar(
             |r| {
                 let outset = i_slint_core::properties::evaluate_no_tracking(|| {
@@ -1597,6 +1614,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         self_rc: &i_slint_core::items::ItemRc,
         size: LogicalSize,
     ) {
+        if self.current_state.hollow {
+            return;
+        }
         self.track_behind_bar(
             |r| r.item_size_intersects_bar(self_rc, size),
             |this| {
@@ -1626,6 +1646,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         item_rc: &i_slint_core::items::ItemRc,
         size: LogicalSize,
     ) {
+        if self.current_state.hollow {
+            return;
+        }
         self.track_behind_bar(
             |r| r.item_size_intersects_bar(item_rc, size),
             |this| this.draw_path_inner(path, item_rc, size),
@@ -1638,6 +1661,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         self_rc: &i_slint_core::items::ItemRc,
         size: LogicalSize,
     ) {
+        if self.current_state.hollow {
+            return;
+        }
         self.track_behind_bar(
             |r| r.item_size_intersects_bar(self_rc, LogicalSize::default()),
             |this| this.draw_box_shadow_inner(box_shadow, self_rc, size),
@@ -1650,6 +1676,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         self_rc: &ItemRc,
         size: LogicalSize,
     ) {
+        if self.current_state.hollow {
+            return;
+        }
         self.track_behind_bar(
             |r| r.item_size_intersects_bar(self_rc, size),
             |this| this.draw_backdrop_blur_inner(backdrop_blur, size),
@@ -1662,6 +1691,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         item_rc: &ItemRc,
         size: LogicalSize,
     ) -> RenderingResult {
+        if self.current_state.hollow {
+            return RenderingResult::ContinueRenderingChildren;
+        }
         self.track_behind_bar(
             |r| r.container_intersects_bar(item_rc, size),
             |this| {
@@ -1763,6 +1795,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         item_rc: &i_slint_core::items::ItemRc,
         update_fn: &dyn Fn(&mut dyn FnMut(u32, u32, &[u8])),
     ) {
+        if self.current_state.hollow {
+            return;
+        }
         self.track_behind_bar(
             |r| r.item_size_intersects_bar(item_rc, LogicalSize::default()),
             |this| {
@@ -1793,6 +1828,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
     }
 
     fn draw_string(&mut self, string: &str, color: i_slint_core::Color) {
+        if self.current_state.hollow {
+            return;
+        }
         sharedparley::draw_text(
             self,
             std::pin::pin!((SharedString::from(string), Brush::from(color))),
@@ -1803,6 +1841,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
     }
 
     fn draw_image_direct(&mut self, image: i_slint_core::graphics::Image) {
+        if self.current_state.hollow {
+            return;
+        }
         let skia_image = super::cached_image::as_skia_image(
             image.clone(),
             &|| LogicalSize::from_untyped(image.size().cast()),
@@ -1839,6 +1880,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         item_rc: &ItemRc,
         size: LogicalSize,
     ) -> RenderingResult {
+        if self.current_state.hollow {
+            return RenderingResult::ContinueRenderingChildren;
+        }
         self.track_behind_bar(
             |r| r.container_intersects_bar(item_rc, size),
             |this| this.visit_opacity_inner(opacity_item, item_rc, size),
@@ -1851,6 +1895,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         self_rc: &ItemRc,
         size: LogicalSize,
     ) -> RenderingResult {
+        if self.current_state.hollow {
+            return RenderingResult::ContinueRenderingChildren;
+        }
         self.track_behind_bar(
             |r| r.container_intersects_bar(self_rc, size),
             |this| {
@@ -2579,6 +2626,15 @@ impl SkiaItemRenderer<'_> {
                     skia_safe::FilterMode::Linear,
                     &paint,
                 );
+            }
+            // featherplay patch (change 66, VENDORED.md): the children are visited without
+            // being drawn, so the partial renderer re-evaluates their change trackers. Skipped,
+            // a child drawn through it before the group blurred (a lyrics line while it was the
+            // one playing) kept a tracker that went dirty and was never evaluated again, and its
+            // rectangle was repainted every frame for as long as the line stayed blurred.
+            if !self.in_group_blur {
+                self.current_state.hollow = true;
+                return RenderingResult::ContinueRenderingChildren;
             }
             return RenderingResult::ContinueRenderingWithoutChildren;
         }

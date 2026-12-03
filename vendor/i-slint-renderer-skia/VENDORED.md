@@ -956,6 +956,28 @@ Change 65 gives back the GPU heap the full lyrics view kept with its effects on 
     Skia's cache in the frame after a compaction, 1.2 MB, the lyrics' side is the same pixels
     after they're made again, and it differs from the view without the effects).
 
+Change 66 stops the blurred lyrics lines repainting every frame (2026-12-03):
+
+66. `itemrenderer.rs` (`RenderState::hollow`, the group blur branch of `visit_opacity_inner`
+    and an early return at the top of each item's draw call), marked `featherplay patch
+    (change 66)`: a group blur (change 55) drawn from its cached image skipped its children,
+    so the partial renderer never evaluated their change trackers again. A child drawn through
+    it before the group blurred (a lyrics line's text and fill while it was the line playing)
+    kept the tracker it had then; the line's next change (its colour, its blur easing in)
+    marked it dirty, and as nothing evaluated it again, Slint repainted its rectangle in every
+    frame after, for as long as the line stayed blurred: in the full view with Lyrics glow and
+    depth on, the lines sung before, merged with the seek line's and the Up next card's into
+    one rectangle (2026-12-03: 1.53 Mpx a frame at 1920x1245, all 11 blurred lines blitted).
+    Now the group's children are visited "hollow": the partial renderer evaluates their
+    trackers, and every draw call (and `visit_clip`, `visit_opacity`, `visit_layer`) returns
+    before drawing anything, so nothing of them is drawn twice and the image stays the only
+    thing on screen. A child's change still repaints the group: the group's cache tracker,
+    read inside the group's own tracker, sees it (change 58). The opacity-0 and alpha-0 paths
+    still skip their children (a hidden menu's subtree isn't walked each frame); the full view
+    playing has none with a stale tracker. Test: `lyrics_view.rs`
+    (`the_playing_full_view_repaints_only_what_moves`: at 4K 150 %, after the lines moved on,
+    a frame repaints at most 1 % of the window; 2.76 % at the median without this change).
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -1038,6 +1060,7 @@ featherplay uses.
 | 60 behind-bar invalidation for `CachedBarBlur` (`BehindBarSnapshot`, `BarBlurRecordState`, painter's-order walk & per-item trackers) | Neutral | No | Pure Slint item-tree traversal and `PropertyTracker` checks, identical on GPU and software surfaces. |
 | 63 an occluded DX12 present counts as presented | Windows | `target_family = "windows"` and the `gpu` feature, as 51 | `DXGI_STATUS_OCCLUDED` from the DirectComposition swapchain; the test's own desktop is Win32's. |
 | 65 the frame after a compaction lets go of the group blurs and the bar blur | Neutral (GPU) | `skia_backend_wgpu` (the counter it reads is `wgpu_30_surface`'s) | The heap it gives back is D3D12MA's on Windows; on Vulkan and Metal it costs one remake of the blurs after a compaction. |
+| 66 a cached group blur's children visited hollow | Neutral | No | Slint's partial renderer and `PropertyTracker`s, the same on every surface; nothing is drawn. |
 
 ## Why
 
@@ -1108,8 +1131,10 @@ licence, which allows modified copies).
    quarter-res wide lyric glow aura; `gpu_warm`,
    `gpu_frames.rs`, `gpu_memory.rs`, `restore_frames.rs`, `paused_idle.rs` and `lyrics_view.rs`
    check them), change 63 (an occluded DX12 present counts as presented; `gpu_frames.rs`
-   with `--features gpu` checks it), and change 65 (the blurs let go of after a compaction;
-   `gpu_memory.rs` with `--features gpu` checks it).
+   with `--features gpu` checks it), change 65 (the blurs let go of after a compaction;
+   `gpu_memory.rs` with `--features gpu` checks it), and change 66 unless the new renderer
+   draws a cached group's children through the partial renderer some other way
+   (`lyrics_view.rs` checks the repainted share).
 4. Bump the `=x.y.z` pins in the workspace `Cargo.toml`, check `cargo tree -i wgpu-core`
    prints nothing without the `gpu` feature, build (Windows and Linux, see Platforms) and measure the release exe.
 

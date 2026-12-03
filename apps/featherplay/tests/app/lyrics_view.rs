@@ -7,7 +7,7 @@
 use featherplay::offscreen;
 use featherplay::router::Page;
 use featherplay::snapshot::Scene;
-use featherplay::ui::{LyricsData, LyricsState, NowPlayingData, Theme};
+use featherplay::ui::{LyricsData, LyricsState, NowPlayingData, Player, Theme};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalPosition};
 
@@ -439,5 +439,47 @@ fn instrumental_break_fades_out_reveals_on_mouse_move_and_clears_on_pause() {
         diff_pixels(&side_faded, &side_faded_again, side_area),
         0,
         "side-panel Lyrics tab did not fade back out after pointer rest"
+    );
+}
+
+/// The full view open and playing at 4K 150 %, frosted glass and Lyrics glow and depth on, the
+/// lines moved on a few times: a frame repaints what moves (the seek line, the playing mark in
+/// Up next's current row), never more than 1 % of the window. Two leaks (2026-12-03): the Up
+/// next card's glass kept a blur element at radius 0 on Now playing, and Slint repaints all of
+/// a blur element when anything under it changes, so each step of the playing mark repainted
+/// the whole card (13.6 % of the window); and a line that had been the one playing and was
+/// then blurred kept repainting every frame (vendored renderer, change 66), 2.8 % for two.
+#[test]
+fn the_playing_full_view_repaints_only_what_moves() {
+    let scene = crate::lyrics_frames::scene();
+    scene.ui.global::<Theme>().set_frosted(true);
+    let data = scene.ui.global::<LyricsData>();
+    data.set_effects(true);
+    data.invoke_toggle_view();
+    support::idle(&scene, 400);
+    assert!(data.get_shown(), "the full view didn't open");
+    for line in 20..23 {
+        data.set_current(line);
+        support::idle(&scene, 200);
+    }
+    let player = scene.ui.global::<Player>();
+    let window = 3840.0 * 2160.0;
+    // A second of frames, the seek line moved on in each (the bar's clock does ~30 a second).
+    let shares: Vec<f64> = (0..240)
+        .map(|_| {
+            let at = player.get_position_s() + 0.03;
+            player.set_position_s(at);
+            player.set_line_s(at);
+            support::step(&scene).damaged as f64 / window * 100.0
+        })
+        .collect();
+    let worst = shares.iter().copied().fold(0.0, f64::max);
+    println!(
+        "playing full view: median {:.3} %, worst {worst:.3} % of the window repainted a frame",
+        support::quantile(&shares, 0.5)
+    );
+    assert!(
+        worst < 1.0,
+        "a frame of the playing full view repainted {worst:.2} % of the window"
     );
 }
