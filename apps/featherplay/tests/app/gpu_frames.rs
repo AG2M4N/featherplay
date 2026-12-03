@@ -837,3 +837,27 @@ fn frosted_glass_and_lyrics_effects_render_cleanly_on_gpu() {
         .global::<PlaylistMenu>()
         .set_dialog(PlaylistDialog::None);
 }
+
+/// A window DWM shows none of (a desktop not shown, a locked session) has its presents
+/// reported occluded (`DXGI_STATUS_OCCLUDED`). Its frames still end as drawn: before the
+/// renderer's change 63 each one ended `Occluded`, winit asked for the frame again at every
+/// refresh, and each of those frames was drawn whole (233 a second at 240 Hz on Home, playing,
+/// against 36 drawn and presented). Here a window shown on a desktop of its own, as the
+/// measuring scripts run the app, through the window's real DX12 path: every frame ends
+/// `Success`, the buffers keep their ages (frames draw their damage only), and a frame with
+/// nothing new presents nothing.
+#[cfg(target_family = "windows")]
+#[test]
+fn occluded_frames_end_drawn_keep_their_ages_and_ask_for_none_again() {
+    if !offscreen::draw_on_gpu() {
+        eprintln!("skipped: no GPU adapter");
+        return;
+    }
+    let scene = Scene::new(1280, 800, true, true).expect("scene");
+    let occluded =
+        i_slint_renderer_skia::wgpu_30_surface::verify_dx12_occluded_frames(scene.ui.window())
+            .expect("occluded DX12 frames");
+    if !occluded {
+        println!("DWM showed the window here: the frames ran unoccluded");
+    }
+}

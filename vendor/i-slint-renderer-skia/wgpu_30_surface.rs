@@ -219,6 +219,68 @@ pub fn verify_dx12_swapchain_drop_on_live_hwnd() -> Result<(), String> {
     res
 }
 
+/// featherplay patch (change 63): test entry point. A window shown on a desktop of its own,
+/// which is never shown (as the measuring scripts run the app; a locked session likewise), has
+/// its presents reported occluded. Its frames must still end as drawn (`DrawOutcome::Success`, or winit asks for the
+/// frame again at every refresh), keep their buffer ages (partial frames, not whole ones), and a
+/// frame with nothing new must present nothing. Returns whether the presents were occluded.
+#[cfg(target_family = "windows")]
+#[doc(hidden)]
+pub fn verify_dx12_occluded_frames(window: &Window) -> Result<bool, String> {
+    use i_slint_core::lengths::{LogicalPoint, LogicalRect, LogicalSize};
+    use std::sync::atomic::Ordering::Relaxed;
+
+    let wgpu = Rc::new(make_prepared()?);
+    if wgpu.adapter.get_info().backend != wgpu::Backend::Dx12 {
+        return Err(format!("expected DX12 backend, got {:?}", wgpu.adapter.get_info().backend));
+    }
+    let size = PhysicalWindowSize::new(64, 64);
+    // Declared before the surface, so dropped after it: DirectComposition detaches from a
+    // live window, and the thread leaves the desktop once its window is gone.
+    let desktop = dx12::OwnDesktop::enter();
+    let hwnd = dx12::HiddenHwnd::new(64, 64)?;
+    if desktop.is_some() {
+        hwnd.show();
+    }
+    let surface =
+        WGPUSurface::init_with_dx12_swapchain(wgpu, hwnd.0, size).map_err(|e| e.to_string())?;
+    let spot = DirtyRegion::from(LogicalRect::new(
+        LogicalPoint::new(4.0, 4.0),
+        LogicalSize::new(8.0, 8.0),
+    ));
+    let frames =
+        [None, Some(spot.clone()), Some(spot.clone()), Some(spot), Some(DirtyRegion::default())];
+    let (presents, occluded) = (GPU_PRESENTS.load(Relaxed), GPU_OCCLUDED_PRESENTS.load(Relaxed));
+    let ages = RefCell::new(Vec::new());
+    let no_pre_present = RefCell::new(None);
+    for (i, region) in frames.iter().enumerate() {
+        let outcome = crate::Surface::render(
+            &surface,
+            window,
+            size,
+            &|canvas, _, age| {
+                ages.borrow_mut().push(age);
+                canvas.clear(skia_safe::Color::from_argb(255, (i as u8) * 40, 128, 200));
+                Ok(region.clone())
+            },
+            &no_pre_present,
+        )
+        .map_err(|e| e.to_string())?;
+        if outcome != DrawOutcome::Success {
+            return Err(format!("frame {i} ended {outcome:?}, not Success"));
+        }
+    }
+    let ages = ages.into_inner();
+    if ages != [0, 0, 2, 2, 2] {
+        return Err(format!("expected buffer ages [0, 0, 2, 2, 2], got {ages:?}"));
+    }
+    let presented = GPU_PRESENTS.load(Relaxed) - presents;
+    if presented != 4 {
+        return Err(format!("expected 4 presents (the empty frame skipped), got {presented}"));
+    }
+    Ok(GPU_OCCLUDED_PRESENTS.load(Relaxed) > occluded)
+}
+
 impl Drop for WGPUSurface {
     fn drop(&mut self) {
         // featherplay patch (GPU, change 53): deterministic GPU resource teardown so all
@@ -427,6 +489,12 @@ pub static GPU_DRAWN_PIXELS: std::sync::atomic::AtomicU64 = std::sync::atomic::A
 /// featherplay patch (GPU, change 57): the GPU frames actually flushed, submitted, and presented
 /// (empty-dirty-region skipped frames do not increment this).
 pub static GPU_PRESENTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// featherplay patch (change 63): of [`GPU_PRESENTS`], those DXGI reported occluded (the window
+/// on a desktop not shown, or a locked session).
+#[doc(hidden)]
+pub static GPU_OCCLUDED_PRESENTS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 
 /// featherplay patch (GPU, change 39): the user is sizing the window by its frame (change 15).
 fn live_resize() -> bool {
@@ -1670,19 +1738,20 @@ impl crate::Surface for WGPUSurface {
                 };
                 sc.present(index).map_err(PlatformError::from)?
             };
-            return match present_outcome {
-                dx12::PresentOutcome::Presented => {
-                    let drawn = region.map_or(whole, |region| {
-                        ((crate::covered_area(&region) * scale * scale) as u64).min(whole)
-                    });
-                    GPU_DRAWN_PIXELS.fetch_add(drawn, std::sync::atomic::Ordering::Relaxed);
-                    GPU_PRESENTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    self.clean_up(gr_context, whole * 4);
-                    self.schedule_dx12_idle_cleanup(whole * 4);
-                    Ok(DrawOutcome::Success)
-                }
-                dx12::PresentOutcome::Occluded => Ok(DrawOutcome::Occluded),
-            };
+            // featherplay patch (change 63): an occluded present is a frame shown as far as the
+            // window goes. `DrawOutcome::Occluded` made winit ask for the frame again at every
+            // refresh, each one drawn whole, for as long as the window stayed occluded.
+            if matches!(present_outcome, dx12::PresentOutcome::Occluded) {
+                GPU_OCCLUDED_PRESENTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            let drawn = region.map_or(whole, |region| {
+                ((crate::covered_area(&region) * scale * scale) as u64).min(whole)
+            });
+            GPU_DRAWN_PIXELS.fetch_add(drawn, std::sync::atomic::Ordering::Relaxed);
+            GPU_PRESENTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.clean_up(gr_context, whole * 4);
+            self.schedule_dx12_idle_cleanup(whole * 4);
+            return Ok(DrawOutcome::Success);
         }
 
         // featherplay patch (GPU, change 39): a screen draws as a window does, less the present.

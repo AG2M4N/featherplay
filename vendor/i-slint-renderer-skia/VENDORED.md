@@ -901,6 +901,28 @@ Changes 61–62 win back the software renderer's frame time lost in 0.9.0 (2026-
     makes it again with the search, the bar's rectangle repainted and the record (change 60). Playlist
     scroll at 4K: median ~2.8 → ~2.65 ms on top of change 61.
 
+Change 63 stops the GPU window's redraw at every refresh while DWM shows none of it (2026-12-03):
+
+63. `wgpu_30_surface/dx12.rs` (`Dx12Swapchain::present`, `PresentOutcome::Occluded`,
+    `OwnDesktop`, `HiddenHwnd::show`), `wgpu_30_surface.rs` (`GPU_OCCLUDED_PRESENTS`, the DX12
+    branch of `WGPUSurface::render`, `verify_dx12_occluded_frames`), marked `featherplay patch
+    (change 63)`: a window on a desktop not shown (the measuring scripts' own desktop) or in a
+    locked session has `Present` answer `DXGI_STATUS_OCCLUDED`. Change 51 dropped the buffer
+    ages on it and ended the frame `DrawOutcome::Occluded`; winit's `draw` asks for a frame
+    again on any outcome but `Success`, its frame throttle at every refresh, and with no aged
+    buffer and no valid front each of those frames was drawn whole and presented (occluded
+    again). On Home, playing, at 240 Hz: 233 frames a second, 491 ms painting, 2.5 % of the
+    machine, against 36 for the processor and 0.8.1 (whose wgpu surface, like wgpu-hal, takes
+    the status as a success). The status is a success code: the flip happens (the backbuffer
+    index moves on) and the buffers keep what was drawn, so an occluded present now counts as
+    presented, ages and all, and the frame ends `Success`; frames come only when something
+    changes, partial and skipped when empty, as on screen. Frosted glass and change 60 were
+    not involved (the same with frosted glass off). Test: `gpu_frames.rs`
+    (`occluded_frames_end_drawn_keep_their_ages_and_ask_for_none_again`: a window shown on a
+    desktop of its own, its presents occluded; every frame `Success`, ages `[0, 0, 2, 2, 2]`, the
+    empty frame presents nothing; before: `frame 0 ended Occluded`), and
+    `verify_swapchain_headless` checks the ages whether or not the presents were occluded.
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -981,6 +1003,7 @@ featherplay uses.
 | 58 solid-color fast path, stack stops, hollow-border culling, zero-alloc image fit / dash guard, cached vibrancy & group blur, quarter-res bar blur, `warm.rs` alignment | Neutral (`warm.rs` Windows GPU) | `warm.rs` under `gpu`; `itemrenderer.rs` & `lib.rs` un-gated | Pure Skia rendering and `ItemCache` optimizations that behave identically on GPU and software canvases. |
 | 59 downscaled `BackdropBlur` & A8 drop shadows, bounded frosted-popover `visit_opacity`, software `ActiveSurfaceGuard`, `across` GPU `draw_atlas`, `Dx12Swapchain` idle compaction timer, `SHADOW_MASKS`/`group_blur_cache` byte budgets, quarter-res wide lyric glow aura | Neutral (`Dx12Swapchain` timer & `warm.rs` Windows GPU) | `dx12_idle_cleanup_soon` & `warm.rs` under `target_family = "windows"` / `gpu`; renderer & software paths un-gated | Skia raster/GPU blur downscaling, bounded frosted-popover layers, cache budgets, and `ActiveSurfaceGuard` apply on every platform; the `Dx12Swapchain` compaction timer is Windows DX12 only. |
 | 60 behind-bar invalidation for `CachedBarBlur` (`BehindBarSnapshot`, `BarBlurRecordState`, painter's-order walk & per-item trackers) | Neutral | No | Pure Slint item-tree traversal and `PropertyTracker` checks, identical on GPU and software surfaces. |
+| 63 an occluded DX12 present counts as presented | Windows | `target_family = "windows"` and the `gpu` feature, as 51 | `DXGI_STATUS_OCCLUDED` from the DirectComposition swapchain; the test's own desktop is Win32's. |
 
 ## Why
 
@@ -1050,7 +1073,8 @@ licence, which allows modified copies).
    idle compaction timer, `SHADOW_MASKS` 10 MB and GPU `group_blur_cache` 16 MB budgets, and
    quarter-res wide lyric glow aura; `gpu_warm`,
    `gpu_frames.rs`, `gpu_memory.rs`, `restore_frames.rs`, `paused_idle.rs` and `lyrics_view.rs`
-   check them).
+   check them), and change 63 (an occluded DX12 present counts as presented; `gpu_frames.rs`
+   with `--features gpu` checks it).
 4. Bump the `=x.y.z` pins in the workspace `Cargo.toml`, check `cargo tree -i wgpu-core`
    prints nothing without the `gpu` feature, build (Windows and Linux, see Platforms) and measure the release exe.
 

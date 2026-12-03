@@ -215,6 +215,9 @@ pub(super) enum AcquireOutcome {
 /// Outcome of presenting a backbuffer on [`Dx12Swapchain`].
 pub(super) enum PresentOutcome {
     Presented,
+    /// featherplay patch (change 63): presented while DWM shows none of the window
+    /// (`DXGI_STATUS_OCCLUDED`: a desktop not shown, a locked session). A success code: the
+    /// backbuffers still rotate and keep what was drawn, so it counts as presented.
     Occluded,
 }
 
@@ -509,7 +512,11 @@ impl Dx12Swapchain {
             self.frame_id += 1;
             Ok(PresentOutcome::Presented)
         } else if hr == DXGI_STATUS_OCCLUDED {
-            self.invalidate_age();
+            // featherplay patch (change 63): the flip happened and the buffers keep what was
+            // drawn (`verify_dx12_occluded_frames` draws on them by age), so they keep their
+            // ages. Ages dropped to 0 here made every frame after it a whole one.
+            self.drawn_at[index] = Some(self.frame_id);
+            self.frame_id += 1;
             Ok(PresentOutcome::Occluded)
         } else if hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET {
             self.invalidate_age();
@@ -525,10 +532,87 @@ impl Dx12Swapchain {
     }
 }
 
-struct HiddenHwnd(HWND);
+/// featherplay patch (change 63): the calling thread on a desktop of its own, which is never
+/// shown, as the measuring scripts run the app; back on its own desktop when dropped. A window
+/// the thread shows there has its presents reported occluded (`DXGI_STATUS_OCCLUDED`).
+pub(super) struct OwnDesktop {
+    desktop: *mut core::ffi::c_void,
+    previous: *mut core::ffi::c_void,
+}
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn CreateDesktopW(
+        name: *const u16,
+        device: *const u16,
+        mode: *const core::ffi::c_void,
+        flags: u32,
+        access: u32,
+        attributes: *const core::ffi::c_void,
+    ) -> *mut core::ffi::c_void;
+    fn GetThreadDesktop(thread: u32) -> *mut core::ffi::c_void;
+    fn SetThreadDesktop(desktop: *mut core::ffi::c_void) -> i32;
+    fn CloseDesktop(desktop: *mut core::ffi::c_void) -> i32;
+    fn ShowWindow(hwnd: *mut core::ffi::c_void, cmd: i32) -> i32;
+}
+
+impl OwnDesktop {
+    /// `None` when the thread can't move (it already has windows or hooks).
+    pub(super) fn enter() -> Option<Self> {
+        let name: Vec<u16> = format!("featherplay-occluded-{}", std::process::id())
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        // SAFETY: plain Win32 calls with a null-terminated name; the handles are closed or
+        // restored in `drop` (or here when the move fails).
+        unsafe {
+            let previous =
+                GetThreadDesktop(windows::Win32::System::Threading::GetCurrentThreadId());
+            // The desktop's specific rights (0x01FF), as the measuring scripts ask.
+            let desktop = CreateDesktopW(
+                name.as_ptr(),
+                core::ptr::null(),
+                core::ptr::null(),
+                0,
+                0x01FF,
+                core::ptr::null(),
+            );
+            if desktop.is_null() || previous.is_null() {
+                return None;
+            }
+            if SetThreadDesktop(desktop) == 0 {
+                CloseDesktop(desktop);
+                return None;
+            }
+            Some(Self { desktop, previous })
+        }
+    }
+}
+
+impl Drop for OwnDesktop {
+    fn drop(&mut self) {
+        // SAFETY: the thread's windows on `desktop` are gone (dropped first), so it can move
+        // back; `desktop` was made by `enter`.
+        unsafe {
+            SetThreadDesktop(self.previous);
+            CloseDesktop(self.desktop);
+        }
+    }
+}
+
+/// A small popup `HWND`, unshown unless `show` is called.
+pub(super) struct HiddenHwnd(pub(super) HWND);
 
 impl HiddenHwnd {
-    fn new(width: i32, height: i32) -> Result<Self, String> {
+    /// Shows the window without activating it (`SW_SHOWNOACTIVATE`).
+    pub(super) fn show(&self) {
+        // SAFETY: `self.0` is a live window this thread made.
+        unsafe {
+            ShowWindow(self.0.0, 4);
+        }
+    }
+
+    pub(super) fn new(width: i32, height: i32) -> Result<Self, String> {
         use core::ffi::c_void;
 
         #[link(name = "user32")]
@@ -644,8 +728,8 @@ fn run_headless_frames(
         match sc.present(index)? {
             PresentOutcome::Presented => {}
             PresentOutcome::Occluded => {
-                // An unshown HWND is occluded by DWM; `Present` still completes cleanly
-                // and `invalidate_age` keeps age at 0 until visible again.
+                // On a desktop not shown DWM reports presents occluded; `Present` still
+                // completes cleanly and the buffers keep their ages (change 63).
                 saw_occluded = true;
             }
         }
@@ -665,20 +749,21 @@ pub(super) fn verify_swapchain_headless(
     let hwnd = HiddenHwnd::new(64, 64)?;
     let mut sc = Dx12Swapchain::new(adapter, queue, hwnd.0, 64, 64)?;
 
-    let (idx1, ages1, occ1) = run_headless_frames(&mut sc, gr_context, 4)?;
+    let (idx1, ages1, _) = run_headless_frames(&mut sc, gr_context, 4)?;
     if idx1 != [0, 1, 0, 1] {
         return Err(format!("expected backbuffer rotation [0, 1, 0, 1], got {idx1:?}"));
     }
-    if !occ1 && ages1 != [0, 0, 2, 2] {
+    // featherplay patch (change 63): occluded presents keep the ages too.
+    if ages1 != [0, 0, 2, 2] {
         return Err(format!("expected ages [0, 0, 2, 2], got {ages1:?}"));
     }
 
     sc.resize(gr_context, 128, 96)?;
-    let (idx2, ages2, occ2) = run_headless_frames(&mut sc, gr_context, 3)?;
+    let (idx2, ages2, _) = run_headless_frames(&mut sc, gr_context, 3)?;
     if idx2 != [0, 1, 0] {
         return Err(format!("expected backbuffer rotation after resize [0, 1, 0], got {idx2:?}"));
     }
-    if !occ2 && ages2 != [0, 0, 2] {
+    if ages2 != [0, 0, 2] {
         return Err(format!("expected ages after resize [0, 0, 2], got {ages2:?}"));
     }
 
