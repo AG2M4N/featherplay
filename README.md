@@ -23,22 +23,22 @@
   <a href="https://featherplay.candygoogy.dev">Try the demo on the website</a>
 </p>
 
-<!-- The figures in this paragraph are How light?'s, and the header picture shows them too:
-     change them together. -->
+<!-- The header picture shows three of How light?'s figures, and its alt text repeats them:
+     change them together. The text under it doesn't repeat them. -->
 
 featherplay plays your YouTube Music library, playlists, search results and radio in one
 native program for Windows, with an experimental build for Linux. It plays the music directly
-instead of loading the YouTube Music website: on the PC it was measured on, a song played in
-56 MB of memory and one process, at 0.049 % of the CPU ([How light?](#how-light)). It's
-written in Rust and drawn with [Slint](https://slint.dev), and it keeps what people use most
-in [Pear Desktop](https://github.com/pear-devs/pear-desktop): scrobbling to Last.fm and
+instead of loading the YouTube Music website, which is what keeps it light
+([How light?](#how-light) has the measurements). It's written in Rust and drawn with
+[Slint](https://slint.dev), and it keeps what people use most in
+[Pear Desktop](https://github.com/pear-devs/pear-desktop): scrobbling to Last.fm and
 ListenBrainz, media keys and taskbar buttons, [SponsorBlock](https://sponsor.ajay.app) and
 Discord status. It needs no YouTube Music Premium, and no account just to listen.
 
 **Status:** young and actively developed by one person, with a release every few days since
 0.1.0 on 3 November 2026 ([changelog](CHANGELOG.md)). Windows is the main platform, the Linux
-build is experimental, and there's no macOS version. Free and open source under the
-[MIT licence](LICENSE).
+build is experimental, and there's no macOS version. The app is in English and Português
+(Brasil). Free and open source under the [MIT licence](LICENSE).
 
 > [!NOTE]
 > **Unofficial.** featherplay is an independent project. It isn't made, endorsed or supported
@@ -88,7 +88,7 @@ Measured on one Windows PC with 16 logical processors, each app playing a song o
 | Click to sound | **0.026 s** (0.001 to 0.37 s) | not measured | not measured |
 | Download | **13.20 MB** installer (37.34 MB portable exe) | 274 MB installer | nothing (Edge comes with Windows) |
 
-<sub>featherplay's figures are 0.8.0's, measured on 27 November 2026 (three runs, the median) on a release build of its code made on the same PC, with 16 logical processors and a 3840 × 2160 display at 150 % scaling (240 Hz); the Download row is 0.9.0's files. 0.8.0 draws its window with the graphics card by default, and these figures are that mode's. 30 seconds after the window is minimised it lets go of the graphics card's memory, and from then on it plays in about 45 MB; the playing figure includes the half-minute before. With the graphics card, memory depends on the window's size (its screen buffers alone are about 32 MB each at 4K), so a smaller display uses less. With the processor drawing the window instead (Settings › Window › Performance), it played in 30 MB, at 0.048 % CPU. Pear Desktop and Edge were measured on 1 November. Memory is the private memory of all the app's processes (1 MB = 1,048,576 bytes); CPU is a share of the whole machine; featherplay's is counted in processor cycles, as Windows' charged CPU time no longer follows its work. Start to music playing runs from starting featherplay to the first sound of the song it resumes (median of 6 starts); click to sound from clicking a song's play button to its first sound (median of 12 clicks: half with the pointer resting on the song first, which played in 0.001 to 0.010 s, half without, 0.043 to 0.37 s). [How these were measured](https://featherplay.candygoogy.dev/method) has the method, every run, both modes, and the figures with the sound features on.</sub>
+<sub>featherplay's figures are 0.8.0's, of 27 November 2026: the median of three runs of a release build made on that PC, in its default mode, drawing with the graphics card. The Download row is 0.9.0's files. The PC has 16 logical processors and a 3840 × 2160 display at 150 % scaling. 30 seconds after its window is minimised, featherplay lets go of the graphics card's memory and plays on in about 45 MB; the playing figure includes that half-minute. With the processor drawing the window instead (Settings > Window > Performance), it played in 30 MB, at 0.048 % CPU. Pear Desktop and Edge were measured on 1 November. Memory is the private memory of all the app's processes, and CPU a share of the whole machine. Start to music playing runs from starting featherplay to the first sound of the song it resumes; click to sound from clicking a song's play button to its first sound, and the shortest clicks were on a song the pointer already rested on, which featherplay fetches ahead. [How these were measured](https://featherplay.candygoogy.dev/method) has the method, every run, both modes, and the figures with the sound features on.</sub>
 
 The Linux build's figures, measured in WSL, are in
 [featherplay on Linux](docs/linux.md#how-light-on-linux).
@@ -106,16 +106,15 @@ The Linux build's figures, measured in WSL, are in
 
 - Without an account: search, artists, albums, public playlists, Home, Explore, radio and
   lyrics. Signed in: your library, likes and History, with what you played on other devices.
-- Home opens on the song you left off on, with Resume and what plays next, beside your
-  Shortcuts, then your shelves and your mixes. The sidebar holds your liked songs, playlists,
-  albums and artists; pin any of them to the top, or fold it to its icons (`Ctrl+B`).
-- Make playlists, rename, reorder and delete them. An artist's page has their singles and EPs,
-  videos, the albums they're featured on and similar artists, and Show all opens their whole
-  discography.
+- Home opens on the song you left off on, beside your Shortcuts, then your shelves and your
+  mixes. The sidebar holds your liked songs, playlists, albums and artists; pin any of them to
+  the top, or fold it to its icons (`Ctrl+B`).
+- Make playlists, rename and delete them, and drag their songs into a new order. An artist's
+  page has their singles and EPs, videos, the albums they're featured on and similar artists,
+  and Show all opens their whole discography.
 - Search (`Ctrl+K`) filters by songs, albums, artists and playlists, and opens any YouTube or
-  YouTube Music link you paste.
-- Quick search, once you turn it on, opens a small search box over whatever app you're in
-  (`Ctrl+Alt+K` unless you pick another).
+  YouTube Music link you paste. Quick search, once you turn it on, opens a small search box
+  over whatever app you're in (`Ctrl+Alt+K` unless you pick another).
 
 <p align="center"><img width="300" src=".github/readme/feature-search.png" alt="Search results for creative commons: the Songs, Albums, Artists and Playlists filters over six songs with their covers"></p>
 
@@ -126,17 +125,13 @@ The Linux build's figures, measured in WSL, are in
 - Radio from any song, and similar songs (or the list again) when a list ends. Up next
   reorders, removes and clears; Related shows songs like the one playing.
 - Synced lyrics, from LRCLIB or YouTube Music, follow the song in its cover's colour; click a
-  line to jump there. With Lyrics timed by the word on (off by default), each word lights up as
-  it's sung where Lyrictified or Unison has the song timed that way. On Windows with the
-  graphics card, **Lyrics glow and depth** (on by default) adds a soft glow on the words being
-  sung and gently blurs surrounding lines until you hover or scroll, and long instrumental
-  breaks fade the lines out until vocals return. Set their size, move a song's timing, find
-  other lyrics when the match is wrong, or keep the line being sung in a small strip above
-  other apps.
-- In the full lyrics view, Translate adds an English line under each lyric and Romanize the
-  line in Latin letters, for lyrics written in another script. Both are off until you turn
-  them on, there or in Settings > Lyrics. Immersive mode fills the screen with the song and
-  its lyrics.
+  line to jump there. Set their size, move a song's timing, or find other lyrics when the
+  match is wrong.
+- Lyrics can also light up word by word (where Lyrictified or Unison has the song timed that
+  way), carry an English translation or a line in Latin letters, fill the screen in Immersive
+  mode, or sit in a small strip above other apps. Each is off until you turn it on.
+- On Windows, drawing with the graphics card, the line being sung glows softly and the lines
+  around it blur until you hover or scroll (**Lyrics glow and depth**, on by default).
 - Songs play YouTube Music's Opus stream, and only the audio: a music video with a song
   version plays as the song, and SponsorBlock skips the talking in the music videos that
   remain.
@@ -167,24 +162,26 @@ All off until you turn them on, except Match song volumes.
 - The window opens where you left it, and narrows to 480 px, enough to sit beside other work.
   **Start when you sign in to Windows**, off by default, opens it paused, in the tray if you
   like.
-- `Space` plays and pauses, `Ctrl+B` folds the sidebar, `Ctrl+K` searches, `Ctrl+L` shows or
-  hides lyrics, and `Ctrl+/` lists every key.
-- On Windows, featherplay draws with your graphics card by default for smooth scrolling and
-  animation, with **Processor** available in Settings > Window > Performance for less memory.
+- `Space` plays and pauses, `Ctrl+K` searches, `Ctrl+L` shows or hides lyrics, and `Ctrl+/`
+  lists every key.
+- On Windows, featherplay draws its window with the graphics card by default, for smooth
+  scrolling and animation. **Processor**, in Settings > Window > Performance, uses less memory.
 - On Linux, media keys go through MPRIS, and the tray works where the desktop has one.
 
 <p align="center"><img width="340" src=".github/readme/tray.png" alt="The notification-area icon with its tooltip, the song and its position, and its right-click menu: Pause, Previous, Next, Like, Not for me, Show featherplay and Quit"></p>
 
 ### Keep track and share
 
-- **Stats**, under History, shows what you've played on this PC by week, month, year or all
-  time, with play counts on artist and album pages and an optional one-time import from
-  ListenBrainz. Everything stays on this PC; turn **Listening stats** off in Settings >
-  Scrobbling > Stats to hide it.
+- **Stats**, in the sidebar, shows what you've played on this PC by week, month, year or all
+  time. Everything stays on this PC, and **Listening stats**, in Settings > Scrobbling, turns
+  it off.
 - Scrobbling to Last.fm, ListenBrainz or both, with clean titles and artists. Plays that
   couldn't be sent go later.
-- Discord status shows what you're playing, once you turn it on, with an optional **Custom app
-  ID**, and Settings previews what your friends see.
+- Signed in, what you play goes in your account's History, as on the web and the phone, so
+  your recommendations learn from it. **Add what I play to my history**, in Settings >
+  Account, turns that off.
+- Discord status shows what you're playing, once you turn it on, and Settings previews what
+  your friends see.
 - A [local API](#local-api) for Stream Deck plugins, stream overlays and scripts, and
   [Amuse](docs/local-api.md#amuse) support for the Amuse widget, both off until you turn them on.
 - The account menu switches between your Google accounts and their brand channels.
@@ -193,14 +190,17 @@ All off until you turn them on, except Match song volumes.
 
 ### Make it yours
 
-- Dark, light, or System to follow Windows; the whole window crossfades as it changes.
-- **Mica** and **Mica Alt** backgrounds on Windows 11 (22H2 and later), **Frosted glass** on
-  the player bar, menus, search and popups (on by default on Windows with the graphics card,
-  carrying the cover's or chosen accent's colour), and an integrated or system title bar
-  (Settings > Window).
-- **Card size** switches vertical card grids in Library, Search and artist discographies
-  between Compact, Standard and Large, from Library's grid tabs or Settings > Window.
-- The accent comes from the cover that's playing, or pick a fixed colour.
+- Dark, light, or System to follow Windows; the whole window crossfades as it changes. The
+  accent comes from the cover that's playing, or pick a fixed colour.
+- **Mica** and **Mica Alt** backgrounds on Windows 11 (22H2 and later) tint the window with
+  your wallpaper.
+- **Frosted glass**, on by default on Windows with the graphics card: the player bar, menus,
+  search suggestions, dialogs and Up next blur what's behind them, tinted with the cover's
+  colours or your accent.
+- featherplay's own title bar or Windows', and Compact, Standard or Large cards in the Library
+  and Search (Settings > Window).
+- **Language**, in Settings > Window: English or Português (Brasil). It follows your system's
+  language unless you pick one.
 
 <p align="center">
   <a href=".github/readme/theme-dark.png"><img src=".github/readme/theme-dark.png" alt="A playlist in the dark theme" width="49%"></a>
@@ -219,7 +219,8 @@ setting is.
 
 **Windows.** featherplay runs on 64-bit Windows 10 and 11, on x64 and ARM64 PCs. The
 [latest release](https://github.com/candygoogy/featherplay/releases/latest) has an installer
-and a portable exe for each, and lists every file's SHA256.
+and a portable exe for each, and lists every file's SHA256. The two below are for x64; an
+ARM64 PC, such as a Snapdragon laptop, takes the files with `arm64` in their names.
 
 <!-- The installer's file name carries the version: update this link with each release. -->
 
@@ -269,28 +270,26 @@ goes through.
 
 You don't need an account to listen. Signed out, featherplay searches, opens artists, albums
 and public playlists, shows Home and Explore, and plays songs with their radio and lyrics.
-Your library, liked songs, history, likes and playlists need your account. There are three
-ways in:
+Your library, liked songs, history and playlists need your account. There are three ways in:
 
 - **Sign in with Google**, the default on Windows, opens Google's own sign-in page in a small
   Microsoft Edge WebView2 window, which Windows 11 includes and most Windows 10 PCs have with
   Edge. Linux has no such window.
-- **Use Microsoft Edge**, **Use Google Chrome**, **Use Brave** or **Use Vivaldi** (or another
-  channel of Chrome, Edge or Brave, or Yandex Browser; on Linux Chromium, Firefox, Opera and
-  Brave Origin too) opens that browser itself, with its own address bar, your passkeys and
-  Windows Hello, in a temporary profile, never your own. **Close the browser once you're
+- **Use Microsoft Edge**, **Use Google Chrome**, **Use Brave** or **Use Vivaldi** (on Linux
+  Chromium and Firefox too) opens that browser itself, with its own address bar, your passkeys
+  and Windows Hello, in a temporary profile, never your own. **Close the browser once you're
   signed in.** featherplay reads the profile only then: it keeps the YouTube Music session,
   drops every other cookie and deletes the profile.
-- **Paste from any browser** works with every browser: open music.youtube.com signed in, press
-  F12, open the Network tab, type browse in its filter and reload, then right-click the browse
-  request, pick Copy and then Copy as cURL, and paste it. A `Cookie` header or a cookies.txt file works too.
+- **Paste from any browser** works with every browser: copy a request to music.youtube.com
+  from its developer tools as cURL and paste it. A `Cookie` header or a cookies.txt file
+  works too.
 
 featherplay never reads your password, and the main window never contains a browser. It keeps
 the session in Windows Credential Manager, or on Linux in your desktop's keyring; the session
 gives the same access to your account as a signed-in browser, so treat it like a password.
 **Sign out**, in Settings > Account or the account menu, removes it.
-[Signing in](docs/signing-in.md) has each way in full, and what to weigh before you use your
-main account.
+[Signing in](docs/signing-in.md) has each way in full, every browser it can open, and what to
+weigh before you use your main account.
 
 ## Coming from Pear?
 
@@ -303,7 +302,7 @@ Most of Pear's plugins are settings in featherplay. Plugin by plugin, as of toda
 | Shortcuts | **Built in.** Media keys and the system's media controls always; your own global hotkeys in Settings > Window (off by default; not on Wayland), and a shortcut for quick search from any app. |
 | SponsorBlock | **Built in**, on by default: skips non-music segments in music videos. |
 | Discord Rich Presence | **Built in**, off by default, with Pear's options: status text, time display, links, the Play song button, clear after a pause, reconnect automatically, and an optional custom app ID. |
-| Synced Lyrics | **Built in.** LRCLIB and YouTube Music's own timed lyrics, plus optional word-timed lyrics (Lyrictified and Unison), with plain lyrics as the fallback; click a line to jump to it. Three text sizes, glow and depth on Windows GPU, the timing moved per song, other lyrics chosen from LRCLIB, and desktop lyrics in a strip above other apps; English translation and romanization of lyrics in another script, both off by default. A setting turns lyrics off completely. |
+| Synced Lyrics | **Built in.** LRCLIB and YouTube Music's own timed lyrics, plus optional word-timed lyrics (Lyrictified and Unison), with plain lyrics as the fallback; click a line to jump to it. Three text sizes, glow and depth on Windows with the graphics card, the timing moved per song, other lyrics chosen from LRCLIB, and desktop lyrics in a strip above other apps; English translation and romanization of lyrics in another script, both off by default. A setting turns lyrics off completely. |
 | Notifications | **Built in.** Track-change notifications, off by default (Settings > Window). |
 | Custom Output Device | **Built in.** Pick the device in Settings > Sound; if it disappears, playback pauses and moves to the default one. |
 | Exponential Volume | **Built in.** The volume slider follows a perceptual curve. |
@@ -333,11 +332,17 @@ The Linux build is new. Automatic tests start the AppImage, play a song and let 
 itself on Ubuntu 22.04 and 24.04, Debian stable, the latest Fedora and Arch (x86_64), and the
 aarch64 build on Ubuntu 22.04 and 24.04, Debian and Fedora. Few people have used it on a real
 desktop yet, so reports help, good or bad
-([open an issue](https://github.com/candygoogy/featherplay/issues)). It's the same app as on
-Windows, except that there's no sign-in window (you sign in in your browser and close it
-when you're done) and no taskbar buttons, the session goes in your keyring, media keys work
-through MPRIS, and the body text is in Inter. Under Wayland there are no global hotkeys, no
-quick search shortcut and no desktop lyrics (see [Known limits](docs/linux.md#known-limits)).
+([open an issue](https://github.com/candygoogy/featherplay/issues)).
+
+It's the same app as on Windows, with these differences:
+
+- There's no sign-in window: you sign in in your browser and close it when you're done. The
+  session goes in your keyring.
+- Media keys work through MPRIS, and there are no taskbar buttons.
+- The processor draws the window, so there's no Mica, frosted glass or lyrics glow. The body
+  text is in Inter.
+- Under Wayland there are no global hotkeys, no quick search shortcut and no desktop lyrics.
+  Stock GNOME shows no tray.
 
 **The AppImage.** Download `featherplay-x86_64.AppImage` (or `featherplay-aarch64.AppImage`)
 from the [latest release](https://github.com/candygoogy/featherplay/releases/latest), then:
@@ -353,9 +358,8 @@ installer does. The `.tar.gz` is the same program as plain files; it tells you o
 but doesn't install them.
 
 [featherplay on Linux](docs/linux.md) has the rest: the `.tar.gz` steps, the packages a
-minimal system needs, how to remove it, and the known limits. The main ones: no tray on stock
-GNOME, and no global hotkeys or desktop lyrics on Wayland. It also lists what has only been
-checked in automatic tests so far.
+minimal system needs, how to remove it, every [known limit](docs/linux.md#known-limits), and
+what has only been checked in automatic tests so far.
 
 ## Troubleshooting
 
@@ -384,13 +388,10 @@ names the addresses outside Google's own ranges that YouTube's servers resolve t
   YouTube's servers only, falls back to your system's answer at once if that fails, and does
   nothing behind a proxy. Songs that need the yt-dlp helper still go by the system's DNS.
 
-If you use a VPN or proxy and YouTube asks to confirm you aren't a bot, featherplay falls back
-to your signed-in account automatically; if you're signed out or YouTube still blocks that
-network, it stops with a notice and you can sign in or set a different **Proxy** in Settings >
-Playback.
-
 [Troubleshooting](docs/troubleshooting.md) covers the rest: signing in that doesn't work,
-boxes instead of text or a tiny window on Linux, proxies, and what to put in a bug report.
+["YouTube wants a sign-in"](docs/troubleshooting.md#youtube-wants-a-sign-in-or-youtube-blocked-this-network)
+on a VPN or proxy, boxes instead of text or a tiny window on Linux, proxies, and what to put
+in a bug report.
 The [website's questions](https://featherplay.candygoogy.dev/#questions) answer what people
 ask before installing. To report a security problem privately, see [SECURITY.md](SECURITY.md).
 
@@ -399,29 +400,25 @@ ask before installing. To report a security problem privately, see [SECURITY.md]
 featherplay sends no telemetry and has no server, only a static website. It connects to
 YouTube Music and Google for your music, covers, streams and sign-in, and to GitHub for its
 two helpers and its own updates (or, when GitHub can't be reached on the first run, to
-featherplay's site and Deno's download server for the helpers). The rest hear from it only
-when a feature needs them:
+featherplay's site and Deno's download server for the helpers). Signed in, the songs you play
+go in your YouTube Music history, as they do on the web, until you turn that off in
+Settings > Account. The rest hear from it only when a feature needs them:
 
-- **Lyrictified** (api.lyrictified.xyz) and **Unison** (Better Lyrics), for lyrics timed by
-  the word, only with Lyrics timed by the word on (off by default) and while lyrics are on
-  screen (desktop lyrics count). Lyrictified receives the song's title and nothing else, and
-  keeps a title it doesn't hold to look it up on its side; Unison the song's YouTube video ID,
-  and for a music video it has nothing for, the title, artist, album and length, and nothing
-  else;
 - **LRCLIB**, for lyrics, only while lyrics are on screen (desktop lyrics count);
-- **Google Translate**, only while lyrics are on screen and Translation or Romanization is
-  on. It receives the displayed lyric lines in batches; results stay in memory for the
-  session;
+- **Lyrictified** and **Unison**, for lyrics timed by the word, only with that setting on
+  (off by default). Lyrictified is sent the song's title; Unison its YouTube video ID, and for
+  a music video it has nothing for, the title, artist, album and length;
+- **Google Translate**, only with Translation or Romanization on: the lyric lines on screen;
 - **SponsorBlock**, on by default, only for music videos and uploads, asked by the first four
   characters of a hash of the video's ID, so the server doesn't learn which video you play;
 - **Last.fm and ListenBrainz**, only if you connect them;
 - **Discord**, only if you turn on the status, through the Discord app on your own PC;
 - **Google's or Cloudflare's DNS over HTTPS**, only with Look up YouTube directly on.
 
-Your YouTube Music session, your Last.fm session and API key, your ListenBrainz token, the local API's
-token and your proxy's user name and password are kept in Windows Credential Manager, or on Linux in your keyring.
-[Privacy](docs/privacy.md) says what each service is sent, which folders featherplay uses, and
-how to remove everything.
+Your YouTube Music session, your Last.fm session and API key, your ListenBrainz token, the
+local API's token and your proxy's user name and password are kept in Windows Credential
+Manager, or on Linux in your keyring. [Privacy](docs/privacy.md) says what each service is
+sent, which folders featherplay uses, and how to remove everything.
 
 ## Local API
 
