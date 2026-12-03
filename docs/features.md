@@ -180,6 +180,8 @@ All off until you turn them on, except Match song volumes.
   Albums and Artists tabs) sets card density across Library, Search and artist discographies,
   adjusting column count to the window width.
 - The accent comes from the cover that's playing, or pick a fixed colour.
+- **Language** (Settings > Window): English or Português (Brasil). It follows the system's
+  language by default; a pick applies on the spot. Strings not translated yet show in English.
 - On Settings, the top bar's field searches the settings instead of music (`Ctrl+K` or
   `Ctrl+F` there), and a link after the results searches music for the same words. Settings
   also show in the top search's suggestions on other pages, until you turn off Show settings

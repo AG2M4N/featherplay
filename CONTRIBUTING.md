@@ -291,7 +291,7 @@ plain words.
 
 ## Translations
 
-featherplay ships in English. Every string it shows, in the window and from the Rust side
+featherplay ships in English and Português (Brasil). Every string it shows, in the window and from the Rust side
 (toasts, errors, the tray menu), is in one gettext catalogue, so a language is one `.po`
 file. Translations are made by people, never by a machine.
 
