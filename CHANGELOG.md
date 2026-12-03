@@ -13,6 +13,13 @@ Notable changes to featherplay, newest first. The format follows
   Settings › Window › Language picks it. The newest strings are still in English until
   they're translated.
 
+### Changed
+
+- **Signed in sooner after a start**: featherplay now reads only the start of the music
+  service's page when it signs in, instead of waiting for the whole page, so your account
+  (Library, likes) is ready about half a second sooner, around 0.4 s after a start instead
+  of 0.9 s. A first sign-in and a reconnect are quicker the same way.
+
 ### Fixed
 
 - **Now playing showed the previous song's cover**: a song started while another page
