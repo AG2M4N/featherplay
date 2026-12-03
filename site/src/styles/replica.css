@@ -520,6 +520,7 @@
     background: none;
     color: var(--text);
     font-size: 14px;
+    text-overflow: ellipsis;
   }
   .field input::placeholder {
     color: var(--text3);
@@ -2695,7 +2696,7 @@
     padding-left: 96px;
   }
   .replica .field {
-    width: calc(100% - 96px - 186px);
+    width: calc(100% - 146px);
   }
   .replica .page {
     padding-inline: 20px;
