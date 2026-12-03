@@ -1,0 +1,5429 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: featherplay\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"X-Language-Name: Português (Brasil)\n"
+
+#: ../../crates/controller/src/controller.rs:751
+msgid "No sound output found. Connect speakers or headphones."
+msgstr "Nenhuma saída de som encontrada. Conecte alto-falantes ou fones de ouvido."
+
+#: ../../crates/controller/src/controller/account.rs:348
+msgid "Your API key is saved. Connect to sign in to Last.fm with it."
+msgstr "Sua API key foi salva. Conecte para logar no Last.fm com ela."
+
+#: ../../crates/controller/src/controller/account.rs:350
+msgid "Using featherplay's API key again. Connect to sign in."
+msgstr "Usando novamente a API key do featherplay. Conecte-se para logar."
+
+#: ../../crates/controller/src/controller/account.rs:351
+msgid "Your API key is removed. Last.fm needs one to connect."
+msgstr "Sua API key foi removida. O Last.fm precisa de uma para conectar."
+
+#: ../../crates/controller/src/controller/account.rs:359
+msgid "Saving the API key failed: {}"
+msgstr "Falha ao salvar a API key: {}"
+
+#: ../../crates/controller/src/controller/account.rs:370
+msgid "Connected as {}. Listens go to your ListenBrainz profile."
+msgstr "Conectado como {}. Suas escutas vão para o seu perfil do ListenBrainz."
+
+#: ../../crates/controller/src/controller/account.rs:486
+msgid "The browser didn't open: {}"
+msgstr "O navegador não abriu: {}"
+
+#: ../../crates/controller/src/controller/account.rs:518
+msgid "Saving the session failed: {}"
+msgstr "Falha ao salvar a sessão: {}"
+
+#: ../../crates/controller/src/controller/account.rs:524
+msgid "Last.fm hasn't been approved yet. Approve featherplay in the browser, then try again."
+msgstr "O Last.fm ainda não foi aprovado. Aprove o featherplay no navegador e tente novamente."
+
+#: ../../crates/controller/src/controller/account.rs:529
+msgid "That approval expired. Connect again."
+msgstr "Essa aprovação expirou. Conecte novamente."
+
+#: ../../crates/controller/src/controller/account.rs:586
+msgid "Saving the token failed: {}"
+msgstr "Falha ao salvar o token: {}"
+
+#: ../../crates/controller/src/controller/account.rs:619
+msgid "ListenBrainz didn't accept that token. Copy it again from listenbrainz.org/settings."
+msgstr "O ListenBrainz não aceitou esse token. Copie-o novamente em listenbrainz.org/settings."
+
+#: ../../crates/controller/src/controller/account.rs:624
+msgid "Couldn't reach ListenBrainz. Check the connection and try again."
+msgstr "Não foi possível acessar o ListenBrainz. Verifique a conexão e tente novamente."
+
+#: ../../crates/controller/src/controller/account.rs:645
+msgid "Couldn't reach Last.fm. Check the connection and try again."
+msgstr "Não foi possível acessar o Last.fm. Verifique a conexão e tente novamente."
+
+#: ../../crates/controller/src/controller/account.rs:647
+msgid "Last.fm said: {0} ({1})"
+msgstr "O Last.fm respondeu: {0} ({1})"
+
+#: ../../crates/controller/src/controller/account/settings.rs:467
+#: ../../crates/controller/src/controller/account/settings.rs:467
+msgid "Proxy credentials couldn't be saved to the system credential store; they will only last for this run."
+msgstr ""
+
+#: ../../crates/controller/src/controller/account/sign_in.rs:195
+msgid "That session isn't signed in. Sign in again."
+msgstr "Essa sessão não tem login ativo. Faça login novamente."
+
+#: ../../crates/controller/src/controller/account/sign_in.rs:198
+msgid "Couldn't reach YouTube Music. Check the connection, then try again."
+msgstr "Não foi possível acessar o YouTube Music. Verifique a conexão e tente novamente."
+
+#: ../../crates/controller/src/controller/account/sign_in.rs:201
+msgid "YouTube Music answered in a way featherplay doesn't understand. Try again later."
+msgstr "O YouTube Music respondeu de um jeito que o featherplay não entende. Tente novamente mais tarde."
+
+#: ../../crates/controller/src/controller/local_api.rs:255
+msgid "Port {} is in use, perhaps by Pear Desktop's Amuse plugin. Close that app, then turn Amuse off and on again."
+msgstr "A porta {} está em uso, talvez pelo plugin Amuse do Pear Desktop. Feche esse app e depois desligue e ligue o Amuse novamente."
+
+#: ../../crates/controller/src/controller/local_api.rs:259
+msgid "Windows keeps port {} for itself, so Amuse can't reach featherplay."
+msgstr "O Windows reserva a porta {} para si, então o Amuse não consegue acessar o featherplay."
+
+#: ../../crates/controller/src/controller/local_api.rs:263
+msgid "The system won't let featherplay use port {}, so Amuse can't reach it."
+msgstr "O sistema não permite que o featherplay use a porta {}, então o Amuse não consegue acessá-lo."
+
+#: ../../crates/controller/src/controller/local_api.rs:267
+msgid "featherplay couldn't listen on port {} for Amuse."
+msgstr "O featherplay não conseguiu escutar na porta {} para o Amuse."
+
+#: ../../crates/controller/src/controller/queue.rs:241
+#: ../../crates/controller/src/controller/queue.rs:241 src/playlist_menu.rs:302
+msgid "{} radio"
+msgstr "Rádio de {}"
+
+#: ../../crates/controller/src/controller/queue.rs:347
+msgid "Autoplay"
+msgstr "Autoplay"
+
+#: ../../crates/controller/src/scrobbler.rs:90
+msgid "Last.fm refused featherplay's key. Add your own API key under API settings, or use ListenBrainz below."
+msgstr ""
+
+#: ../../crates/controller/src/scrobbler.rs:93
+msgid "Last.fm refused this API key. Check it under API settings, or use ListenBrainz below."
+msgstr ""
+
+#: ../../crates/controller/src/updates.rs:830 src/updates.rs:199
+#: ../../crates/controller/src/updates.rs:830 src/updates.rs:199
+msgid "Restart to update"
+msgstr "Reinicie para atualizar"
+
+#: ../../crates/controller/src/updates.rs:832 src/updates.rs:190
+#: ../../crates/controller/src/updates.rs:832 src/updates.rs:190
+msgid "Get it"
+msgstr "Baixar"
+
+#: ../../crates/controller/src/updates.rs:846
+msgid "Details"
+msgstr "Detalhes"
+
+#: ../../crates/core/src/failure.rs:137
+msgid "Getting ready to play: downloading helpers (one time)…"
+msgstr "Preparando para reproduzir: baixando ferramentas auxiliares (só desta vez)…"
+
+#: ../../crates/core/src/failure.rs:142
+msgid "Some songs here can't play right now. featherplay skips them."
+msgstr "Algumas músicas aqui não podem ser reproduzidas agora. O featherplay vai pulá-las."
+
+#: ../../crates/core/src/failure.rs:150
+msgid "Verify your age on YouTube to play songs for adults."
+msgstr "Confirme sua idade no YouTube para reproduzir músicas para maiores de idade."
+
+#: ../../crates/core/src/failure.rs:152
+msgid "Sign in to play songs marked for adults."
+msgstr "Faça login para reproduzir músicas marcadas para maiores de idade."
+
+#: ../../crates/core/src/failure.rs:161
+msgid "Songs can't play: DNS reroutes YouTube."
+msgstr "Não é possível reproduzir: o DNS redireciona o YouTube."
+
+#: ../../crates/core/src/failure.rs:167
+msgid "Look up directly"
+msgstr "Consultar diretamente"
+
+#: ../../crates/core/src/failure.rs:188
+msgid "Songs can't play. featherplay is updating its helpers."
+msgstr "As músicas não podem ser reproduzidas. O featherplay está atualizando suas ferramentas auxiliares."
+
+#: ../../crates/core/src/failure.rs:190
+msgid "Songs can't play. featherplay may need an update."
+msgstr "As músicas não podem ser reproduzidas. O featherplay pode precisar de uma atualização."
+
+#: ../../crates/core/src/failure.rs:191
+msgid "This song isn't available."
+msgstr "Está música não está disponível."
+
+#: ../../crates/core/src/failure.rs:192
+msgid "Couldn't play this song. Check your connection."
+msgstr "Não foi possível reproduzir. Verifique sua conexão."
+
+#: ../../crates/core/src/failure.rs:194
+msgid "Couldn't download helpers. Check VPN or proxy."
+msgstr "Não foi possível baixar as ferramentas auxiliares. Verifique a VPN ou o proxy."
+
+#: ../../crates/core/src/failure.rs:197
+msgid "Your antivirus may have blocked the helpers."
+msgstr "Seu antivírus pode ter bloqueado as ferramentas auxiliares."
+
+#: ../../crates/core/src/failure.rs:200
+msgid "A helper download arrived damaged."
+msgstr "O download de uma ferramenta auxiliar chegou corrompido."
+
+#: ../../crates/core/src/failure.rs:203
+msgid "Couldn't save helpers. Is the disk full?"
+msgstr "Não foi possível salvar as ferramentas auxiliares. O disco está cheio?"
+
+#: ../../crates/core/src/failure.rs:206
+msgid "YouTube wants a sign-in. Sign in or change VPN/proxy."
+msgstr ""
+
+#: ../../crates/core/src/failure.rs:209
+msgid "YouTube blocked this network. Try another VPN or proxy."
+msgstr ""
+
+#: ../../crates/integrations/src/discord.rs:28 src/quick_search.rs:757
+msgid "Play song"
+msgstr "Reproduzir música"
+
+#: ../../crates/integrations/src/discord.rs:32 ui/parts/covers.slint:241
+msgid "Paused"
+msgstr "Pausado"
+
+#: ../../crates/integrations/src/discord.rs:82
+msgid "Unknown title"
+msgstr "Título desconhecido"
+
+#: ../../crates/integrations/src/tooltip.rs:21
+#: ../../crates/integrations/src/tooltip.rs:21
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:626
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:626 ui/bottom_bar.slint:1194 ui/mini_player.slint:171
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:626 ui/bottom_bar.slint:1194 ui/mini_player.slint:171 ui/pages/now_playing.slint:1195
+#: ../../crates/integrations/src/tooltip.rs:21 src/desktop_lyrics.rs:626 ui/bottom_bar.slint:1194 ui/mini_player.slint:171 ui/pages/now_playing.slint:1195 ui/queue_panel.slint:326
+msgid "Nothing playing"
+msgstr "Nada sendo reproduzido"
+
+#: ../../crates/integrations/src/tooltip.rs:29
+msgid "{0} of {1}"
+msgstr "{0} de {1}"
+
+#: ../../crates/integrations/src/tooltip.rs:31
+msgid "Paused at {}"
+msgstr "Pausado em {}"
+
+#: ../../crates/integrations/src/tooltip.rs:32
+msgid "paused at {}"
+msgstr "pausado em {}"
+
+#: ../../crates/platform/src/common/tray.rs:69 ui/lyrics_menu.slint:466
+msgid "Unlock desktop lyrics"
+msgstr "Destravar letras flutuantes"
+
+#: ../../crates/platform/src/common/tray.rs:71
+#: ../../crates/platform/src/common/tray.rs:71
+msgid "Lock desktop lyrics"
+msgstr "Travar letras flutuantes"
+
+#: ../../crates/platform/src/common/tray.rs:197
+#: ../../crates/platform/src/common/tray.rs:197
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:518
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:518 ui/pages/artist.slint:170
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:518 ui/pages/artist.slint:170 ui/pages/home/hero.slint:1019
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:518 ui/pages/artist.slint:170 ui/pages/home/hero.slint:1019 ui/parts/buttons.slint:23
+#: ../../crates/platform/src/common/tray.rs:197 ui/bottom_bar.slint:518 ui/pages/artist.slint:170 ui/pages/home/hero.slint:1019 ui/parts/buttons.slint:23
+msgid "Play"
+msgstr "Reproduzir"
+
+#: ../../crates/platform/src/common/tray.rs:198
+#: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:282
+#: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:282 ui/not_for_me.slint:33 ui/pages/content.slint:383
+#: ../../crates/platform/src/common/tray.rs:198 src/album_actions.rs:282 ui/not_for_me.slint:33 ui/pages/content.slint:383 ui/parts/rows.slint:229 ui/song_menu.slint:294
+msgid "Like"
+msgstr "Curtir"
+
+#: ../../crates/platform/src/common/tray.rs:206
+#: ../../crates/platform/src/common/tray.rs:206 ui/bottom_bar.slint:518
+#: ../../crates/platform/src/common/tray.rs:206 ui/bottom_bar.slint:518 ui/pages/home/hero.slint:599
+#: ../../crates/platform/src/common/tray.rs:206 ui/bottom_bar.slint:518 ui/pages/home/hero.slint:599 ui/parts/buttons.slint:23
+msgid "Pause"
+msgstr "Pausar"
+
+#: ../../crates/platform/src/common/tray.rs:207 ui/pages/library.slint:128
+msgid "Liked"
+msgstr "Curtido"
+
+#: ../../crates/platform/src/common/tray.rs:219
+msgid "Add 15 min"
+msgstr "Adicionar 15 min"
+
+#: ../../crates/platform/src/common/tray.rs:220 ui/sleep_timer.slint:264
+msgid "Turn off"
+msgstr "Desligar"
+
+#: ../../crates/platform/src/common/tray.rs:224
+msgid "Pause in 15 min"
+msgstr "Pausar em 15 min"
+
+#: ../../crates/platform/src/common/tray.rs:225
+msgid "Pause in 30 min"
+msgstr "Pausar em 30 min"
+
+#: ../../crates/platform/src/common/tray.rs:226
+msgid "Pause in 45 min"
+msgstr "Pausar em 45 min"
+
+#: ../../crates/platform/src/common/tray.rs:227
+msgid "Pause in 1 hour"
+msgstr "Pausar em 1 hora"
+
+#: ../../crates/platform/src/common/tray.rs:231
+msgid "Pause at the end of this song"
+msgstr "Pausar ao final desta música"
+
+#: ../../crates/platform/src/common/tray.rs:235
+msgid "Pause at the end of this album"
+msgstr "Pausar ao final deste álbum"
+
+#: ../../crates/platform/src/common/tray.rs:236
+msgid "Pause at the end of this playlist"
+msgstr "Pausar no fim desta playlist"
+
+#: ../../crates/platform/src/common/tray.rs:242
+msgid "Sleep timer · {}"
+msgstr "Timer de sono · {}"
+
+#: ../../crates/platform/src/common/tray.rs:243
+#: ../../crates/platform/src/common/tray.rs:243
+#: ../../crates/platform/src/common/tray.rs:243 ui/pages/settings/playback.slint:88
+#: ../../crates/platform/src/common/tray.rs:243 ui/pages/settings/playback.slint:88 ui/sleep_timer.slint:60
+#: ../../crates/platform/src/common/tray.rs:243 ui/pages/settings/playback.slint:88 ui/sleep_timer.slint:60 ui/sleep_timer.slint:177 ui/sleep_timer.slint:204
+msgid "Sleep timer"
+msgstr "Timer de sono"
+
+#: ../../crates/platform/src/linux/tray.rs:190
+#: ../../crates/platform/src/linux/tray.rs:190
+#: ../../crates/platform/src/linux/tray.rs:190
+#: ../../crates/platform/src/linux/tray.rs:190
+#: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:371
+#: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:371 ui/mini_player.slint:285
+#: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:371 ui/mini_player.slint:285 ui/pages/settings/window.slint:656
+#: ../../crates/platform/src/linux/tray.rs:190 src/pages/settings/window.rs:371 ui/mini_player.slint:285 ui/pages/settings/window.slint:656
+msgid "Previous"
+msgstr "Anterior"
+
+#: ../../crates/platform/src/linux/tray.rs:191
+#: ../../crates/platform/src/linux/tray.rs:191
+#: ../../crates/platform/src/linux/tray.rs:191
+#: ../../crates/platform/src/linux/tray.rs:191
+#: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:370
+#: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:370 ui/mini_player.slint:300
+#: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:370 ui/mini_player.slint:300 ui/pages/settings/shortcuts.slint:133
+#: ../../crates/platform/src/linux/tray.rs:191 src/pages/settings/window.rs:370 ui/mini_player.slint:300 ui/pages/settings/shortcuts.slint:133 ui/shortcuts.slint:44
+msgid "Next"
+msgstr "Próxima"
+
+#: ../../crates/platform/src/linux/tray.rs:201
+#: ../../crates/platform/src/linux/tray.rs:201
+#: ../../crates/platform/src/linux/tray.rs:201 ui/mini_player.slint:311
+#: ../../crates/platform/src/linux/tray.rs:201 ui/mini_player.slint:311
+msgid "Not for me"
+msgstr "Não é para mim"
+
+#: ../../crates/platform/src/linux/tray.rs:211
+#: ../../crates/platform/src/linux/tray.rs:211
+#: ../../crates/platform/src/linux/tray.rs:211
+#: ../../crates/platform/src/linux/tray.rs:211 ui/lyrics_menu.slint:453
+#: ../../crates/platform/src/linux/tray.rs:211 ui/lyrics_menu.slint:453 ui/pages/settings/lyrics.slint:105
+msgid "Desktop lyrics"
+msgstr "Letras flutuantes"
+
+#: ../../crates/platform/src/linux/tray.rs:223
+#: ../../crates/platform/src/linux/tray.rs:223
+#: ../../crates/platform/src/linux/tray.rs:223
+msgid "Show featherplay"
+msgstr "Mostrar featherplay"
+
+#: ../../crates/platform/src/linux/tray.rs:224
+#: ../../crates/platform/src/linux/tray.rs:224
+#: ../../crates/platform/src/linux/tray.rs:224
+msgid "Quit"
+msgstr "Sair"
+
+#: ../../crates/platform/src/windows/webview.rs:480
+msgid "WebView2 isn't available ({}). Paste from any browser instead."
+msgstr "O WebView2 não está disponível ({}). Cole de qualquer navegador."
+
+#: src/account_menu.rs:117
+msgid "Switched to {}"
+msgstr "Alternado para {}"
+
+#: src/account_menu.rs:190
+msgid "Couldn't load your accounts. Open the menu to try again."
+msgstr "Não foi possível carregar suas contas. Abra o menu para tentar novamente."
+
+#: src/account_menu.rs:247
+msgid "No channel"
+msgstr "Sem canal"
+
+#: src/album_actions.rs:132 src/not_for_me.rs:81 src/not_for_me.rs:131
+#: src/album_actions.rs:132 src/not_for_me.rs:81 src/not_for_me.rs:131
+msgid "Sign in to rate songs"
+msgstr "Faça login para avaliar músicas"
+
+#: src/album_actions.rs:229
+msgid "Nothing changed: {}"
+msgstr "Nada mudou: {}"
+
+#: src/album_actions.rs:231
+msgid "Stopped after {} of {}: {}"
+msgstr "Parou após {} de {}: {}"
+
+#: src/album_actions.rs:262
+msgid "Like {n} song on {}?"
+msgid_plural "Like {n} songs on {}?"
+msgstr[0] "Curtir {n} música em {}?"
+msgstr[1] "Curtir {n} músicas em {}?"
+
+#: src/album_actions.rs:263
+msgid "Remove the like from {n} song on {}?"
+msgid_plural "Remove likes from {n} songs on {}?"
+msgstr[0] "Remover a curtida de {n} música em {}?"
+msgstr[1] "Remover as curtidas de {n} músicas em {}?"
+
+#: src/album_actions.rs:268
+msgid "Dislike {n} song on {}?"
+msgid_plural "Dislike {n} songs on {}?"
+msgstr[0] "Não curtir {n} música em {}?"
+msgstr[1] "Não curtir {n} músicas em {}?"
+
+#: src/album_actions.rs:273
+msgid "Remove the dislike from {n} song on {}?"
+msgid_plural "Remove dislikes from {n} songs on {}?"
+msgstr[0] "Remover a não curtida de {n} música em {}?"
+msgstr[1] "Remover as não curtidas de {n} músicas em {}?"
+
+#: src/album_actions.rs:283 ui/album_menu.slint:144
+msgid "Remove likes"
+msgstr "Remover curtidas"
+
+#: src/album_actions.rs:284 ui/song_menu.slint:303
+msgid "Dislike"
+msgstr "Não curtir"
+
+#: src/album_actions.rs:285 ui/album_menu.slint:157
+msgid "Remove dislikes"
+msgstr "Remover não curtidas"
+
+#: src/album_actions.rs:291
+msgid "Every song on this album is already liked"
+msgstr "Todas as músicas deste álbum já estão curtidas"
+
+#: src/album_actions.rs:292
+msgid "No liked songs on this album"
+msgstr "Nenhuma música curtida neste álbum"
+
+#: src/album_actions.rs:293
+msgid "Every song on this album is already disliked"
+msgstr "Todas as músicas deste álbum já estão como não curtidas"
+
+#: src/album_actions.rs:294
+msgid "No disliked songs on this album"
+msgstr "Nenhuma música não curtida neste álbum"
+
+#: src/album_actions.rs:301
+msgid "Liking songs… {} of {}"
+msgstr "Curtindo músicas… {} de {}"
+
+#: src/album_actions.rs:302
+msgid "Removing likes… {} of {}"
+msgstr "Removendo curtidas… {} de {}"
+
+#: src/album_actions.rs:303
+msgid "Disliking songs… {} of {}"
+msgstr "Marcando músicas como não curtidas… {} de {}"
+
+#: src/album_actions.rs:304
+msgid "Removing dislikes… {} of {}"
+msgstr "Removendo não curtidas… {} de {}"
+
+#: src/album_actions.rs:310
+msgid "Liked {n} song"
+msgid_plural "Liked {n} songs"
+msgstr[0] "{n} música curtida"
+msgstr[1] "{n} músicas curtidas"
+
+#: src/album_actions.rs:311
+msgid "Removed {n} like"
+msgid_plural "Removed {n} likes"
+msgstr[0] "{n} curtida removida"
+msgstr[1] "{n} curtidas removidas"
+
+#: src/album_actions.rs:312
+msgid "Disliked {n} song"
+msgid_plural "Disliked {n} songs"
+msgstr[0] "{n} música marcada como não curtida"
+msgstr[1] "{n} músicas marcadas como não curtidas"
+
+#: src/album_actions.rs:314
+msgid "Removed {n} dislike"
+msgid_plural "Removed {n} dislikes"
+msgstr[0] "{n} não curtida removida"
+msgstr[1] "{n} não curtidas removidas"
+
+#: src/album_actions.rs:322
+msgid "sign in again"
+msgstr "fazer login novamente"
+
+#: src/album_actions.rs:323
+msgid "no connection"
+msgstr "sem conexão"
+
+#: src/album_actions.rs:324
+msgid "a song wasn't found"
+msgstr "uma música não foi encontrada"
+
+#: src/album_actions.rs:325
+msgid "the music service said no"
+msgstr "o serviço de música recusou"
+
+#. Opens featherplay's sign-in page.
+#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234
+#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626
+#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626 ui/sidebar.slint:748 ui/sidebar.slint:755
+#: src/app.rs:282 ui/age_note.slint:24 ui/pages/content.slint:234 ui/pages/sign_in.slint:626 ui/sidebar.slint:748 ui/sidebar.slint:755
+msgid "Sign in"
+msgstr "Fazer login"
+
+#: src/app.rs:730
+msgid "Signed in, but Windows couldn't save it for next time."
+msgstr "Login feito, mas o Windows não conseguiu salvar para a próxima vez."
+
+#: src/app.rs:732
+msgid "Signed in, but the keyring didn't save it for next time."
+msgstr "Login feito, mas o keyring não salvou para a próxima vez."
+
+#: src/app.rs:734
+msgid "Signed in for now: no keyring is running to save it."
+msgstr "Login feito por enquanto: nenhum keyring está em execução para salvá-lo."
+
+#: src/app.rs:778 ui/pages/about.slint:368
+msgid "Copy diagnostics"
+msgstr "Copiar diagnóstico"
+
+#: src/bar.rs:148 src/song_menu.rs:189
+msgid "Sign in to like songs"
+msgstr "Faça login para curtir músicas"
+
+#: src/close.rs:190
+msgid "featherplay is still playing in the tray"
+msgstr "O featherplay continua tocando na bandeja"
+
+#: src/close.rs:192
+msgid "featherplay is still running in the tray"
+msgstr "O featherplay continua em execução na bandeja"
+
+#: src/close.rs:198
+msgid "Right-click the tray icon to show the window or quit."
+msgstr "Clique com o botão direito no ícone da bandeja para mostrar a janela ou sair."
+
+#: src/desktop_lyrics.rs:554
+msgid "Drag to move it · lock it to let clicks through"
+msgstr "Arraste para mover · trave para deixar os cliques passarem"
+
+#: src/desktop_lyrics.rs:627
+msgid "Play a song to see its lyrics here"
+msgstr "Reproduza uma música para ver a letra aqui"
+
+#: src/desktop_lyrics.rs:650
+msgid "Lines aren't synced for this song"
+msgstr "As linhas não estão sincronizadas nesta música"
+
+#: src/desktop_lyrics.rs:652 ui/pages/lyrics.slint:263
+msgid "No lyrics for this song"
+msgstr "Sem letra para esta música"
+
+#: src/desktop_lyrics.rs:661 ui/pages/now_playing.slint:366
+msgid "Finding lyrics…"
+msgstr "Procurando letra…"
+
+#: src/item_menu.rs:79 src/playlist_menu.rs:169 src/song_menu.rs:129
+msgid "Playing next: {}"
+msgstr "Tocando em seguida: {}"
+
+#: src/item_menu.rs:88 src/playlist_menu.rs:176 src/song_menu.rs:137
+msgid "Added to queue: {}"
+msgstr "Adicionado à fila: {}"
+
+#: src/item_menu.rs:140
+msgid "Removed {} from Shortcuts"
+msgstr "{} removido dos Atalhos"
+
+#: src/item_menu.rs:141 src/not_for_me.rs:153
+msgid "Undo"
+msgstr "Desfazer"
+
+#: src/language.rs:59
+msgid "System ({})"
+msgstr "Sistema ({})"
+
+#: src/library_list.rs:305 src/pages/artist.rs:397 src/pages/artist.rs:406
+#: src/library_list.rs:305 src/pages/artist.rs:397 src/pages/artist.rs:406 src/quick_search.rs:759
+#: src/library_list.rs:305 src/pages/artist.rs:397 src/pages/artist.rs:406 src/quick_search.rs:759
+msgid "Artist"
+msgstr "Artista"
+
+#: src/library_list.rs:306 src/pages/discography.rs:243
+#: src/library_list.rs:306 src/pages/discography.rs:243 ui/pages/now_playing.slint:1291
+msgid "Single"
+msgstr "Single"
+
+#: src/library_list.rs:306
+msgid "Single · {}"
+msgstr "Single · {}"
+
+#: src/library_list.rs:307 src/pages/album.rs:152 src/pages/discography.rs:242
+#: src/library_list.rs:307 src/pages/album.rs:152 src/pages/discography.rs:242 src/quick_search.rs:758
+msgid "Album"
+msgstr "Álbum"
+
+#: src/library_list.rs:307
+msgid "Album · {}"
+msgstr "Álbum · {}"
+
+#: src/library_list.rs:308
+msgid "Mix"
+msgstr "Mix"
+
+#: src/library_list.rs:308
+msgid "Mix · {}"
+msgstr "Mix · {}"
+
+#: src/library_list.rs:310
+msgid "Playlist · {n} song"
+msgid_plural "Playlist · {n} songs"
+msgstr[0] "Playlist · {n} música"
+msgstr[1] "Playlist · {n} músicas"
+
+#: src/library_list.rs:311 src/pages/playlist.rs:209 src/quick_search.rs:762
+msgid "Playlist"
+msgstr "Playlist"
+
+#: src/library_list.rs:311
+msgid "Playlist · {}"
+msgstr "Playlist · {}"
+
+#. whether the lines were moved (Reset shows).
+#: src/lyrics.rs:1052 ui/pages/lyrics.slint:226
+msgid "On time"
+msgstr "No tempo"
+
+#: src/lyrics.rs:1053
+msgid "{} s later"
+msgstr "{} s depois"
+
+#: src/lyrics.rs:1054
+msgid "{} s sooner"
+msgstr "{} s antes"
+
+#: src/lyrics.rs:1073
+msgid "{} s later for this song"
+msgstr "{} s depois nesta música"
+
+#: src/lyrics.rs:1074
+msgid "{} s sooner for this song"
+msgstr "{} s antes nesta música"
+
+#: src/lyrics.rs:1304 src/lyrics/lookup.rs:32
+msgid "Lyrics from LRCLIB"
+msgstr "Letra do LRCLIB"
+
+#: src/lyrics/choose.rs:322
+msgid "From YouTube Music"
+msgstr "Do YouTube Music"
+
+#: src/lyrics/lookup.rs:46
+msgid "Lyrics from Lyrictified"
+msgstr "Letra do Lyrictified"
+
+#: src/lyrics/lookup.rs:59
+msgid "Lyrics from Unison"
+msgstr "Letra do Unison"
+
+#: src/lyrics/lookup.rs:61
+msgid ", timed by {}"
+msgstr ", sincronizada por {}"
+
+#: src/lyrics/lookup.rs:883
+msgid "Source: LyricFind"
+msgstr "Fonte: LyricFind"
+
+#: src/not_for_me.rs:153
+msgid "Marked as not for me"
+msgstr "Marcada como não é para mim"
+
+#: src/pages/about.rs:31
+msgid "Skia, Slint's renderer"
+msgstr "Skia, o renderizador do Slint"
+
+#: src/pages/about.rs:33
+msgid "rodio and cpal"
+msgstr "rodio e cpal"
+
+#: src/pages/about.rs:36
+msgid "tokio and reqwest"
+msgstr "tokio e reqwest"
+
+#: src/pages/about.rs:42
+msgid "The Unlicense. Downloaded on first run, not bundled."
+msgstr "The Unlicense. Baixado na primeira execução, não incluído no app."
+
+#: src/pages/about.rs:46
+msgid "MIT License. Downloaded on first run, not bundled."
+msgstr "Licença MIT. Baixado na primeira execução, não incluído no app."
+
+#: src/pages/about.rs:49
+msgid "Every other component"
+msgstr "Todos os outros componentes"
+
+#: src/pages/about.rs:50
+msgid "Listed with its licence in THIRD_PARTY.md in the source repository."
+msgstr "Listados com suas licenças em THIRD_PARTY.md, no repositório do código-fonte."
+
+#: src/pages/about.rs:125 src/pages/settings/search.rs:739
+#: src/pages/about.rs:125 src/pages/settings/search.rs:739
+msgid "Check for updates"
+msgstr "Verificar atualizações"
+
+#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:151
+#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:151 ui/pages/home.slint:920 ui/pages/lyrics.slint:965
+#: src/pages/about.rs:126 src/updates.rs:207 ui/pages/about.slint:151 ui/pages/home.slint:920 ui/pages/lyrics.slint:965
+msgid "Try again"
+msgstr "Tentar novamente"
+
+#: src/pages/about.rs:129
+msgid "featherplay {} is out."
+msgstr "O featherplay {} foi lançado."
+
+#: src/pages/about.rs:132
+msgid "Checking for updates…"
+msgstr "Verificando atualizações…"
+
+#: src/pages/about.rs:132 ui/pages/sign_in.slint:626
+msgid "Checking…"
+msgstr "Verificando…"
+
+#: src/pages/about.rs:137
+msgid "GitHub is busy. Try again after {}."
+msgstr "O GitHub está ocupado. Tente novamente após {}."
+
+#: src/pages/about.rs:143
+msgid "Couldn't check: no connection."
+msgstr "Não foi possível verificar: sem conexão."
+
+#: src/pages/about.rs:144
+msgid "Couldn't check: GitHub answered {}."
+msgstr "Não foi possível verificar: o GitHub respondeu {}."
+
+#: src/pages/about.rs:146
+msgid "Couldn't check: the answer wasn't readable."
+msgstr "Não foi possível verificar: a resposta não pôde ser lida."
+
+#: src/pages/about.rs:159
+msgid "Up to date. Checked just now."
+msgstr "Atualizado. Verificado agora há pouco."
+
+#: src/pages/about.rs:161
+msgid "Up to date. Checked {n} minute ago."
+msgid_plural "Up to date. Checked {n} minutes ago."
+msgstr[0] "Atualizado. Verificado há {n} minuto."
+msgstr[1] "Atualizado. Verificado há {n} minutos."
+
+#: src/pages/about.rs:166
+msgid "Up to date. Checked {n} hour ago."
+msgid_plural "Up to date. Checked {n} hours ago."
+msgstr[0] "Atualizado. Verificado há {n} hora."
+msgstr[1] "Atualizado. Verificado há {n} horas."
+
+#: src/pages/about.rs:168
+msgid "Up to date. Checked {n} day ago."
+msgid_plural "Up to date. Checked {n} days ago."
+msgstr[0] "Atualizado. Verificado há {n} dia."
+msgstr[1] "Atualizado. Verificado há {n} dias."
+
+#: src/pages/about.rs:226
+msgid "SIL Open Font License 1.1. The body face, embedded."
+msgstr "SIL Open Font License 1.1. A fonte do texto, incorporada."
+
+#: src/pages/about.rs:246 src/pages/settings/quick_key.rs:57
+msgid "Command copied"
+msgstr "Comando copiado"
+
+#: src/pages/about.rs:262 src/pages/about.rs:269
+msgid "Diagnostics copied"
+msgstr "Diagnóstico copiado"
+
+#. Two or more say how many.
+#: src/pages/content.rs:630 ui/pages/playlist.slint:359
+msgid "{n} song"
+msgid_plural "{n} songs"
+msgstr[0] "{n} música"
+msgstr[1] "{n} músicas"
+
+#: src/pages/content.rs:642
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] "{n} hora"
+msgstr[1] "{n} horas"
+
+#: src/pages/content.rs:643
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minuto"
+msgstr[1] "{n} minutos"
+
+#: src/pages/content.rs:700
+msgid "Your session has ended. Sign in to see this."
+msgstr "Sua sessão terminou. Faça login para ver isto."
+
+#: src/pages/content.rs:701
+msgid "Sign in to see this."
+msgstr "Faça login para ver isto."
+
+#: src/pages/content.rs:703
+msgid "Can't reach the music service. Check the connection, then try again."
+msgstr "Não foi possível acessar o serviço de música. Verifique a conexão e tente novamente."
+
+#: src/pages/content.rs:705
+msgid "This isn't available."
+msgstr "Isto não está disponível."
+
+#: src/pages/content.rs:706
+msgid "The music service sent something unexpected."
+msgstr "O serviço de música enviou algo inesperado."
+
+#: src/pages/discography.rs:129 ui/pages/artist.slint:347
+#: src/pages/discography.rs:129 ui/pages/artist.slint:347 ui/pages/search.slint:60 ui/sidebar.slint:500
+msgid "Albums"
+msgstr "Álbuns"
+
+#: src/pages/discography.rs:131 ui/pages/artist.slint:371
+msgid "Singles & EPs"
+msgstr "Singles e EPs"
+
+#: src/pages/discography.rs:244
+msgid "EP"
+msgstr "EP"
+
+#: src/pages/discography.rs:254
+msgid "Default"
+msgstr "Padrão"
+
+#: src/pages/discography.rs:255
+msgid "Newest"
+msgstr "Mais recentes"
+
+#: src/pages/discography.rs:256
+msgid "Most popular"
+msgstr "Mais populares"
+
+#: src/pages/discography.rs:257
+msgid "A to Z"
+msgstr "A a Z"
+
+#: src/pages/history.rs:103 ui/pages/history.slint:38 ui/sidebar.slint:434
+msgid "History"
+msgstr "Histórico"
+
+#: src/pages/home.rs:299 src/pages/playlist.rs:137 ui/sidebar.slint:480
+#: src/pages/home.rs:299 src/pages/playlist.rs:137 ui/sidebar.slint:480
+msgid "Liked songs"
+msgstr "Músicas curtidas"
+
+#: src/pages/home.rs:300
+msgid "Everything you liked"
+msgstr "Tudo o que você curtiu"
+
+#: src/pages/home/shelves.rs:187
+msgid "Similar to"
+msgstr "Semelhante a"
+
+#: src/pages/now_playing.rs:644
+msgid "Couldn't load related tracks"
+msgstr "Não foi possível carregar as faixas relacionadas"
+
+#: src/pages/playlist.rs:230 ui/pages/artist.slint:395
+msgid "Videos"
+msgstr "Vídeos"
+
+#: src/pages/playlist.rs:232
+msgid "All songs"
+msgstr "Todas as músicas"
+
+#: src/pages/playlist.rs:447
+msgid "Private, no songs yet"
+msgstr "Privada, sem músicas ainda"
+
+#: src/pages/playlist.rs:449
+msgid "No songs yet"
+msgstr "Nenhuma música ainda"
+
+#: src/pages/playlist/reorder.rs:304
+msgid "Couldn't reorder the playlist."
+msgstr "Não foi possível reordenar a playlist."
+
+#: src/pages/settings.rs:396
+msgid "Shortcuts forgot what you played"
+msgstr "Os Atalhos esqueceram o que você reproduziu"
+
+#: src/pages/settings.rs:801
+msgid "Enter a 17 to 20 digit Discord application ID, or leave blank for default."
+msgstr ""
+
+#: src/pages/settings.rs:902
+msgid "Enter a username or password, or click Remove to clear saved credentials."
+msgstr ""
+
+#: src/pages/settings/discord.rs:135
+msgid "Song title"
+msgstr "Título da música"
+
+#: src/pages/settings/discord.rs:167
+msgid "Listening to {}"
+msgstr "Ouvindo {}"
+
+#: src/pages/settings/local_api.rs:73
+msgid "Token copied"
+msgstr "Token copiado"
+
+#: src/pages/settings/local_api.rs:76
+msgid "Couldn't copy the token. Try again."
+msgstr "Não foi possível copiar o token. Tente novamente."
+
+#: src/pages/settings/local_api.rs:90
+msgid "Pick a port from 1024 to 65535."
+msgstr "Escolha uma porta de 1024 a 65535."
+
+#: src/pages/settings/local_api.rs:92
+msgid "9863 is the Amuse switch's port. Pick another one."
+msgstr "A 9863 é a porta do botão do Amuse. Escolha outra."
+
+#: src/pages/settings/quick_key.rs:42
+msgid "A shortcut needs Ctrl, Alt, Shift or Win."
+msgstr "Um atalho precisa de Ctrl, Alt, Shift ou Win."
+
+#: src/pages/settings/quick_key.rs:44
+msgid "A shortcut needs Ctrl, Alt, Shift or Super."
+msgstr "Um atalho precisa de Ctrl, Alt, Shift ou Super."
+
+#: src/pages/settings/quick_key.rs:60
+msgid "Couldn't copy the command. Try again."
+msgstr "Não foi possível copiar o comando. Tente novamente."
+
+#: src/pages/settings/quick_key.rs:88
+msgid "The saved shortcut couldn't be used, so it's back to {}."
+msgstr "Não foi possível usar o atalho salvo, então ele voltou para {}."
+
+#: src/pages/settings/quick_key.rs:171 src/pages/settings/quick_key.rs:257
+msgid "{} isn't a key featherplay can use. Pick another key."
+msgstr "{} não é uma tecla que o featherplay possa usar. Escolha outra tecla."
+
+#: src/pages/settings/quick_key.rs:177
+msgid "{} belongs to the system. Pick another key."
+msgstr "{} pertence ao sistema. Escolha outra tecla."
+
+#: src/pages/settings/quick_key.rs:185 src/pages/settings/window.rs:369
+#: src/pages/settings/quick_key.rs:185 src/pages/settings/window.rs:369 ui/pages/settings/window.slint:644
+#: src/pages/settings/quick_key.rs:185 src/pages/settings/window.rs:369 ui/pages/settings/window.slint:644
+msgid "Play or pause"
+msgstr "Reproduzir ou pausar"
+
+#: src/pages/settings/quick_key.rs:192
+msgid "featherplay already uses {0} for {1}."
+msgstr "O featherplay já usa {0} para {1}."
+
+#: src/pages/settings/quick_key.rs:252
+msgid "Another app already uses {}. Pick another key."
+msgstr "Outro app já usa {}. Escolha outra tecla."
+
+#: src/pages/settings/scrobbling.rs:143
+msgid "Enter both the API key and the shared secret."
+msgstr "Informe a API key e o shared secret."
+
+#: src/pages/settings/scrobbling.rs:144
+msgid "A Last.fm API key and its shared secret are 32 letters and digits each. Copy them again from last.fm/api/accounts."
+msgstr "Uma API key do Last.fm e o seu shared secret têm 32 letras e dígitos cada. Copie-os novamente em last.fm/api/accounts."
+
+#: src/pages/settings/scrobbling.rs:159
+msgid "Paste your user token first."
+msgstr "Cole primeiro o seu token de usuário."
+
+#: src/pages/settings/search.rs:145 ui/pages/settings/playback.slint:60
+#: src/pages/settings/search.rs:145 ui/pages/settings/playback.slint:60 ui/pages/settings/sound.slint:19
+#: src/pages/settings/search.rs:145 ui/pages/settings/playback.slint:60 ui/pages/settings/sound.slint:19
+msgid "Off"
+msgstr "Desativado"
+
+#: src/pages/settings/search.rs:158 ui/pages/settings/playback.slint:16
+msgid "Prefer song versions"
+msgstr "Preferir versões de música"
+
+#: src/pages/settings/search.rs:160
+msgctxt "search keywords"
+msgid "music video, intro, skit"
+msgstr ""
+
+#: src/pages/settings/search.rs:165 ui/pages/settings/playback.slint:23
+msgid "Autoplay similar songs when a list ends"
+msgstr "Reproduzir músicas semelhantes automaticamente ao fim de uma lista"
+
+#: src/pages/settings/search.rs:167
+msgctxt "search keywords"
+msgid "radio, continue, endless"
+msgstr ""
+
+#: src/pages/settings/search.rs:172 ui/pages/settings/playback.slint:30
+msgid "Skip non-music in radio"
+msgstr "Pular o que não for música no rádio"
+
+#: src/pages/settings/search.rs:174
+msgctxt "search keywords"
+msgid "podcast, episode, upload"
+msgstr ""
+
+#: src/pages/settings/search.rs:179 ui/pages/settings/playback.slint:37
+msgid "Skip non-music parts"
+msgstr "Pular trechos que não são música"
+
+#: src/pages/settings/search.rs:181
+msgctxt "search keywords"
+msgid "SponsorBlock, intro, outro, segment"
+msgstr ""
+
+#: src/pages/settings/search.rs:186 ui/pages/settings/playback.slint:44
+msgid "Skip songs I've disliked"
+msgstr "Pular músicas que marquei como não curtidas"
+
+#: src/pages/settings/search.rs:188
+msgctxt "search keywords"
+msgid "dislike, thumbs down"
+msgstr ""
+
+#: src/pages/settings/search.rs:193 ui/pages/settings/playback.slint:56
+msgid "Skip silence"
+msgstr "Pular silêncio"
+
+#: src/pages/settings/search.rs:194 ui/pages/settings/playback.slint:60
+msgid "Start and end"
+msgstr "Início e fim"
+
+#: src/pages/settings/search.rs:194 ui/pages/settings/playback.slint:60
+msgid "Everywhere"
+msgstr "Em toda a música"
+
+#: src/pages/settings/search.rs:195
+msgctxt "search keywords"
+msgid "gap, quiet, trim"
+msgstr ""
+
+#: src/pages/settings/search.rs:200 ui/pages/settings/playback.slint:66
+msgid "Crossfade"
+msgstr "Crossfade"
+
+#: src/pages/settings/search.rs:202 src/pages/settings/search.rs:209
+msgctxt "search keywords"
+msgid "crossfade, gapless, transition"
+msgstr ""
+
+#: src/pages/settings/search.rs:207 ui/pages/settings/playback.slint:76
+msgid "Fade on skip"
+msgstr "Fade ao pular"
+
+#: src/pages/settings/search.rs:216
+msgctxt "search keywords"
+msgid "sleep, bedtime, night, timer, fade out"
+msgstr ""
+
+#: src/pages/settings/search.rs:221 ui/pages/settings/playback.slint:107
+msgid "Fade out"
+msgstr "Fade out"
+
+#: src/pages/settings/search.rs:222 ui/pages/settings/playback.slint:111
+msgid "No fade"
+msgstr "Sem fade"
+
+#: src/pages/settings/search.rs:223
+msgctxt "search keywords"
+msgid "sleep, bedtime, night, timer"
+msgstr ""
+
+#: src/pages/settings/search.rs:228 ui/bottom_bar.slint:599
+#: src/pages/settings/search.rs:228 ui/bottom_bar.slint:599 ui/bottom_bar.slint:695
+#: src/pages/settings/search.rs:228 ui/bottom_bar.slint:599 ui/bottom_bar.slint:695
+msgid "Playback speed"
+msgstr "Velocidade de reprodução"
+
+#: src/pages/settings/search.rs:230
+msgctxt "search keywords"
+msgid "tempo, faster, slower, rate"
+msgstr ""
+
+#: src/pages/settings/search.rs:235 ui/pages/settings/playback.slint:133
+msgid "Volume step"
+msgstr "Incremento de volume"
+
+#: src/pages/settings/search.rs:237
+msgctxt "search keywords"
+msgid "mouse wheel, arrow keys"
+msgstr ""
+
+#: src/pages/settings/search.rs:242 ui/pages/settings/playback.slint:148
+#: src/pages/settings/search.rs:242 ui/pages/settings/playback.slint:148
+msgid "Proxy"
+msgstr ""
+
+#: src/pages/settings/search.rs:244
+msgctxt "search keywords"
+msgid "proxy, socks, socks4, socks5, http, https, vpn, network"
+msgstr ""
+
+#: src/pages/settings/search.rs:249 ui/pages/settings/playback.slint:188
+msgid "Proxy credentials"
+msgstr ""
+
+#: src/pages/settings/search.rs:251
+msgctxt "search keywords"
+msgid "proxy, username, password, auth, authentication, login"
+msgstr ""
+
+#: src/pages/settings/search.rs:256 ui/pages/settings/playback.slint:260
+msgid "Look up YouTube directly"
+msgstr "Consultar o YouTube diretamente"
+
+#: src/pages/settings/search.rs:258
+msgctxt "search keywords"
+msgid "DNS, network, unavailable, region, DNS over HTTPS"
+msgstr ""
+
+#: src/pages/settings/search.rs:264 ui/pages/settings/equalizer.slint:229
+#: src/pages/settings/search.rs:264 ui/pages/settings/equalizer.slint:229 ui/pages/settings/sound.slint:15
+msgid "Equalizer"
+msgstr "Equalizador"
+
+#: src/pages/settings/search.rs:267 ui/pages/settings/sound.slint:19
+msgid "Bass"
+msgstr "Graves"
+
+#: src/pages/settings/search.rs:268 ui/pages/settings/sound.slint:19
+msgid "Treble"
+msgstr "Agudos"
+
+#: src/pages/settings/search.rs:269 ui/pages/settings/sound.slint:19
+msgid "Vocal"
+msgstr "Vocal"
+
+#: src/pages/settings/search.rs:270 ui/pages/settings/sound.slint:19
+msgid "Custom…"
+msgstr "Personalizado…"
+
+#: src/pages/settings/search.rs:272
+msgctxt "search keywords"
+msgid "EQ, bass, treble, bands"
+msgstr ""
+
+#: src/pages/settings/search.rs:277 ui/pages/settings/sound.slint:25
+msgid "Even out loudness"
+msgstr "Nivelar intensidade sonora"
+
+#: src/pages/settings/search.rs:278 ui/pages/settings/sound.slint:29
+msgid "Light"
+msgstr "Leve"
+
+#: src/pages/settings/search.rs:278 ui/pages/settings/sound.slint:29
+msgid "Strong"
+msgstr "Forte"
+
+#: src/pages/settings/search.rs:279
+msgctxt "search keywords"
+msgid "compressor, dynamic range, volume"
+msgstr ""
+
+#: src/pages/settings/search.rs:284 ui/pages/settings/sound.slint:35
+msgid "Match song volumes"
+msgstr "Igualar volume das músicas"
+
+#: src/pages/settings/search.rs:286
+msgctxt "search keywords"
+msgid "volume, loudness, normalise, normalize, ReplayGain"
+msgstr ""
+
+#: src/pages/settings/search.rs:291 ui/pages/settings/sound.slint:47
+msgid "Streaming quality"
+msgstr "Qualidade de streaming"
+
+#: src/pages/settings/search.rs:292 ui/pages/settings/sound.slint:51
+msgid "High"
+msgstr "Alta"
+
+#: src/pages/settings/search.rs:292 ui/pages/settings/sound.slint:51
+msgid "Standard"
+msgstr "Padrão"
+
+#: src/pages/settings/search.rs:293
+msgctxt "search keywords"
+msgid "bitrate, audio quality, data"
+msgstr ""
+
+#: src/pages/settings/search.rs:298 ui/pages/settings/sound.slint:57
+msgid "Output device"
+msgstr "Dispositivo de saída"
+
+#: src/pages/settings/search.rs:300
+msgctxt "search keywords"
+msgid "speakers, headphones, sound card"
+msgstr ""
+
+#: src/pages/settings/search.rs:306 ui/pages/settings/lyrics.slint:20
+msgid "Show lyrics"
+msgstr "Mostrar letras"
+
+#: src/pages/settings/search.rs:308
+msgctxt "search keywords"
+msgid "words, karaoke"
+msgstr ""
+
+#: src/pages/settings/search.rs:313 ui/pages/settings/lyrics.slint:27
+msgid "Look up synced lyrics on LRCLIB"
+msgstr "Buscar letras sincronizadas no LRCLIB"
+
+#: src/pages/settings/search.rs:315
+msgctxt "search keywords"
+msgid "karaoke, timed"
+msgstr ""
+
+#: src/pages/settings/search.rs:320 ui/lyrics_menu.slint:431
+#: src/pages/settings/search.rs:320 ui/lyrics_menu.slint:431
+msgid "Lyrics timed by the word"
+msgstr "Letras sincronizadas por palavra"
+
+#: src/pages/settings/search.rs:322
+msgctxt "search keywords"
+msgid "karaoke, word by word, syllable, Unison, Better Lyrics, Lyrictified"
+msgstr ""
+
+#: src/pages/settings/search.rs:327 ui/pages/now_playing.slint:1371
+#: src/pages/settings/search.rs:327 ui/pages/now_playing.slint:1371
+msgid "Translate to English"
+msgstr "Traduzir para o inglês"
+
+#: src/pages/settings/search.rs:329
+msgctxt "search keywords"
+msgid "translation, meaning, language, lyrics"
+msgstr ""
+
+#: src/pages/settings/search.rs:334 ui/pages/now_playing.slint:1381
+#: src/pages/settings/search.rs:334 ui/pages/now_playing.slint:1381
+msgid "Romanize"
+msgstr "Romanizar"
+
+#: src/pages/settings/search.rs:336
+msgctxt "search keywords"
+msgid "romanization, romaji, pinyin, transliteration, Latin, lyrics"
+msgstr ""
+
+#: src/pages/settings/search.rs:341 ui/lyrics_menu.slint:342
+#: src/pages/settings/search.rs:341 ui/lyrics_menu.slint:342
+msgid "Text size"
+msgstr "Tamanho do texto"
+
+#: src/pages/settings/search.rs:342 ui/lyrics_menu.slint:351
+#: src/pages/settings/search.rs:342 ui/lyrics_menu.slint:351
+msgid "Small"
+msgstr "Pequeno"
+
+#: src/pages/settings/search.rs:342 ui/lyrics_menu.slint:351
+#: src/pages/settings/search.rs:342 ui/lyrics_menu.slint:351
+msgid "Medium"
+msgstr "Médio"
+
+#: src/pages/settings/search.rs:342 ui/lyrics_menu.slint:351
+#: src/pages/settings/search.rs:342 ui/lyrics_menu.slint:351
+msgid "Large"
+msgstr "Grande"
+
+#: src/pages/settings/search.rs:343
+msgctxt "search keywords"
+msgid "font, bigger, smaller, lyrics"
+msgstr ""
+
+#: src/pages/settings/search.rs:348 ui/lyrics_menu.slint:442
+#: src/pages/settings/search.rs:348 ui/lyrics_menu.slint:442
+msgid "Lyrics glow and depth"
+msgstr ""
+
+#: src/pages/settings/search.rs:350
+msgctxt "search keywords"
+msgid "blur, glow, depth of field, DoF, GPU, lyrics, effects"
+msgstr ""
+
+#: src/pages/settings/search.rs:357
+msgctxt "search keywords"
+msgid "karaoke, overlay, floating, on top, strip"
+msgstr ""
+
+#: src/pages/settings/search.rs:363 ui/pages/settings/scrobbling.slint:26
+msgid "Scrobble"
+msgstr "Scrobble"
+
+#: src/pages/settings/search.rs:365
+msgctxt "search keywords"
+msgid "Last.fm, ListenBrainz, listening history"
+msgstr ""
+
+#: src/pages/settings/search.rs:370 ui/pages/settings/scrobbling.slint:33
+msgid "Scrobble other media"
+msgstr "Fazer scrobble de outras mídias"
+
+#: src/pages/settings/search.rs:372
+msgctxt "search keywords"
+msgid "podcast, uploads"
+msgstr ""
+
+#: src/pages/settings/search.rs:377 ui/pages/settings/scrobbling.slint:41
+msgid "Use alternative titles"
+msgstr "Usar títulos alternativos"
+
+#: src/pages/settings/search.rs:379
+msgctxt "search keywords"
+msgid "original title, romanised, romanized"
+msgstr ""
+
+#: src/pages/settings/search.rs:384 ui/pages/settings/scrobbling.slint:49
+msgid "Use alternative artists"
+msgstr "Usar artistas alternativos"
+
+#: src/pages/settings/search.rs:386
+msgctxt "search keywords"
+msgid "artist name, tags"
+msgstr ""
+
+#: src/pages/settings/search.rs:393
+msgctxt "search keywords"
+msgid "scrobble, API key"
+msgstr ""
+
+#: src/pages/settings/search.rs:398 ui/pages/settings/scrobbling.slint:135
+msgid "Scrobble to Last.fm"
+msgstr "Fazer scrobble para o Last.fm"
+
+#: src/pages/settings/search.rs:400 src/pages/settings/search.rs:414
+msgctxt "search keywords"
+msgid "scrobble"
+msgstr ""
+
+#: src/pages/settings/search.rs:407
+msgctxt "search keywords"
+msgid "scrobble, token"
+msgstr ""
+
+#: src/pages/settings/search.rs:412 ui/pages/settings/scrobbling.slint:181
+msgid "Scrobble to ListenBrainz"
+msgstr "Fazer scrobble para o ListenBrainz"
+
+#: src/pages/settings/search.rs:420 ui/pages/settings/scrobbling.slint:196
+msgid "Listening stats"
+msgstr ""
+
+#: src/pages/settings/search.rs:422
+msgctxt "search keywords"
+msgid "stats, statistics, keep, listening time, top songs, plays, privacy"
+msgstr ""
+
+#: src/pages/settings/search.rs:427 ui/pages/settings/scrobbling.slint:210
+msgid "Past listens"
+msgstr ""
+
+#: src/pages/settings/search.rs:429
+msgctxt "search keywords"
+msgid "stats, ListenBrainz import, bring in, history, scrobbles"
+msgstr ""
+
+#: src/pages/settings/search.rs:434 ui/pages/settings/scrobbling.slint:251
+msgid "Clear listening stats"
+msgstr ""
+
+#: src/pages/settings/search.rs:435 ui/pages/settings/scrobbling.slint:257
+msgid "Clear…"
+msgstr ""
+
+#: src/pages/settings/search.rs:436
+msgctxt "search keywords"
+msgid "stats, statistics, plays, delete, privacy"
+msgstr ""
+
+#: src/pages/settings/search.rs:442 ui/pages/settings/discord.slint:112
+#: src/pages/settings/search.rs:442 ui/pages/settings/discord.slint:112
+msgid "Discord status"
+msgstr "Status no Discord"
+
+#: src/pages/settings/search.rs:444
+msgctxt "search keywords"
+msgid "rich presence, activity"
+msgstr ""
+
+#: src/pages/settings/search.rs:449 ui/pages/settings/discord.slint:138
+msgid "Reconnect automatically"
+msgstr "Reconectar automaticamente"
+
+#: src/pages/settings/search.rs:451 src/pages/settings/search.rs:465
+#: src/pages/settings/search.rs:451 src/pages/settings/search.rs:465 src/pages/settings/search.rs:483
+#: src/pages/settings/search.rs:451 src/pages/settings/search.rs:465 src/pages/settings/search.rs:483
+msgctxt "search keywords"
+msgid "rich presence"
+msgstr ""
+
+#: src/pages/settings/search.rs:456 ui/pages/settings/discord.slint:145
+#: src/pages/settings/search.rs:456 ui/pages/settings/discord.slint:145
+msgid "Custom app ID"
+msgstr ""
+
+#: src/pages/settings/search.rs:458
+msgctxt "search keywords"
+msgid "Discord, application ID, client ID, custom, rich presence"
+msgstr ""
+
+#: src/pages/settings/search.rs:463 ui/pages/settings/discord.slint:196
+msgid "Play song button"
+msgstr "Botão Reproduzir música"
+
+#: src/pages/settings/search.rs:470 ui/pages/settings/discord.slint:209
+msgid "Links"
+msgstr "Links"
+
+#: src/pages/settings/search.rs:477 ui/pages/settings/discord.slint:223
+msgid "Time"
+msgstr "Tempo"
+
+#: src/pages/settings/search.rs:479 ui/pages/settings/discord.slint:226
+msgid "Progress bar"
+msgstr "Barra de progresso"
+
+#: src/pages/settings/search.rs:480 ui/pages/settings/discord.slint:226
+msgid "Time elapsed only"
+msgstr "Apenas tempo decorrido"
+
+#: src/pages/settings/search.rs:481 ui/pages/settings/discord.slint:226
+msgid "No time"
+msgstr "Sem tempo"
+
+#: src/pages/settings/search.rs:488 ui/pages/settings/discord.slint:236
+msgid "Status text"
+msgstr "Texto de status"
+
+#: src/pages/settings/search.rs:490 ui/pages/settings/discord.slint:239
+#: src/pages/settings/search.rs:490 ui/pages/settings/discord.slint:239
+msgid "Listening to featherplay"
+msgstr "Ouvindo featherplay"
+
+#: src/pages/settings/search.rs:491 ui/pages/settings/discord.slint:239
+msgid "Listening to the artist"
+msgstr "Ouvindo o artista"
+
+#: src/pages/settings/search.rs:492 ui/pages/settings/discord.slint:239
+msgid "Listening to the song title"
+msgstr "Ouvindo o título da música"
+
+#: src/pages/settings/search.rs:499 ui/pages/settings/discord.slint:254
+msgid "Clear activity"
+msgstr "Limpar atividade"
+
+#: src/pages/settings/search.rs:501
+msgctxt "search keywords"
+msgid "rich presence, hide"
+msgstr ""
+
+#: src/pages/settings/search.rs:506 ui/pages/settings/discord.slint:271
+#: src/pages/settings/search.rs:506 ui/pages/settings/discord.slint:271
+msgid "Clear after a pause"
+msgstr "Limpar após pausa"
+
+#: src/pages/settings/search.rs:508
+msgctxt "search keywords"
+msgid "rich presence, idle"
+msgstr ""
+
+#: src/pages/settings/search.rs:514 ui/pages/settings/local_api.slint:15
+#: src/pages/settings/search.rs:514 ui/pages/settings/local_api.slint:15
+msgid "API server"
+msgstr "Servidor da API"
+
+#: src/pages/settings/search.rs:516
+msgctxt "search keywords"
+msgid "Stream Deck, OBS, overlay, remote control"
+msgstr ""
+
+#: src/pages/settings/search.rs:521 ui/pages/settings/local_api.slint:38
+msgid "Port"
+msgstr "Porta"
+
+#: src/pages/settings/search.rs:523
+msgctxt "search keywords"
+msgid "API, HTTP"
+msgstr ""
+
+#: src/pages/settings/search.rs:528 ui/pages/settings/local_api.slint:52
+msgid "Access token"
+msgstr "Token de acesso"
+
+#: src/pages/settings/search.rs:530
+msgctxt "search keywords"
+msgid "API, password, key"
+msgstr ""
+
+#: src/pages/settings/search.rs:535 ui/pages/settings/local_api.slint:76
+msgid "Amuse"
+msgstr "Amuse"
+
+#: src/pages/settings/search.rs:537
+msgctxt "search keywords"
+msgid "overlay, widget"
+msgstr ""
+
+#: src/pages/settings/search.rs:544 ui/pages/settings/window.slint:352
+#: src/pages/settings/search.rs:544 ui/pages/settings/window.slint:352
+msgid "Start when you sign in to Windows"
+msgstr "Iniciar ao entrar no Windows"
+
+#: src/pages/settings/search.rs:546 ui/pages/settings/window.slint:352
+#: src/pages/settings/search.rs:546 ui/pages/settings/window.slint:352
+msgid "Start when you log in"
+msgstr "Iniciar ao fazer login"
+
+#: src/pages/settings/search.rs:549
+msgctxt "search keywords"
+msgid "startup, autostart, boot, login, sign in"
+msgstr ""
+
+#: src/pages/settings/search.rs:554 ui/pages/settings/window.slint:373
+msgid "Start in the tray"
+msgstr "Iniciar na bandeja"
+
+#: src/pages/settings/search.rs:556
+msgctxt "search keywords"
+msgid "startup, autostart, boot, login, sign in, minimised, minimized"
+msgstr ""
+
+#: src/pages/settings/search.rs:561 ui/pages/settings/window.slint:373
+msgid "Start minimised"
+msgstr "Iniciar minimizado"
+
+#: src/pages/settings/search.rs:563
+msgctxt "search keywords"
+msgid "startup, autostart, boot, login, sign in, tray, minimized"
+msgstr ""
+
+#: src/pages/settings/search.rs:568 ui/pages/settings/window.slint:384
+msgid "When I close the window"
+msgstr "Ao fechar a janela"
+
+#: src/pages/settings/search.rs:570 ui/pages/settings/window.slint:387
+msgid "Ask"
+msgstr "Perguntar"
+
+#: src/pages/settings/search.rs:571 ui/close_dialog.slint:223
+#: src/pages/settings/search.rs:571 ui/close_dialog.slint:223
+msgid "Close featherplay"
+msgstr "Fechar o featherplay"
+
+#: src/pages/settings/search.rs:572 ui/close_dialog.slint:218
+#: src/pages/settings/search.rs:572 ui/close_dialog.slint:218
+msgid "Keep playing in the tray"
+msgstr "Continuar tocando na bandeja"
+
+#: src/pages/settings/search.rs:574
+msgctxt "search keywords"
+msgid "tray, minimise, minimize, background, quit"
+msgstr ""
+
+#: src/pages/settings/search.rs:579 ui/pages/settings/window.slint:391
+msgid "Turn off the mini player"
+msgstr "Desativar o mini player"
+
+#: src/pages/settings/search.rs:581
+msgctxt "search keywords"
+msgid "tray"
+msgstr ""
+
+#: src/pages/settings/search.rs:586 ui/pages/settings/window.slint:406
+msgid "Appearance"
+msgstr "Aparência"
+
+#: src/pages/settings/search.rs:588 ui/pages/settings/window.slint:410
+msgctxt "appearance"
+msgid "Dark"
+msgstr "Escura"
+
+#: src/pages/settings/search.rs:589 ui/pages/settings/window.slint:410
+msgctxt "appearance"
+msgid "Light"
+msgstr "Clara"
+
+#: src/pages/settings/search.rs:590 ui/pages/settings/window.slint:410
+msgctxt "appearance"
+msgid "System"
+msgstr "Sistema"
+
+#: src/pages/settings/search.rs:592
+msgctxt "search keywords"
+msgid "theme, dark mode, light mode, night"
+msgstr ""
+
+#: src/pages/settings/search.rs:597 ui/pages/settings/window.slint:418
+msgid "Title bar"
+msgstr "Barra de título"
+
+#: src/pages/settings/search.rs:599 ui/pages/settings/window.slint:422
+msgctxt "title bar"
+msgid "Integrated"
+msgstr "Integrada"
+
+#: src/pages/settings/search.rs:600 ui/pages/settings/window.slint:422
+msgctxt "title bar"
+msgid "System"
+msgstr "Sistema"
+
+#: src/pages/settings/search.rs:602
+msgctxt "search keywords"
+msgid "window buttons, caption, frame, snap"
+msgstr ""
+
+#: src/pages/settings/search.rs:607 ui/pages/settings/window.slint:436
+msgid "Background"
+msgstr ""
+
+#: src/pages/settings/search.rs:609 ui/pages/settings/window.slint:441
+msgctxt "background"
+msgid "Solid"
+msgstr ""
+
+#: src/pages/settings/search.rs:610 ui/pages/settings/window.slint:441
+msgctxt "background"
+msgid "Mica"
+msgstr ""
+
+#: src/pages/settings/search.rs:611 ui/pages/settings/window.slint:441
+msgctxt "background"
+msgid "Mica Alt"
+msgstr ""
+
+#: src/pages/settings/search.rs:613
+msgctxt "search keywords"
+msgid "Mica, backdrop, transparency, transparent, see-through, blur, glass, Windows 11, wallpaper"
+msgstr ""
+
+#: src/pages/settings/search.rs:618 ui/pages/settings/window.slint:463
+msgid "Frosted glass"
+msgstr ""
+
+#: src/pages/settings/search.rs:620
+msgctxt "search keywords"
+msgid "blur, glass, translucent, translucency, backdrop, GPU, effects"
+msgstr ""
+
+#: src/pages/settings/search.rs:625 ui/pages/settings/window.slint:475
+msgid "Card size"
+msgstr ""
+
+#: src/pages/settings/search.rs:627 ui/pages/library.slint:44
+#: src/pages/settings/search.rs:627 ui/pages/library.slint:44
+msgctxt "card size"
+msgid "Compact"
+msgstr ""
+
+#: src/pages/settings/search.rs:628 ui/pages/library.slint:44
+#: src/pages/settings/search.rs:628 ui/pages/library.slint:44
+msgctxt "card size"
+msgid "Standard"
+msgstr "Padrão"
+
+#: src/pages/settings/search.rs:629 ui/pages/library.slint:44
+#: src/pages/settings/search.rs:629 ui/pages/library.slint:44
+msgctxt "card size"
+msgid "Large"
+msgstr "Grande"
+
+#: src/pages/settings/search.rs:631
+msgctxt "search keywords"
+msgid "card size, grid, density, zoom, compact, large, library, albums, playlists"
+msgstr ""
+
+#: src/pages/settings/search.rs:636 ui/pages/settings/window.slint:485
+msgid "Language"
+msgstr "Idioma"
+
+#: src/pages/settings/search.rs:638
+msgctxt "search keywords"
+msgid "translation, locale"
+msgstr ""
+
+#: src/pages/settings/search.rs:643 ui/pages/settings/window.slint:496
+msgid "Accent"
+msgstr "Cor de destaque"
+
+#: src/pages/settings/search.rs:644 src/pages/settings/window.rs:151
+#: src/pages/settings/search.rs:644 src/pages/settings/window.rs:151
+msgid "From the cover"
+msgstr "Da capa"
+
+#: src/pages/settings/search.rs:645
+msgctxt "search keywords"
+msgid "colour, color"
+msgstr ""
+
+#: src/pages/settings/search.rs:650 ui/pages/settings/window.slint:515
+msgid "Draw with"
+msgstr "Renderizar com"
+
+#: src/pages/settings/search.rs:652 ui/pages/settings/window.slint:520
+msgctxt "draw with"
+msgid "Graphics card"
+msgstr "Placa de vídeo"
+
+#: src/pages/settings/search.rs:653 ui/pages/settings/window.slint:520
+msgctxt "draw with"
+msgid "Processor"
+msgstr "Processador"
+
+#: src/pages/settings/search.rs:655
+msgctxt "search keywords"
+msgid "GPU, CPU, graphics, hardware acceleration, renderer, performance, smooth, stutter, lag, memory, RAM, Remote Desktop"
+msgstr ""
+
+#: src/pages/settings/search.rs:660 ui/pages/settings/window.slint:586
+msgid "Track notifications"
+msgstr "Notificações de faixa"
+
+#: src/pages/settings/search.rs:662
+msgctxt "search keywords"
+msgid "popup"
+msgstr ""
+
+#: src/pages/settings/search.rs:667 ui/pages/settings/window.slint:594
+msgid "Show tooltips"
+msgstr "Mostrar dicas de ferramentas"
+
+#: src/pages/settings/search.rs:669
+msgctxt "search keywords"
+msgid "hints, hover"
+msgstr ""
+
+#: src/pages/settings/search.rs:674 ui/pages/settings/window.slint:601
+msgid "Show settings in search suggestions"
+msgstr "Mostrar configurações nas sugestões de pesquisa"
+
+#: src/pages/settings/search.rs:676
+msgctxt "search keywords"
+msgid "search, suggestions, top bar"
+msgstr ""
+
+#: src/pages/settings/search.rs:681 ui/pages/settings/shortcuts.slint:235
+#: src/pages/settings/search.rs:681 ui/pages/settings/shortcuts.slint:235 ui/pages/settings/window.slint:613
+#: src/pages/settings/search.rs:681 ui/pages/settings/shortcuts.slint:235 ui/pages/settings/window.slint:613 ui/shortcuts.slint:77
+msgid "Keyboard shortcuts"
+msgstr "Atalhos de teclado"
+
+#: src/pages/settings/search.rs:683
+msgctxt "search keywords"
+msgid "hotkeys, keys"
+msgstr ""
+
+#: src/pages/settings/search.rs:688 ui/pages/settings/window.slint:625
+#: src/pages/settings/search.rs:688 ui/pages/settings/window.slint:625
+msgid "Global hotkeys"
+msgstr "Atalhos globais"
+
+#: src/pages/settings/search.rs:690
+msgctxt "search keywords"
+msgid "media keys, shortcuts"
+msgstr ""
+
+#: src/pages/settings/search.rs:695 ui/pages/settings/quick_key.slint:225
+#: src/pages/settings/search.rs:695 ui/pages/settings/quick_key.slint:225 ui/pages/settings/quick_key.slint:290
+msgid "Quick search from anywhere"
+msgstr "Pesquisa rápida de qualquer lugar"
+
+#: src/pages/settings/search.rs:697
+msgctxt "search keywords"
+msgid "launcher, hotkey, shortcut"
+msgstr ""
+
+#: src/pages/settings/search.rs:703 ui/pages/home.slint:778
+#: src/pages/settings/search.rs:703 ui/pages/home.slint:778
+msgid "Shortcuts"
+msgstr "Atalhos"
+
+#: src/pages/settings/search.rs:705
+msgctxt "search keywords"
+msgid "home, pins, pinned, recent"
+msgstr ""
+
+#: src/pages/settings/search.rs:710 ui/pages/settings/window.slint:695
+msgid "Suggest from what you play"
+msgstr "Sugerir com base no que você ouve"
+
+#: src/pages/settings/search.rs:712
+msgctxt "search keywords"
+msgid "home, shortcuts, recent, played lately"
+msgstr ""
+
+#: src/pages/settings/search.rs:717 ui/pages/settings/window.slint:702
+msgid "Forget suggestions"
+msgstr "Esquecer sugestões"
+
+#: src/pages/settings/search.rs:718 ui/pages/settings/window.slint:707
+msgid "Forget"
+msgstr "Esquecer"
+
+#: src/pages/settings/search.rs:719
+msgctxt "search keywords"
+msgid "home, shortcuts, clear, history, privacy"
+msgstr ""
+
+#: src/pages/settings/search.rs:725 ui/pages/settings/account.slint:19
+msgid "Music account"
+msgstr "Conta de música"
+
+#: src/pages/settings/search.rs:727
+msgctxt "search keywords"
+msgid "sign in, sign out, log out"
+msgstr ""
+
+#: src/pages/settings/search.rs:732 ui/pages/settings/account.slint:56
+msgid "Add what I play to my history"
+msgstr "Adicionar o que reproduzo ao meu histórico"
+
+#: src/pages/settings/search.rs:734
+msgctxt "search keywords"
+msgid "history, listen again, recommendations, watch history, privacy"
+msgstr ""
+
+#: src/pages/settings/search.rs:741
+msgctxt "search keywords"
+msgid "version, new release"
+msgstr ""
+
+#: src/pages/settings/search.rs:746 ui/pages/settings/account.slint:71
+msgid "Install updates automatically"
+msgstr "Instalar atualizações automaticamente"
+
+#: src/pages/settings/search.rs:748
+msgctxt "search keywords"
+msgid "upgrade, version"
+msgstr ""
+
+#: src/pages/settings/search.rs:753 ui/pages/settings/account.slint:79
+msgid "About featherplay"
+msgstr "Sobre o featherplay"
+
+#: src/pages/settings/search.rs:755
+msgctxt "search keywords"
+msgid "version, licence, license, credits"
+msgstr ""
+
+#: src/pages/settings/search.rs:766 ui/pages/settings.slint:560
+#: src/pages/settings/search.rs:766 ui/pages/settings.slint:560 ui/pages/settings/shortcuts.slint:262
+msgid "Playback"
+msgstr "Reprodução"
+
+#: src/pages/settings/search.rs:767 ui/pages/settings.slint:560
+#: src/pages/settings/search.rs:767 ui/pages/settings.slint:560
+msgid "Sound"
+msgstr "Som"
+
+#: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459
+#: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459 ui/pages/now_playing.slint:182
+#: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459 ui/pages/now_playing.slint:182 ui/pages/settings.slint:560
+#: src/pages/settings/search.rs:768 ui/bottom_bar.slint:459 ui/pages/now_playing.slint:182 ui/pages/settings.slint:560
+msgid "Lyrics"
+msgstr "Letras"
+
+#: src/pages/settings/search.rs:769 ui/pages/settings.slint:560
+#: src/pages/settings/search.rs:769 ui/pages/settings.slint:560
+msgid "Scrobbling"
+msgstr "Scrobbling"
+
+#: src/pages/settings/search.rs:770 ui/pages/settings.slint:560
+#: src/pages/settings/search.rs:770 ui/pages/settings.slint:560
+msgid "Discord"
+msgstr "Discord"
+
+#: src/pages/settings/search.rs:771 ui/pages/settings.slint:560
+#: src/pages/settings/search.rs:771 ui/pages/settings.slint:560
+msgid "Local API"
+msgstr "API local"
+
+#: src/pages/settings/search.rs:772 ui/pages/settings.slint:560
+#: src/pages/settings/search.rs:772 ui/pages/settings.slint:560
+msgid "Window"
+msgstr "Janela"
+
+#: src/pages/settings/search.rs:773 ui/pages/settings.slint:560
+#: src/pages/settings/search.rs:773 ui/pages/settings.slint:560 ui/sidebar.slint:749 ui/sidebar.slint:755
+msgid "Account"
+msgstr "Conta"
+
+#: src/pages/settings/search.rs:892 ui/pages/settings/playback.slint:18
+msgid "Some uploads are music videos with intros or skits in the audio. Play the song version instead when there is one."
+msgstr "Alguns envios são videoclipes com introduções ou esquetes no áudio. Reproduz a versão de música quando disponível."
+
+#: src/pages/settings/search.rs:895 ui/pages/settings/playback.slint:25
+msgid "When a playlist, album or other list ends, play on with songs like its last one. Off, the list starts again from the top. Repeat all always starts it again."
+msgstr "Quando uma playlist, álbum ou outra lista termina, continua reproduzindo músicas semelhantes à última faixa. Se desativado, a lista recomeça do início. Repetir tudo sempre a reinicia."
+
+#: src/pages/settings/search.rs:898 ui/pages/settings/playback.slint:32
+msgid "Radio and autoplay leave out user uploads and podcast episodes. Tracks you pick always play."
+msgstr "O rádio e o autoplay ignoram envios de usuários e episódios de podcast. As faixas escolhidas por você sempre são reproduzidas."
+
+#: src/pages/settings/search.rs:902 ui/pages/settings/playback.slint:39
+msgid "Skips the intros and outros SponsorBlock users marked in music videos."
+msgstr "Pula as introduções e encerramentos marcados por usuários do SponsorBlock em videoclipes."
+
+#: src/pages/settings/search.rs:904 ui/pages/settings/playback.slint:46
+msgid "Playlists, albums and radio move past songs you've disliked. A song you pick yourself still plays."
+msgstr "Playlists, álbuns e rádios pulam músicas marcadas como não curtidas. Uma música escolhida diretamente por você ainda é reproduzida."
+
+#: src/pages/settings/search.rs:907 ui/pages/settings/playback.slint:58
+msgid "Skips the silence before a song starts and after it ends. Everywhere also shortens silences of 2 seconds or more inside a song."
+msgstr "Pula o silêncio antes do início e após o fim de uma música. Em toda a música também encurta silêncios de 2 segundos ou mais no meio da faixa."
+
+#: src/pages/settings/search.rs:910 ui/pages/settings/playback.slint:68
+msgid "The end of a song fades into the next. Songs from the same album play without a fade, and Next and Previous cut."
+msgstr "O fim de uma música se funde suavemente à próxima. Músicas do mesmo álbum tocam sem fade, e Próxima e Anterior cortam diretamente."
+
+#: src/pages/settings/search.rs:913 ui/pages/settings/playback.slint:78
+msgid "Next, Previous and a click on another song fade over 2 seconds instead of cutting."
+msgstr "Próxima, Anterior e cliques em outra música fazem um fade de 2 segundos em vez de cortar."
+
+#: src/pages/settings/search.rs:916 ui/pages/settings/playback.slint:90
+msgid "Adds a Sleep timer button to the player bar and to the tray menu, to pause the music after a while."
+msgstr "Adiciona um botão de Timer de sono à barra do player e ao menu da bandeja para pausar a música após um tempo."
+
+#: src/pages/settings/search.rs:920 ui/pages/settings/playback.slint:91
+msgid "Adds a Sleep timer button to the player bar, to pause the music after a while."
+msgstr "Adiciona um botão de Timer de sono à barra do player para pausar a música após um tempo."
+
+#: src/pages/settings/search.rs:925 ui/pages/settings/playback.slint:109
+msgid "Before the sleep timer pauses, the music fades out over this long."
+msgstr "Antes de o timer de sono pausar, o volume da música diminui gradualmente por este tempo."
+
+#: src/pages/settings/search.rs:927 ui/pages/settings/playback.slint:125
+msgid "Faster or slower, at the same pitch. While it isn't 1×, the player bar shows it."
+msgstr "Mais rápido ou mais lento, mantendo o mesmo tom. Quando diferente de 1×, a barra do player exibe a velocidade."
+
+#: src/pages/settings/search.rs:931 ui/pages/settings/playback.slint:135
+msgid "How much the mouse wheel and the Up and Down keys change the volume."
+msgstr "Quanto a roda do mouse e as teclas Seta para cima e Seta para baixo alteram o volume."
+
+#: src/pages/settings/search.rs:933 ui/pages/settings/playback.slint:151
+msgid "Route requests through an HTTP, HTTPS, SOCKS4 or SOCKS5 proxy, e.g. socks5://127.0.0.1:1080 or just 127.0.0.1:1080. Leave blank to use your system proxy."
+msgstr ""
+
+#: src/pages/settings/search.rs:936 ui/pages/settings/playback.slint:191
+msgid "Optional username and password for this proxy, kept in Windows Credential Manager."
+msgstr ""
+
+#: src/pages/settings/search.rs:940 ui/pages/settings/playback.slint:192
+msgid "Optional username and password for this proxy, kept in your keyring."
+msgstr ""
+
+#: src/pages/settings/search.rs:943 ui/pages/settings/playback.slint:262
+msgid "A proxy is set, and it finds YouTube's servers itself, so this has no effect."
+msgstr "Um proxy está configurado e localiza os servidores do YouTube por conta própria, portanto esta opção não tem efeito."
+
+#: src/pages/settings/search.rs:945 ui/pages/settings/playback.slint:263
+msgid "Asks a secure DNS service (Google's, or else Cloudflare's) where YouTube's servers are, instead of your network's DNS. Turn on if songs can't play because a DNS service routes YouTube abroad."
+msgstr "Consulta um serviço de DNS seguro (Google ou Cloudflare) para localizar os servidores do YouTube em vez do DNS da sua rede. Ative se as músicas não reproduzirem porque um serviço de DNS redireciona o YouTube para o exterior."
+
+#: src/pages/settings/search.rs:948 ui/pages/settings/sound.slint:17
+msgid "Shapes the sound of every song. Custom… lets you set each band."
+msgstr "Modela o som de cada música. Personalizado… permite ajustar cada faixa de frequência."
+
+#: src/pages/settings/search.rs:949 ui/pages/settings/sound.slint:27
+msgid "Brings quiet parts up and loud parts down, for low volume or a noisy room. Strong flattens a lot."
+msgstr "Aumenta trechos baixos e reduz trechos altos, ideal para volume baixo ou ambientes barulhentos. Forte nivela intensamente."
+
+#: src/pages/settings/search.rs:952 ui/pages/settings/sound.slint:37
+msgid "Turns louder songs down to the same level, as YouTube Music's own player does."
+msgstr "Reduz o volume de músicas mais altas para o mesmo nível, como faz o player oficial do YouTube Music."
+
+#: src/pages/settings/search.rs:955 ui/pages/settings/sound.slint:49
+msgid "High plays Opus, which sounds better than AAC at about the same data use. Standard always plays AAC at 128 kbps. Songs already loaded keep their quality."
+msgstr "Alta reproduz Opus, que tem qualidade superior ao AAC com consumo de dados semelhante. Padrão sempre reproduz AAC a 128 kbps. Músicas já carregadas mantêm sua qualidade."
+
+#: src/pages/settings/search.rs:959 ui/pages/settings/sound.slint:59
+msgid "If the device goes away, playback pauses and moves to the system default."
+msgstr "Se o dispositivo for desconectado, a reprodução é pausada e alterna para o padrão do sistema."
+
+#: src/pages/settings/search.rs:961 ui/pages/settings/lyrics.slint:22
+msgid "The Lyrics button in the bar and on Now playing, and the Lyrics tab beside Up next. Off: they're hidden, and no lyrics are looked up."
+msgstr "O botão Letras na barra e em Tocando agora, e a aba Letras ao lado de A seguir. Desativado: ficam ocultos e nenhuma letra é pesquisada."
+
+#: src/pages/settings/search.rs:964 ui/pages/settings/lyrics.slint:29
+msgid "Lines follow the song. While lyrics are on screen, LRCLIB gets the song's title, artist, album and length. Off: only the lyrics that come with the song, synced for some songs."
+msgstr "As linhas acompanham a música. Enquanto a letra estiver na tela, o LRCLIB recebe o título, artista, álbum e duração da música. Desativado: usa apenas as letras fornecidas com a música, sincronizadas em algumas faixas."
+
+#: src/pages/settings/search.rs:967 ui/pages/settings/lyrics.slint:37
+msgid "Each word lights up as it's sung. While lyrics are on screen, Lyrictified gets the song's title, and Unison (Better Lyrics) its video ID, or for a music video it doesn't know, its title, artist, album and length. Off: neither is asked."
+msgstr "Cada palavra acende conforme é cantada. Enquanto a letra estiver na tela, o Lyrictified recebe o título da música e o Unison (Better Lyrics) recebe o ID do vídeo — ou, no caso de um videoclipe desconhecido, título, artista, álbum e duração. Desativado: nenhum deles é consultado."
+
+#: src/pages/settings/search.rs:970 ui/pages/settings/lyrics.slint:52
+msgid "An English line under each line. While it's on, the lines on screen go to Google Translate."
+msgstr "Exibe uma linha em inglês abaixo de cada verso. Quando ativado, os versos na tela são enviados ao Google Tradutor."
+
+#: src/pages/settings/search.rs:973 ui/pages/settings/lyrics.slint:60
+msgid "Lyrics in another script, such as Japanese or Korean, also in Latin letters. Sent to Google Translate too."
+msgstr "Exibe letras em outros alfabetos, como japonês ou coreano, também em caracteres latinos. Também enviadas ao Google Tradutor."
+
+#: src/pages/settings/search.rs:976 ui/pages/settings/lyrics.slint:75
+msgid "The lines on Now playing and in the Lyrics tab."
+msgstr "As linhas exibidas em Tocando agora e na aba Letras."
+
+#: src/pages/settings/search.rs:977 ui/pages/settings/lyrics.slint:89
+msgid "Soft glow on the words being sung and a gentle blur on surrounding lines. Hover or scroll to bring them into focus."
+msgstr ""
+
+#: src/pages/settings/search.rs:980 ui/pages/settings/lyrics.slint:107
+#: src/pages/settings/search.rs:980 ui/pages/settings/lyrics.slint:107
+msgid "Not available on Wayland."
+msgstr "Indisponível no Wayland."
+
+#: src/pages/settings/search.rs:981 ui/pages/settings/lyrics.slint:97
+msgid "The line being sung, in a small strip that stays on top of other apps. Drag it where you like; lock it to let clicks through."
+msgstr "O verso que está sendo cantado, em uma pequena faixa sobre outros apps. Arraste para onde preferir; trave para deixar os cliques passarem."
+
+#: src/pages/settings/search.rs:984 ui/pages/settings/scrobbling.slint:28
+msgid "Send what you play to Last.fm and ListenBrainz, once you've played half a track or 4 minutes of it."
+msgstr "Envia o que você ouve para o Last.fm e o ListenBrainz após reproduzir metade da faixa ou 4 minutos dela."
+
+#: src/pages/settings/search.rs:987 ui/pages/settings/scrobbling.slint:35
+msgid "Also scrobble user uploads and podcasts, not only songs and official music videos."
+msgstr "Também faz scrobble de envios de usuários e podcasts, não apenas de músicas e videoclipes oficiais."
+
+#: src/pages/settings/search.rs:990 ui/pages/settings/scrobbling.slint:43
+msgid "Send the video's original title rather than the translated or romanised one shown here."
+msgstr "Envia o título original do vídeo em vez do título traduzido ou romanizado exibido aqui."
+
+#: src/pages/settings/search.rs:993 ui/pages/settings/scrobbling.slint:51
+msgid "Send the artist from the video's tags, spelled as the label has it, rather than the first artist shown."
+msgstr "Envia o artista das tags do vídeo, conforme registrado pela gravadora, em vez do primeiro artista exibido."
+
+#: src/pages/settings/search.rs:999 ui/pages/settings/scrobbling.slint:72
+msgid "Last.fm refused your API key, so your scrobbles are kept here for now. Check it under API settings, or use ListenBrainz below."
+msgstr ""
+
+#: src/pages/settings/search.rs:1002 ui/pages/settings/scrobbling.slint:73
+msgid "Last.fm refused featherplay's key, so your scrobbles are kept here for now. Add your own API key under API settings, or use ListenBrainz below."
+msgstr ""
+
+#: src/pages/settings/search.rs:1005 ui/pages/settings/scrobbling.slint:74
+msgid "Connected. Scrobbles go to your Last.fm profile."
+msgstr "Conectado. Os scrobbles vão para o seu perfil do Last.fm."
+
+#: src/pages/settings/search.rs:1006 ui/pages/settings/scrobbling.slint:78
+msgid "Scrobble to your Last.fm profile. Enter an API key under API settings first."
+msgstr "Faz scrobble para o seu perfil do Last.fm. Insira primeiro uma API key nas configurações de API."
+
+#: src/pages/settings/search.rs:1009 ui/pages/settings/scrobbling.slint:79
+msgid "Scrobble what you play to your Last.fm profile."
+msgstr "Faz scrobble do que você ouve para o seu perfil do Last.fm."
+
+#: src/pages/settings/search.rs:1012 ui/pages/settings/scrobbling.slint:137
+msgid "Off keeps the connection."
+msgstr "Desativar mantém a conexão."
+
+#: src/pages/settings/search.rs:1016 ui/pages/settings/scrobbling.slint:148
+msgid "Connected. Listens go to your ListenBrainz profile."
+msgstr "Conectado. Suas escutas vão para o seu perfil do ListenBrainz."
+
+#: src/pages/settings/search.rs:1019 ui/pages/settings/scrobbling.slint:149
+msgid "Send listens to your ListenBrainz profile with your user token."
+msgstr "Envia suas escutas para o seu perfil do ListenBrainz usando seu token de usuário."
+
+#: src/pages/settings/search.rs:1023 ui/pages/settings/scrobbling.slint:183
+msgid "Off keeps the token."
+msgstr "Desativar mantém o token."
+
+#: src/pages/settings/search.rs:1025
+msgid "What you play, kept on this PC for the Stats page. Nothing is sent."
+msgstr ""
+
+#: src/pages/settings/search.rs:1028 ui/pages/settings/scrobbling.slint:213
+msgid "Bring in your ListenBrainz listens from before featherplay."
+msgstr ""
+
+#: src/pages/settings/search.rs:1030 ui/pages/settings/scrobbling.slint:214
+msgid "Connect ListenBrainz under Services to bring in your listens from before featherplay."
+msgstr ""
+
+#: src/pages/settings/search.rs:1034 ui/pages/settings/scrobbling.slint:254
+msgid "Removes every play kept on this PC. Scrobbles you sent stay where they are."
+msgstr ""
+
+#: src/pages/settings/search.rs:1036 ui/pages/settings/discord.slint:114
+msgid "This build has no Discord app ID."
+msgstr "Esta compilação não possui um ID de app do Discord."
+
+#: src/pages/settings/search.rs:1038 ui/pages/settings/discord.slint:115
+msgid "Show \"Listening to\" with the track on your Discord profile."
+msgstr "Mostra \"Ouvindo\" com a faixa no seu perfil do Discord."
+
+#: src/pages/settings/search.rs:1041 ui/pages/settings/discord.slint:140
+msgid "When Discord isn't running or restarts, try again while music plays."
+msgstr "Quando o Discord não estiver em execução ou reiniciar, tenta novamente enquanto houver música tocando."
+
+#: src/pages/settings/search.rs:1043 ui/pages/settings/discord.slint:148
+msgid "Use your own Discord application ID so your status shows its name. Leave blank for featherplay's default."
+msgstr ""
+
+#: src/pages/settings/search.rs:1047 ui/pages/settings/discord.slint:256
+msgid "Remove the track from your profile until the next one starts or you resume."
+msgstr "Remove a faixa do seu perfil até que a próxima comece ou você retome a reprodução."
+
+#: src/pages/settings/search.rs:1049 ui/pages/settings/discord.slint:273
+msgid "Remove the track when paused this long."
+msgstr "Remove a faixa quando pausada por este tempo."
+
+#: src/pages/settings/search.rs:1051 ui/pages/settings/discord.slint:198
+msgid "A button under the activity that opens the song in a browser."
+msgstr "Um botão abaixo da atividade que abre a música no navegador."
+
+#: src/pages/settings/search.rs:1054 ui/pages/settings/discord.slint:211
+msgid "The title opens the song, the artist their page and the cover the album."
+msgstr "O título abre a música, o artista abre sua página e a capa abre o álbum."
+
+#: src/pages/settings/search.rs:1056 ui/pages/settings/discord.slint:225
+msgid "What your profile shows of the track's time while it plays."
+msgstr "O que seu perfil exibe sobre o tempo da faixa durante a reprodução."
+
+#: src/pages/settings/search.rs:1057 ui/pages/settings/discord.slint:238
+msgid "What your status says in member lists and DMs."
+msgstr "O que seu status exibe nas listas de membros e mensagens diretas."
+
+#: src/pages/settings/search.rs:1058 ui/pages/settings/local_api.slint:17
+msgid "Let stream overlays, Stream Deck and scripts on this PC show what's playing and control playback. Tools made for Pear's API Server work too."
+msgstr "Permite que sobreposições de transmissão, Stream Deck e scripts neste PC mostrem o que está tocando e controlem a reprodução. Ferramentas feitas para o servidor da API do Pear também funcionam."
+
+#: src/pages/settings/search.rs:1062 ui/pages/settings/local_api.slint:41
+msgid "26538 is the one Pear Desktop uses, so its tools find featherplay."
+msgstr "26538 é a porta usada pelo Pear Desktop, permitindo que suas ferramentas encontrem o featherplay."
+
+#: src/pages/settings/search.rs:1064 ui/pages/settings/local_api.slint:54
+msgid "Apps send it as \"Authorization: Bearer\" and the token. It stays hidden here, so it doesn't show on stream. Regenerate disconnects the apps using the old one."
+msgstr "Os apps o enviam como \"Authorization: Bearer\" seguido do token. Ele permanece oculto aqui para não aparecer em transmissões. Gerar novo desconecta os apps que usam o antigo."
+
+#: src/pages/settings/search.rs:1067 ui/pages/settings/local_api.slint:78
+msgid "Lets Amuse show what's playing. It needs no token: any app on this PC can see it, but no website other than Amuse's."
+msgstr "Permite que o Amuse mostre o que está tocando. Não exige token: qualquer app neste PC pode ver, mas nenhum site além do Amuse."
+
+#: src/pages/settings/search.rs:1070 ui/pages/settings/window.slint:354
+msgid "featherplay opens by itself when you sign in. Nothing plays until you press play."
+msgstr "O featherplay abre sozinho quando você entra no sistema. Nada toca até você pressionar reproduzir."
+
+#: src/pages/settings/search.rs:1073 ui/pages/settings/window.slint:355
+msgid "featherplay opens by itself when you log in. Nothing plays until you press play."
+msgstr "O featherplay abre sozinho quando você faz login. Nada toca até você pressionar reproduzir."
+
+#: src/pages/settings/search.rs:1076 ui/pages/settings/window.slint:375
+msgid "At sign-in there's no window, just the tray icon. Click it for the mini player."
+msgstr "Ao entrar, nenhuma janela é aberta, apenas o ícone na bandeja. Clique nele para abrir o mini player."
+
+#: src/pages/settings/search.rs:1079 ui/pages/settings/window.slint:376
+msgid "Your desktop has no tray, so the window starts minimised."
+msgstr "Seu ambiente de trabalho não tem bandeja, então a janela inicia minimizada."
+
+#: src/pages/settings/search.rs:1081 ui/pages/settings/window.slint:386
+msgid "In the tray, the music keeps going; quit from the tray icon's menu."
+msgstr "Na bandeja, a música continua tocando; saia pelo menu do ícone da bandeja."
+
+#: src/pages/settings/search.rs:1083 ui/pages/settings/window.slint:393
+msgid "Clicking the tray icon opens the main window instead. Right-click always shows the menu."
+msgstr "Clicar no ícone da bandeja abre a janela principal. O clique com o botão direito sempre exibe o menu."
+
+#: src/pages/settings/search.rs:1086 ui/pages/settings/window.slint:408
+msgid "System follows Windows' light or dark mode."
+msgstr "Sistema segue o modo claro ou escuro do Windows."
+
+#: src/pages/settings/search.rs:1087 ui/pages/settings/window.slint:408
+msgid "System follows your desktop's light or dark mode."
+msgstr "Sistema segue o modo claro ou escuro do seu ambiente de trabalho."
+
+#: src/pages/settings/search.rs:1088 ui/pages/settings/window.slint:420
+msgid "Integrated puts search, Back and the window buttons in one row. System is the plain bar Windows draws."
+msgstr "Integrada coloca a pesquisa, Voltar e os botões da janela na mesma linha. Sistema usa a barra padrão desenhada pelo Windows."
+
+#: src/pages/settings/search.rs:1092 ui/pages/settings/window.slint:438
+msgid "Mica tints the window with your wallpaper, Mica Alt more strongly."
+msgstr ""
+
+#: src/pages/settings/search.rs:1094 ui/pages/settings/window.slint:469
+msgid "Translucent blur on the player bar, menus, toasts, mini player and quick search."
+msgstr ""
+
+#: src/pages/settings/search.rs:1097 ui/pages/settings/window.slint:477
+msgid "How large cards are in Library, Search and discographies."
+msgstr ""
+
+#: src/pages/settings/search.rs:1098 ui/pages/settings/window.slint:487
+msgid "System follows Windows' display language when featherplay has it, and English otherwise."
+msgstr "Sistema segue o idioma de exibição do Windows quando disponível no featherplay, ou inglês caso contrário."
+
+#: src/pages/settings/search.rs:1101 ui/pages/settings/window.slint:488
+msgid "System follows your system's language when featherplay has it, and English otherwise."
+msgstr "Sistema segue o idioma do seu sistema quando disponível no featherplay, ou inglês caso contrário."
+
+#: src/pages/settings/search.rs:1104 ui/pages/settings/window.slint:498
+msgid "From the cover takes the colour of the song that's playing, and a plain grey when the art has none."
+msgstr "Da capa extrai a cor da música em reprodução, ou usa um cinza neutro quando a capa não tem cor predominante."
+
+#: src/pages/settings/search.rs:1108 ui/pages/settings/window.slint:517
+msgid "Graphics card scrolls and animates most smoothly. Processor uses less memory."
+msgstr "Placa de vídeo oferece rolagem e animações mais fluidas. Processador consome menos memória."
+
+#: src/pages/settings/search.rs:1110 ui/pages/settings/window.slint:588
+msgid "Show a notification when the track changes."
+msgstr "Mostra uma notificação quando a faixa muda."
+
+#: src/pages/settings/search.rs:1111 ui/pages/settings/window.slint:596
+msgid "Names and shortcuts when you rest the pointer on a button."
+msgstr "Exibe nomes e atalhos ao passar o cursor sobre um botão."
+
+#: src/pages/settings/search.rs:1113 ui/pages/settings/window.slint:603
+msgid "Matching settings appear below the music results in the search bar."
+msgstr "As configurações correspondentes aparecem abaixo dos resultados de música na barra de pesquisa."
+
+#: src/pages/settings/search.rs:1115 ui/pages/settings/window.slint:615
+msgid "Play, skip, search and move around without the mouse."
+msgstr "Reproduza, pule, pesquise e navegue sem usar o mouse."
+
+#: src/pages/settings/search.rs:1117 ui/pages/settings/window.slint:627
+msgid "Play, pause and skip from any app. Each key needs Ctrl, Alt, Shift or Win."
+msgstr "Reproduza, pause e pule de qualquer app. Cada atalho precisa de Ctrl, Alt, Shift ou Win."
+
+#: src/pages/settings/search.rs:1120 ui/pages/settings/window.slint:628
+msgid "Play, pause and skip from any app. Each key needs Ctrl, Alt, Shift or Super."
+msgstr "Reproduza, pause e pule de qualquer app. Cada atalho precisa de Ctrl, Alt, Shift ou Super."
+
+#: src/pages/settings/search.rs:1124 ui/pages/settings/quick_key.slint:227
+msgid "Press the shortcut in any app to find a song and play it."
+msgstr "Pressione o atalho em qualquer app para pesquisar uma música e reproduzi-la."
+
+#: src/pages/settings/search.rs:1127 ui/pages/settings/window.slint:690
+msgid "Liked songs, your pins and what you play lately, first on Home."
+msgstr "Músicas curtidas, seus itens fixados e o que você ouviu recentemente, no topo da Página inicial."
+
+#: src/pages/settings/search.rs:1130 ui/pages/settings/window.slint:697
+msgid "Off: Shortcuts shows Liked songs and your pins only."
+msgstr "Desativado: Atalhos mostra apenas Músicas curtidas e seus itens fixados."
+
+#: src/pages/settings/search.rs:1133 ui/pages/settings/window.slint:704
+msgid "Clears what Shortcuts learned from your plays. Your pins stay."
+msgstr "Limpa o que os Atalhos aprenderam com suas reproduções. Seus itens fixados permanecem."
+
+#: src/pages/settings/search.rs:1135 ui/pages/settings/account.slint:21
+msgid "Not signed in."
+msgstr "Não conectado."
+
+#: src/pages/settings/search.rs:1136 ui/pages/settings/account.slint:58
+msgid "While you're signed in, songs you play for more than a few seconds go in your music account's history, as on the web and the phone, so Listen again and your recommendations learn from them."
+msgstr "Enquanto você estiver conectado, as músicas reproduzidas por mais de alguns segundos vão para o histórico da sua conta, como na web e no celular, alimentando Ouvir novamente e suas recomendações."
+
+#: src/pages/settings/search.rs:1139 ui/pages/settings/account.slint:66
+msgid "Once a day, and when songs keep failing to play, ask GitHub whether a newer featherplay is out. Off, featherplay only checks when you click Check for updates in About."
+msgstr "Uma vez por dia, e quando músicas falharem repetidamente, verifica no GitHub se há uma versão mais recente do featherplay. Se desativado, o featherplay só verifica ao clicar em Verificar atualizações em Sobre."
+
+#: src/pages/settings/search.rs:1142 ui/pages/settings/account.slint:73
+msgid "Download a newer version in the background, check it, and install it when you click Restart to update. Only for the installed featherplay, not the portable exe."
+msgstr "Baixa uma versão mais recente em segundo plano, verifica o arquivo e a instala quando você clica em Reinicie para atualizar. Válido apenas para o featherplay instalado, não para o executável portátil."
+
+#: src/pages/settings/search.rs:1145 ui/pages/settings/account.slint:81
+msgid "Version, licences and credits."
+msgstr "Versão, licenças e créditos."
+
+#: src/pages/settings/search.rs:1551
+msgid "Matches “{}”"
+msgstr "Corresponde a “{}”"
+
+#: src/pages/settings/search.rs:1620
+msgid "Setting • {}"
+msgstr "Configuração • {}"
+
+#: src/pages/settings/sound.rs:174
+msgid "System default"
+msgstr "Padrão do sistema"
+
+#: src/pages/settings/sound.rs:186
+msgid "Not connected"
+msgstr "Não conectado"
+
+#: src/pages/settings/startup.rs:119
+msgid "featherplay couldn't add itself to the apps that start when you sign in."
+msgstr "O featherplay não conseguiu se adicionar aos apps que iniciam ao entrar no sistema."
+
+#: src/pages/settings/startup.rs:121
+msgid "featherplay couldn't remove itself from the apps that start when you sign in."
+msgstr "O featherplay não conseguiu se remover dos apps que iniciam ao entrar no sistema."
+
+#: src/pages/settings/window.rs:152
+msgid "Red"
+msgstr "Vermelho"
+
+#: src/pages/settings/window.rs:153
+msgid "Rose"
+msgstr "Rosa"
+
+#: src/pages/settings/window.rs:154
+msgid "Amber"
+msgstr "Âmbar"
+
+#: src/pages/settings/window.rs:155
+msgid "Teal"
+msgstr "Azul-petróleo"
+
+#: src/pages/settings/window.rs:156
+msgid "Violet"
+msgstr "Violeta"
+
+#: src/pages/settings/window.rs:157 ui/pages/settings/window.slint:197
+msgid "Custom colour"
+msgstr "Cor personalizada"
+
+#: src/pages/settings/window.rs:225
+msgid "On the dark theme it shows as {}, so it stays easy to see."
+msgstr "No tema escuro ela é exibida como {}, para continuar fácil de enxergar."
+
+#: src/pages/settings/window.rs:230
+msgid "On the light theme it shows as {}, so it stays easy to see."
+msgstr "No tema claro ela é exibida como {}, para continuar fácil de enxergar."
+
+#: src/pages/settings/window.rs:274
+msgid "Type a colour as # and 6 letters or digits, like #4390EE."
+msgstr "Digite uma cor com # seguido de 6 letras ou dígitos, como #4390EE."
+
+#: src/pages/settings/window.rs:360
+msgid "Another app already uses one of these keys. Pick other keys."
+msgstr "Outro app já usa uma dessas teclas. Escolha outras teclas."
+
+#: src/pages/settings/window.rs:376
+msgid "{0}: \"{1}\" isn't a key featherplay can use. Write it like Ctrl+Alt+Space; it needs Ctrl, Alt, Shift or Win."
+msgstr "{0}: \"{1}\" não é uma tecla que o featherplay possa usar. Escreva como Ctrl+Alt+Space; precisa de Ctrl, Alt, Shift ou Win."
+
+#: src/pages/settings/window.rs:378
+msgid "{0}: \"{1}\" isn't a key featherplay can use. Write it like Ctrl+Alt+Space; it needs Ctrl, Alt, Shift or Super."
+msgstr "{0}: \"{1}\" não é uma tecla que o featherplay possa usar. Escreva como Ctrl+Alt+Space; precisa de Ctrl, Alt, Shift ou Super."
+
+#: src/pages/settings/window.rs:382
+msgid "{} uses the same key as another action."
+msgstr "{} usa a mesma tecla de outra ação."
+
+#: src/pages/sign_in.rs:108
+msgid "Try again, or use Sign in with Google."
+msgstr "Tente novamente ou use Fazer login com o Google."
+
+#: src/pages/sign_in.rs:109
+msgid "Sign in with Google works without it."
+msgstr "Fazer login com o Google funciona sem isso."
+
+#: src/pages/sign_in.rs:113
+msgid "Try again, or paste from any browser."
+msgstr "Tente novamente ou cole de qualquer navegador."
+
+#: src/pages/sign_in.rs:114
+msgid "Pasting from any browser works without it."
+msgstr "Colar de qualquer navegador funciona sem isso."
+
+#: src/pages/sign_in.rs:187
+msgid "That sign-in didn't work"
+msgstr "Esse login não funcionou"
+
+#: src/pages/sign_in.rs:249
+msgid "The sign-in window didn't open"
+msgstr "A janela de login não abriu"
+
+#: src/pages/sign_in.rs:250
+msgid "Try again, or use another way below."
+msgstr "Tente novamente ou use outra opção abaixo."
+
+#: src/pages/sign_in.rs:267
+msgid "Finish signing in in the other window. It closes by itself."
+msgstr "Conclua o login na outra janela. Ela fecha sozinha."
+
+#: src/pages/sign_in.rs:269
+msgid "Pick or add a Google account in the sign-in window"
+msgstr "Escolha ou adicione uma conta Google na janela de login"
+
+#: src/pages/sign_in.rs:297 src/pages/sign_in.rs:526 src/pages/sign_in.rs:600
+msgid "Checking the session…"
+msgstr "Verificando a sessão…"
+
+#: src/pages/sign_in.rs:302
+msgid "The sign-in window closed"
+msgstr "A janela de login fechou"
+
+#: src/pages/sign_in.rs:303 src/pages/sign_in.rs:522
+msgid "It closed before you finished signing in. Try again when you're ready."
+msgstr "Ela fechou antes de você concluir o login. Tente novamente quando estiver pronto."
+
+#: src/pages/sign_in.rs:314
+msgid "The sign-in window stopped"
+msgstr "A janela de login parou"
+
+#: src/pages/sign_in.rs:315
+msgid "Something went wrong inside it. Try again, or use another way below."
+msgstr "Algo deu errado nela. Tente novamente ou use outra opção abaixo."
+
+#: src/pages/sign_in.rs:480
+msgid "Sign in in {}, then close that window. featherplay picks up the session once it's closed."
+msgstr "Faça login no {} e feche aquela janela. O featherplay captura a sessão assim que ela for fechada."
+
+#: src/pages/sign_in.rs:509
+msgid "Closing {}…"
+msgstr "Fechando {}…"
+
+#: src/pages/sign_in.rs:544
+msgid "{} closed"
+msgstr "{} fechado"
+
+#: src/pages/sign_in.rs:547
+msgid "{} closed after 15 minutes"
+msgstr "{} fechou após 15 minutos"
+
+#: src/pages/sign_in.rs:548
+msgid "featherplay closes it when it stays open that long, and found no sign-in in it. Try again when you're ready."
+msgstr "O featherplay fecha a janela quando ela fica aberta por tanto tempo sem login concluído. Tente novamente quando estiver pronto."
+
+#: src/pages/sign_in.rs:557
+msgid "{} isn't on this PC"
+msgstr "{} não está neste PC"
+
+#: src/pages/sign_in.rs:564
+msgid "{} didn't start"
+msgstr "{} não iniciou"
+
+#: src/pages/sign_in.rs:568
+msgid "{} didn't let featherplay in"
+msgstr "{} não permitiu o acesso do featherplay"
+
+#: src/pages/sign_in.rs:570
+msgid "A setting on this PC may block it. Sign in with Google works without it."
+msgstr "Uma configuração neste PC pode estar bloqueando. Fazer login com o Google funciona sem isso."
+
+#: src/pages/sign_in.rs:572
+msgid "A setting on this PC may block it. Pasting from any browser works without it."
+msgstr "Uma configuração neste PC pode estar bloqueando. Colar de qualquer navegador funciona sem isso."
+
+#: src/pages/sign_in.rs:579
+msgid "featherplay couldn't read the sign-in from {}"
+msgstr "O featherplay não conseguiu ler o login de {}"
+
+#: src/pages/sign_in.rs:634
+msgid "Paste what you copied first."
+msgstr "Cole primeiro o que você copiou."
+
+#: src/pages/sign_in.rs:637
+msgid "featherplay can't read that. Right-click the request and pick Copy as cURL."
+msgstr "O featherplay não consegue ler isso. Clique com o botão direito na requisição e escolha Copiar como cURL."
+
+#: src/pages/sign_in.rs:645
+msgid "That isn't from a signed-in tab. Copy it again from music.youtube.com while you're signed in."
+msgstr "Isso não veio de uma aba conectada. Copie novamente de music.youtube.com enquanto estiver conectado."
+
+#: src/pages/sign_in/paste.rs:19
+msgid "That's only the request's address. Right-click the request and pick Copy as cURL."
+msgstr "Isso é apenas o endereço da requisição. Clique com o botão direito na requisição e escolha Copiar como cURL."
+
+#: src/pages/sign_in/paste.rs:34
+msgid "That has no cookies for YouTube Music. Copy it from a tab that is signed in."
+msgstr "Isso não contém cookies do YouTube Music. Copie de uma aba que esteja conectada."
+
+#: src/pages/sign_in/paste.rs:42
+msgid "That command is for another site. Copy it from a YouTube Music tab."
+msgstr "Esse comando é de outro site. Copie de uma aba do YouTube Music."
+
+#: src/pages/stats.rs:113
+msgid "Bringing in your ListenBrainz listens…"
+msgstr ""
+
+#: src/pages/stats.rs:217
+msgid "Listening stats cleared"
+msgstr ""
+
+#: src/pages/stats.rs:224
+msgid "The listening stats couldn't be cleared"
+msgstr ""
+
+#: src/pages/stats.rs:236
+msgid "Asking ListenBrainz…"
+msgstr ""
+
+#: src/pages/stats.rs:254
+msgid "Bringing in… {} of {}"
+msgstr ""
+
+#: src/pages/stats.rs:255
+msgid "Bringing in… {}"
+msgstr ""
+
+#: src/pages/stats.rs:270
+msgid "The listens couldn't be brought in. Try again later."
+msgstr ""
+
+#: src/pages/stats.rs:300
+msgid "{} listen brought in, the latest from {}."
+msgid_plural "{} listens brought in, the latest from {}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/pages/stats.rs:329
+msgid "The listens couldn't be taken out"
+msgstr ""
+
+#: src/pages/stats.rs:373
+msgid "Played {} time"
+msgid_plural "Played {} times"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/pages/stats.rs:377
+msgid "first on {}"
+msgstr ""
+
+#: src/pages/stats.rs:411
+msgid "{} from you · first heard {}"
+msgstr ""
+
+#: src/pages/stats.rs:450
+msgid "Nothing played yet in this period."
+msgstr ""
+
+#: src/pages/stats.rs:452
+msgid "Nothing played in this period."
+msgstr ""
+
+#: src/pages/stats.rs:458
+msgid "Includes {} listen brought in from ListenBrainz."
+msgid_plural "Includes {} listens brought in from ListenBrainz."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/pages/stats.rs:477
+msgid "Listened"
+msgstr ""
+
+#: src/pages/stats.rs:478
+msgid "Plays"
+msgstr ""
+
+#: src/pages/stats.rs:479 ui/pages/library.slint:128 ui/pages/search.slint:60
+#: src/pages/stats.rs:479 ui/pages/library.slint:128 ui/pages/search.slint:60
+msgid "Artists"
+msgstr "Artistas"
+
+#: src/pages/stats.rs:482
+msgid "Songs new to you"
+msgstr ""
+
+#: src/pages/stats.rs:498
+msgid "{} a day on average"
+msgstr ""
+
+#: src/pages/stats.rs:762
+msgid "Most on {}"
+msgstr ""
+
+#: src/pages/stats.rs:772
+msgid "Mostly in the morning, {} to {}"
+msgstr ""
+
+#: src/pages/stats.rs:773
+msgid "Mostly in the afternoon, {} to {}"
+msgstr ""
+
+#: src/pages/stats.rs:774
+msgid "Mostly in the evening, {} to {}"
+msgstr ""
+
+#: src/pages/stats.rs:775
+msgid "Mostly at night, {} to {}"
+msgstr ""
+
+#: src/pages/stats.rs:793
+msgid "You've played something every day since {}."
+msgstr ""
+
+#: src/pages/stats.rs:795
+msgid "From {} to {}."
+msgstr ""
+
+#: src/pages/stats.rs:798
+msgid "Days in a row"
+msgstr ""
+
+#: src/pages/stats.rs:800
+msgid "{} day"
+msgid_plural "{} days"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/pages/stats.rs:805
+msgid "Busiest day"
+msgstr ""
+
+#: src/pages/stats.rs:812
+msgid "New to you"
+msgstr ""
+
+#: src/pages/stats.rs:813
+msgid "Songs and artists you played for the first time."
+msgstr ""
+
+#: src/pages/stats.rs:815
+msgid "{} song"
+msgid_plural "{} songs"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/pages/stats.rs:816
+msgid "{} artist"
+msgid_plural "{} artists"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/pages/stats.rs:826
+msgid "First song of the week"
+msgstr ""
+
+#: src/pages/stats.rs:827
+msgid "First song of the month"
+msgstr ""
+
+#: src/pages/stats.rs:828
+msgid "First song of the year"
+msgstr ""
+
+#: src/pages/stats.rs:829
+msgid "The first song kept"
+msgstr ""
+
+#: src/pages/stats.rs:839
+msgid "{}, {} at {}"
+msgstr ""
+
+#: src/pages/stats.rs:869
+msgid "Your {}"
+msgstr ""
+
+#: src/pages/stats.rs:872 src/pages/stats.rs:877
+msgid "You listened for {}."
+msgstr ""
+
+#: src/pages/stats.rs:874
+msgid "{} hour"
+msgid_plural "{} hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/pages/stats.rs:879 src/pages/stats.rs:1008 src/pages/stats.rs:1016
+#: src/pages/stats.rs:879 src/pages/stats.rs:1008 src/pages/stats.rs:1016
+msgid "{} min"
+msgstr "{} min"
+
+#: src/pages/stats.rs:883
+msgid "{} was with you most: {}."
+msgstr ""
+
+#: src/pages/stats.rs:890
+msgid "Your song of the year: {}, {}."
+msgstr ""
+
+#: src/pages/stats.rs:909
+msgid "You found {} artist new to you."
+msgid_plural "You found {} artists new to you."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/pages/stats.rs:914
+msgid "The first was {}, on {}."
+msgstr ""
+
+#: src/pages/stats.rs:925
+msgid "featherplay began keeping these on {}."
+msgstr ""
+
+#: src/pages/stats.rs:1009
+msgid "{} h {} min"
+msgstr ""
+
+#: src/pages/stats.rs:1024 src/pages/stats.rs:1049
+msgctxt "thousands separator"
+msgid ","
+msgstr ""
+
+#: src/pages/stats.rs:1061
+msgid "{} play"
+msgid_plural "{} plays"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/pages/stats.rs:1077
+msgid "January"
+msgstr ""
+
+#: src/pages/stats.rs:1078
+msgid "February"
+msgstr ""
+
+#: src/pages/stats.rs:1079
+msgid "March"
+msgstr ""
+
+#: src/pages/stats.rs:1080
+msgid "April"
+msgstr ""
+
+#: src/pages/stats.rs:1081
+msgid "May"
+msgstr ""
+
+#: src/pages/stats.rs:1082
+msgid "June"
+msgstr ""
+
+#: src/pages/stats.rs:1083
+msgid "July"
+msgstr ""
+
+#: src/pages/stats.rs:1084
+msgid "August"
+msgstr ""
+
+#: src/pages/stats.rs:1085
+msgid "September"
+msgstr ""
+
+#: src/pages/stats.rs:1086
+msgid "October"
+msgstr ""
+
+#: src/pages/stats.rs:1087
+msgid "November"
+msgstr ""
+
+#: src/pages/stats.rs:1088
+msgid "December"
+msgstr ""
+
+#: src/pages/stats.rs:1094
+msgctxt "month"
+msgid "Jan"
+msgstr ""
+
+#: src/pages/stats.rs:1095
+msgctxt "month"
+msgid "Feb"
+msgstr ""
+
+#: src/pages/stats.rs:1096
+msgctxt "month"
+msgid "Mar"
+msgstr ""
+
+#: src/pages/stats.rs:1097
+msgctxt "month"
+msgid "Apr"
+msgstr ""
+
+#: src/pages/stats.rs:1098
+msgctxt "month"
+msgid "May"
+msgstr ""
+
+#: src/pages/stats.rs:1099
+msgctxt "month"
+msgid "Jun"
+msgstr ""
+
+#: src/pages/stats.rs:1100
+msgctxt "month"
+msgid "Jul"
+msgstr ""
+
+#: src/pages/stats.rs:1101
+msgctxt "month"
+msgid "Aug"
+msgstr ""
+
+#: src/pages/stats.rs:1102
+msgctxt "month"
+msgid "Sep"
+msgstr ""
+
+#: src/pages/stats.rs:1103
+msgctxt "month"
+msgid "Oct"
+msgstr ""
+
+#: src/pages/stats.rs:1104
+msgctxt "month"
+msgid "Nov"
+msgstr ""
+
+#: src/pages/stats.rs:1105
+msgctxt "month"
+msgid "Dec"
+msgstr ""
+
+#: src/pages/stats.rs:1111 src/pages/stats.rs:1116 src/pages/stats.rs:1117
+msgctxt "month initial"
+msgid "J"
+msgstr ""
+
+#: src/pages/stats.rs:1112
+msgctxt "month initial"
+msgid "F"
+msgstr ""
+
+#: src/pages/stats.rs:1113 src/pages/stats.rs:1115
+msgctxt "month initial"
+msgid "M"
+msgstr ""
+
+#: src/pages/stats.rs:1114 src/pages/stats.rs:1118
+msgctxt "month initial"
+msgid "A"
+msgstr ""
+
+#: src/pages/stats.rs:1119
+msgctxt "month initial"
+msgid "S"
+msgstr ""
+
+#: src/pages/stats.rs:1120
+msgctxt "month initial"
+msgid "O"
+msgstr ""
+
+#: src/pages/stats.rs:1121
+msgctxt "month initial"
+msgid "N"
+msgstr ""
+
+#: src/pages/stats.rs:1122
+msgctxt "month initial"
+msgid "D"
+msgstr ""
+
+#: src/pages/stats.rs:1128
+msgid "Monday"
+msgstr ""
+
+#: src/pages/stats.rs:1129
+msgid "Tuesday"
+msgstr ""
+
+#: src/pages/stats.rs:1130
+msgid "Wednesday"
+msgstr ""
+
+#: src/pages/stats.rs:1131
+msgid "Thursday"
+msgstr ""
+
+#: src/pages/stats.rs:1132
+msgid "Friday"
+msgstr ""
+
+#: src/pages/stats.rs:1133
+msgid "Saturday"
+msgstr ""
+
+#: src/pages/stats.rs:1134
+msgid "Sunday"
+msgstr ""
+
+#: src/pages/stats.rs:1140
+msgctxt "weekday"
+msgid "Mon"
+msgstr ""
+
+#: src/pages/stats.rs:1141
+msgctxt "weekday"
+msgid "Tue"
+msgstr ""
+
+#: src/pages/stats.rs:1142
+msgctxt "weekday"
+msgid "Wed"
+msgstr ""
+
+#: src/pages/stats.rs:1143
+msgctxt "weekday"
+msgid "Thu"
+msgstr ""
+
+#: src/pages/stats.rs:1144
+msgctxt "weekday"
+msgid "Fri"
+msgstr ""
+
+#: src/pages/stats.rs:1145
+msgctxt "weekday"
+msgid "Sat"
+msgstr ""
+
+#: src/pages/stats.rs:1146
+msgctxt "weekday"
+msgid "Sun"
+msgstr ""
+
+#: src/pages/stats.rs:1152
+msgctxt "weekday initial"
+msgid "M"
+msgstr ""
+
+#: src/pages/stats.rs:1153 src/pages/stats.rs:1155
+msgctxt "weekday initial"
+msgid "T"
+msgstr ""
+
+#: src/pages/stats.rs:1154
+msgctxt "weekday initial"
+msgid "W"
+msgstr ""
+
+#: src/pages/stats.rs:1156
+msgctxt "weekday initial"
+msgid "F"
+msgstr ""
+
+#: src/pages/stats.rs:1157 src/pages/stats.rs:1158
+msgctxt "weekday initial"
+msgid "S"
+msgstr ""
+
+#: src/playlist_menu.rs:94
+msgid "{} Sign in again, then try once more."
+msgstr "{} Faça login novamente e tente mais uma vez."
+
+#: src/playlist_menu.rs:96
+msgid "{} Check the connection, then try again."
+msgstr "{} Verifique a conexão e tente novamente."
+
+#: src/playlist_menu.rs:97
+msgid "{} The playlist is gone."
+msgstr "{} A playlist não existe mais."
+
+#: src/playlist_menu.rs:98
+msgid "{} The music service said no."
+msgstr "{} O serviço de música recusou."
+
+#: src/playlist_menu.rs:105
+msgid "Pinned {}"
+msgstr "{} fixado"
+
+#: src/playlist_menu.rs:107
+msgid "Unpinned {}"
+msgstr "{} desafixado"
+
+#: src/playlist_menu.rs:183
+msgid "Link copied"
+msgstr "Link copiado"
+
+#: src/playlist_menu.rs:256
+msgid "Couldn't load the playlist."
+msgstr "Não foi possível carregar a playlist."
+
+#: src/playlist_menu.rs:257
+msgid "Couldn't load the album."
+msgstr "Não foi possível carregar o álbum."
+
+#: src/playlist_menu.rs:258
+msgid "Couldn't load the artist."
+msgstr "Não foi possível carregar o artista."
+
+#: src/playlist_menu.rs:273
+msgid "{} has no songs yet"
+msgstr "{} ainda não tem músicas"
+
+#: src/playlist_menu.rs:305
+msgid "This playlist has no radio"
+msgstr "Esta playlist não tem rádio"
+
+#: src/playlist_menu.rs:306
+msgid "Couldn't start the radio."
+msgstr "Não foi possível iniciar o rádio."
+
+#: src/playlist_menu.rs:343
+msgid "Renamed to {}"
+msgstr "Renomeada para {}"
+
+#: src/playlist_menu.rs:347
+msgid "Couldn't rename {}."
+msgstr "Não foi possível renomear {}."
+
+#: src/playlist_menu.rs:399 src/song_menu.rs:170
+msgid "Saved to {}"
+msgstr "Salvo em {}"
+
+#: src/playlist_menu.rs:400 src/song_menu.rs:170 src/updates.rs:180
+#: src/playlist_menu.rs:400 src/song_menu.rs:170 src/updates.rs:180
+msgid "View"
+msgstr "Ver"
+
+#: src/playlist_menu.rs:409
+msgid "Couldn't create the playlist."
+msgstr "Não foi possível criar a playlist."
+
+#: src/playlist_menu.rs:429
+msgid "Deleted {}"
+msgstr "{} excluída"
+
+#: src/playlist_menu.rs:433
+msgid "Couldn't delete {}."
+msgstr "Não foi possível excluir {}."
+
+#: src/playlist_menu.rs:452
+msgid "Removed {} from your library"
+msgstr "{} removido da sua biblioteca"
+
+#: src/playlist_menu.rs:456
+msgid "Couldn't remove {}."
+msgstr "Não foi possível remover {}."
+
+#: src/quick_search.rs:649 ui/pages/search.slint:90
+msgid "No results for “{}”"
+msgstr "Nenhum resultado para “{}”"
+
+#. A link isn't repeated as the title: the field above shows it.
+#: src/quick_search.rs:706 src/quick_search.rs:726 ui/pages/search.slint:44
+#: src/quick_search.rs:706 src/quick_search.rs:726 ui/pages/search.slint:44 ui/top_bar.slint:526
+msgid "Search"
+msgstr "Pesquisar"
+
+#: src/quick_search.rs:716
+msgid "Search for “{}”"
+msgstr "Pesquisar por “{}”"
+
+#: src/quick_search.rs:755
+msgid "Video"
+msgstr "Vídeo"
+
+#: src/quick_search.rs:755
+msgid "Play video"
+msgstr "Reproduzir vídeo"
+
+#: src/quick_search.rs:757
+msgid "Song"
+msgstr "Música"
+
+#: src/quick_search.rs:758
+msgid "Play album"
+msgstr "Reproduzir álbum"
+
+#: src/quick_search.rs:759
+msgid "Play artist"
+msgstr "Reproduzir artista"
+
+#: src/quick_search.rs:763
+msgid "Play playlist"
+msgstr "Reproduzir playlist"
+
+#: src/quick_search.rs:897
+msgid "Plays after it"
+msgstr "Toca depois"
+
+#: src/quick_search.rs:899
+msgid "Plays next"
+msgstr "Toca em seguida"
+
+#: src/sidebar.rs:739 ui/pages/library.slint:183
+msgid "Playlists you make or save show up here."
+msgstr "As playlists que você criar ou salvar aparecem aqui."
+
+#: src/sidebar.rs:740
+msgid "Albums you save show up here."
+msgstr "Os álbuns que você salvar aparecem aqui."
+
+#: src/sidebar.rs:741
+msgid "Artists you follow show up here."
+msgstr "Os artistas que você seguir aparecem aqui."
+
+#: src/sleep.rs:104
+msgid "End of album"
+msgstr "Fim do álbum"
+
+#: src/sleep.rs:105
+msgid "End of playlist"
+msgstr "Fim da playlist"
+
+#. The running pill's texts, the longer first.
+#: src/sleep.rs:140 src/sleep.rs:167 ui/sleep_timer.slint:32
+#: src/sleep.rs:140 src/sleep.rs:167 ui/sleep_timer.slint:32
+msgid "Fading out"
+msgstr "Diminuindo o som"
+
+#. The running pill's texts, the longer first.
+#: src/sleep.rs:142 ui/sleep_timer.slint:32
+msgid "{} min left"
+msgstr "{} min restantes"
+
+#: src/sleep.rs:174
+msgid "Pauses at {} (in {} min)"
+msgstr "Pausa às {} (em {} min)"
+
+#: src/sleep.rs:176
+msgid "Pauses when this song ends (in {} min)"
+msgstr "Pausa quando esta música terminar (em {} min)"
+
+#: src/sleep.rs:178
+msgid "Pauses when this album ends (in {} min)"
+msgstr "Pausa quando este álbum terminar (em {} min)"
+
+#: src/sleep.rs:180
+msgid "Pauses when this playlist ends (in {} min)"
+msgstr "Pausa quando esta playlist terminar (em {} min)"
+
+#: src/song_menu.rs:152
+msgid "Sign in to add songs to your playlists"
+msgstr "Faça login para adicionar músicas às suas playlists"
+
+#: src/song_menu.rs:199
+msgid "Added to Liked songs"
+msgstr "Adicionada às Músicas curtidas"
+
+#: src/song_menu.rs:201
+msgid "Removed from Liked songs"
+msgstr "Removida das Músicas curtidas"
+
+#: src/updates.rs:179 src/updates.rs:189 ui/pages/about.slint:140
+msgid "featherplay {} is out"
+msgstr "O featherplay {} foi lançado"
+
+#: src/updates.rs:198
+msgid "featherplay {} is ready to install"
+msgstr "O featherplay {} está pronto para instalar"
+
+#: src/updates.rs:206 ui/pages/about.slint:139
+msgid "The update to {} didn't install"
+msgstr "A atualização para {} não foi instalada"
+
+#: src/updates.rs:214
+msgid "The update to {} couldn't be verified"
+msgstr "Não foi possível verificar a atualização para {}"
+
+#: src/updates.rs:276
+msgid "The update couldn't start"
+msgstr "Não foi possível iniciar a atualização"
+
+#: ui/account_menu.slint:135
+msgid "{}, current account"
+msgstr "{}, conta atual"
+
+#: ui/account_menu.slint:261
+msgid "Account menu"
+msgstr "Menu da conta"
+
+#: ui/account_menu.slint:282
+msgid "Accounts"
+msgstr "Contas"
+
+#: ui/account_menu.slint:295
+msgid "Loading your accounts…"
+msgstr "Carregando suas contas…"
+
+#: ui/account_menu.slint:296
+msgid "No accounts to show"
+msgstr "Nenhuma conta para exibir"
+
+#: ui/account_menu.slint:327
+msgid "Switch Google account"
+msgstr "Alternar conta Google"
+
+#: ui/account_menu.slint:336 ui/pages/settings/account.slint:33
+#: ui/account_menu.slint:336 ui/pages/settings/account.slint:33
+msgid "Sign out"
+msgstr "Sair"
+
+#: ui/account_menu.slint:450 ui/account_menu.slint:473
+msgid "Choose an account"
+msgstr "Escolha uma conta"
+
+#: ui/account_menu.slint:477
+msgid "Your Google sign-in has more than one account. Pick the one featherplay uses; you can switch later from the account menu."
+msgstr "Seu login do Google tem mais de uma conta. Escolha qual o featherplay deve usar; você pode alternar depois pelo menu da conta."
+
+#: ui/account_menu.slint:487
+msgctxt "Account"
+msgid "Default"
+msgstr "Padrão"
+
+#. A dialog's text when signed in, but not age-verified.
+#: ui/age_note.slint:18
+msgid "YouTube needs your Google account to confirm your age before it plays songs for adults."
+msgstr "O YouTube precisa da sua conta Google para confirmar sua idade antes de reproduzir músicas para maiores de idade."
+
+#. A dialog's text when signed out.
+#: ui/age_note.slint:20
+msgid "Sign in to play songs that YouTube marks for adults."
+msgstr "Faça login para reproduzir músicas que o YouTube marca para maiores de idade."
+
+#. Opens Google's age verification in the browser.
+#: ui/age_note.slint:22
+msgid "Verify on YouTube"
+msgstr "Verificar no YouTube"
+
+#. A dialog's title: a song YouTube restricts to adults was skipped.
+#: ui/age_note.slint:30
+msgid "This song is for adults"
+msgstr "Esta música é para maiores de idade"
+
+#. Closes the dialog without acting.
+#: ui/age_note.slint:34 ui/lastfm_note.slint:29
+msgid "Not now"
+msgstr "Agora não"
+
+#: ui/album_menu.slint:114 ui/item_menu_layer.slint:69
+#: ui/album_menu.slint:114 ui/item_menu_layer.slint:69
+msgid "Album menu"
+msgstr "Menu do álbum"
+
+#: ui/album_menu.slint:138
+msgid "Like all songs"
+msgstr "Curtir todas as músicas"
+
+#: ui/album_menu.slint:151
+msgid "Dislike all songs"
+msgstr "Marcar todas as músicas como não curtidas"
+
+#: ui/album_menu.slint:164 ui/item_menu_layer.slint:189
+#: ui/album_menu.slint:164 ui/item_menu_layer.slint:189 ui/playlist_menu_layer.slint:248
+msgid "Unpin"
+msgstr "Desafixar"
+
+#: ui/album_menu.slint:164 ui/item_menu_layer.slint:189
+#: ui/album_menu.slint:164 ui/item_menu_layer.slint:189
+msgid "Pin"
+msgstr "Fixar"
+
+#: ui/app.slint:1104
+msgid "Close Up next"
+msgstr "Fechar A seguir"
+
+#: ui/bottom_bar.slint:123
+msgid "Seek"
+msgstr "Avançar/retroceder"
+
+#: ui/bottom_bar.slint:265
+msgid "Silence"
+msgstr "Silêncio"
+
+#: ui/bottom_bar.slint:312 ui/bottom_bar.slint:759 ui/bottom_bar.slint:785
+msgid "Volume"
+msgstr "Volume"
+
+#: ui/bottom_bar.slint:437 ui/bottom_bar.slint:737 ui/bottom_bar.slint:760
+#: ui/bottom_bar.slint:437 ui/bottom_bar.slint:737 ui/bottom_bar.slint:760 ui/pages/settings/playback.slint:137
+msgid "{} %"
+msgstr "{} %"
+
+#: ui/bottom_bar.slint:461
+msgid "Hides the lyrics, back to the cover"
+msgstr "Oculta a letra e volta para a capa"
+
+#: ui/bottom_bar.slint:461
+msgid "Shows the lyrics on Now playing"
+msgstr "Mostra a letra em Tocando agora"
+
+#: ui/bottom_bar.slint:473
+msgid "Hide lyrics"
+msgstr "Ocultar letra"
+
+#: ui/bottom_bar.slint:473 ui/pages/now_playing.slint:366
+msgid "No lyrics"
+msgstr "Sem letra"
+
+#: ui/bottom_bar.slint:473 ui/pages/now_playing.slint:366
+msgid "Retry lyrics"
+msgstr "Tentar letra novamente"
+
+#: ui/bottom_bar.slint:474
+msgid "Ctrl+L"
+msgstr "Ctrl+L"
+
+#: ui/bottom_bar.slint:491 ui/bottom_bar.slint:501
+msgid "Mini player"
+msgstr "Mini player"
+
+#: ui/bottom_bar.slint:493
+msgid "Opens or closes the mini player"
+msgstr "Abre ou fecha o mini player"
+
+#: ui/bottom_bar.slint:502
+msgid "Ctrl+M"
+msgstr "Ctrl+M"
+
+#. Its shortcut, in both windows.
+#: ui/bottom_bar.slint:519 ui/parts/buttons.slint:25 ui/shortcuts.slint:42
+msgid "Space"
+msgstr "Espaço"
+
+#: ui/bottom_bar.slint:578
+msgid "Playback speed, {}"
+msgstr "Velocidade de reprodução, {}"
+
+#: ui/bottom_bar.slint:724 ui/bottom_bar.slint:1487
+msgid "Mute"
+msgstr "Silenciar"
+
+#: ui/bottom_bar.slint:724 ui/bottom_bar.slint:1487
+msgid "Unmute"
+msgstr "Ativar som"
+
+#: ui/bottom_bar.slint:786
+msgid "↑ ↓"
+msgstr "↑ ↓"
+
+#: ui/bottom_bar.slint:1158 ui/pages/home/hero.slint:813
+msgid "Now playing: {}"
+msgstr "Tocando agora: {}"
+
+#: ui/bottom_bar.slint:1242 ui/queue_panel.slint:276
+msgid "Shuffle on"
+msgstr "Ordem aleatória ativada"
+
+#: ui/bottom_bar.slint:1242 ui/queue_panel.slint:276
+msgid "Shuffle off"
+msgstr "Ordem aleatória desativada"
+
+#: ui/bottom_bar.slint:1244
+msgid "Ctrl+S"
+msgstr "Ctrl+S"
+
+#: ui/bottom_bar.slint:1258 ui/queue_panel.slint:284
+msgid "Repeat one"
+msgstr "Repetir uma"
+
+#: ui/bottom_bar.slint:1258 ui/queue_panel.slint:284
+msgid "Repeat all"
+msgstr "Repetir tudo"
+
+#: ui/bottom_bar.slint:1258 ui/queue_panel.slint:284
+msgid "Repeat off"
+msgstr "Repetição desativada"
+
+#: ui/bottom_bar.slint:1260
+msgid "Ctrl+R"
+msgstr "Ctrl+R"
+
+#: ui/bottom_bar.slint:1287
+msgid "Ctrl+←"
+msgstr "Ctrl+←"
+
+#: ui/bottom_bar.slint:1301
+msgid "Ctrl+→"
+msgstr "Ctrl+→"
+
+#: ui/bottom_bar.slint:1516 ui/pages/home/hero.slint:1126
+#: ui/bottom_bar.slint:1516 ui/pages/home/hero.slint:1126 ui/pages/now_playing.slint:182
+msgid "Up next"
+msgstr "A seguir"
+
+#: ui/bottom_bar.slint:1521
+msgid "Shuffle or repeat is on"
+msgstr "Ordem aleatória ou repetição ativada"
+
+#: ui/close_dialog.slint:176 ui/close_dialog.slint:193
+msgid "Close featherplay?"
+msgstr "Fechar o featherplay?"
+
+#: ui/close_dialog.slint:199
+msgid "Choose what the close button does. Your choice becomes the default; you can change it later in Settings → Window."
+msgstr "Escolha o que o botão fechar faz. Sua escolha se torna o padrão; você pode alterá-la depois em Configurações → Janela."
+
+#: ui/close_dialog.slint:200
+msgid "Choose what the close button does this time. featherplay will ask again next time."
+msgstr "Escolha o que o botão fechar faz desta vez. O featherplay perguntará novamente na próxima vez."
+
+#: ui/close_dialog.slint:205
+msgid "Remember my choice"
+msgstr "Lembrar minha escolha"
+
+#: ui/desktop_lyrics.slint:198
+msgid "featherplay desktop lyrics"
+msgstr "Letras flutuantes do featherplay"
+
+#: ui/desktop_lyrics.slint:291
+msgid "A−"
+msgstr "A−"
+
+#: ui/desktop_lyrics.slint:292
+msgid "Smaller"
+msgstr "Menor"
+
+#: ui/desktop_lyrics.slint:298
+msgid "A+"
+msgstr "A+"
+
+#: ui/desktop_lyrics.slint:299
+msgid "Larger"
+msgstr "Maior"
+
+#: ui/desktop_lyrics.slint:315
+msgid "Lock: let clicks through"
+msgstr "Travar: deixar os cliques passarem"
+
+#: ui/desktop_lyrics.slint:322 ui/mini_player.slint:214
+msgid "Open featherplay"
+msgstr "Abrir featherplay"
+
+#: ui/desktop_lyrics.slint:328
+msgid "Turn off desktop lyrics"
+msgstr "Desativar letras flutuantes"
+
+#: ui/item_menu_layer.slint:69 ui/playlist_menu_layer.slint:99
+msgid "Artist menu"
+msgstr "Menu do artista"
+
+#: ui/item_menu_layer.slint:69 ui/playlist_menu_layer.slint:99
+msgid "Playlist menu"
+msgstr "Menu da playlist"
+
+#: ui/item_menu_layer.slint:152 ui/pages/content.slint:578
+#: ui/item_menu_layer.slint:152 ui/pages/content.slint:578
+msgid "Shuffle"
+msgstr "Ordem aleatória"
+
+#: ui/item_menu_layer.slint:163 ui/playlist_menu_layer.slint:217
+#: ui/item_menu_layer.slint:163 ui/playlist_menu_layer.slint:217 ui/song_menu.slint:274
+msgid "Play next"
+msgstr "Tocar em seguida"
+
+#: ui/item_menu_layer.slint:174 ui/playlist_menu_layer.slint:228
+#: ui/item_menu_layer.slint:174 ui/playlist_menu_layer.slint:228
+msgid "Add to queue"
+msgstr "Adicionar à fila"
+
+#: ui/item_menu_layer.slint:200
+msgid "Move left"
+msgstr "Mover para a esquerda"
+
+#: ui/item_menu_layer.slint:211
+msgid "Move right"
+msgstr "Mover para a direita"
+
+#: ui/item_menu_layer.slint:222
+msgid "Remove from Shortcuts"
+msgstr "Remover dos Atalhos"
+
+#. A dialog's title: Last.fm refused featherplay's built-in API key.
+#: ui/lastfm_note.slint:23
+msgid "Last.fm isn't taking scrobbles"
+msgstr ""
+
+#: ui/lastfm_note.slint:24
+msgid "Last.fm refused featherplay's key, so your scrobbles are kept here for now."
+msgstr ""
+
+#. Opens Last.fm's API settings, to enter the user's own key.
+#: ui/lastfm_note.slint:26
+msgid "Add my key"
+msgstr ""
+
+#: ui/lastfm_note.slint:27
+msgid "Use ListenBrainz"
+msgstr ""
+
+#: ui/lastfm_note.slint:45
+msgid "You can add your own API key in Last.fm's settings, or send them to ListenBrainz."
+msgstr ""
+
+#: ui/lyrics_menu.slint:312 ui/lyrics_menu.slint:872 ui/lyrics_menu.slint:901
+msgid "Lyrics menu"
+msgstr "Menu de letras"
+
+#: ui/lyrics_menu.slint:368
+msgid "Timing"
+msgstr "Sincronização"
+
+#: ui/lyrics_menu.slint:371
+msgid "Lines early or late? Move them."
+msgstr "Linhas adiantadas ou atrasadas? Ajuste-as."
+
+#: ui/lyrics_menu.slint:380
+msgid "For this song ·"
+msgstr "Nesta música ·"
+
+#: ui/lyrics_menu.slint:386 ui/lyrics_menu.slint:917
+#: ui/lyrics_menu.slint:386 ui/lyrics_menu.slint:917 ui/pages/settings/quick_key.slint:257
+msgid "Reset"
+msgstr "Redefinir"
+
+#: ui/lyrics_menu.slint:398
+msgid "Lines half a second sooner"
+msgstr "Linhas meio segundo antes"
+
+#: ui/lyrics_menu.slint:411
+msgid "Lines half a second later"
+msgstr "Linhas meio segundo depois"
+
+#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1393
+msgid "Exit immersive mode"
+msgstr "Sair do modo imersivo"
+
+#: ui/lyrics_menu.slint:422 ui/pages/now_playing.slint:1393
+msgid "Immersive mode"
+msgstr "Modo imersivo"
+
+#: ui/lyrics_menu.slint:423
+msgid "Full screen, just the song and lyrics"
+msgstr "Tela cheia, apenas a música e a letra"
+
+#: ui/lyrics_menu.slint:432
+msgid "Each word lights up as it's sung"
+msgstr "Cada palavra acende conforme é cantada"
+
+#: ui/lyrics_menu.slint:443
+msgid "Soft glow on sung words and blurred background lines"
+msgstr ""
+
+#: ui/lyrics_menu.slint:454
+msgid "The line being sung, over other apps"
+msgstr "A linha sendo cantada, sobre outros apps"
+
+#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:923
+#: ui/lyrics_menu.slint:479 ui/pages/lyrics.slint:923
+msgid "Choose other lyrics…"
+msgstr "Escolher outra letra…"
+
+#: ui/lyrics_menu.slint:480
+msgid "If these are for another song"
+msgstr "Se esta letra for de outra música"
+
+#: ui/lyrics_menu.slint:549 ui/lyrics_menu.slint:632
+msgid "In use"
+msgstr "Em uso"
+
+#: ui/lyrics_menu.slint:600
+msgid "Synced"
+msgstr "Sincronizada"
+
+#: ui/lyrics_menu.slint:600
+msgid "Plain"
+msgstr "Simples"
+
+#: ui/lyrics_menu.slint:680
+msgid "Search LRCLIB"
+msgstr "Pesquisar no LRCLIB"
+
+#: ui/lyrics_menu.slint:736 ui/lyrics_menu.slint:753
+msgid "Choose other lyrics"
+msgstr "Escolher outra letra"
+
+#: ui/lyrics_menu.slint:758
+msgid "Matches from LRCLIB. This song is {} long. What you pick is kept for this song."
+msgstr "Resultados do LRCLIB. Esta música dura {}. Sua escolha fica salva para esta música."
+
+#: ui/lyrics_menu.slint:759
+msgid "Matches from LRCLIB. What you pick is kept for this song."
+msgstr "Resultados do LRCLIB. Sua escolha fica salva para esta música."
+
+#: ui/lyrics_menu.slint:820
+msgid "LRCLIB isn't answering. Try again later."
+msgstr "O LRCLIB não está respondendo. Tente novamente mais tarde."
+
+#: ui/lyrics_menu.slint:820
+msgid "No matches on LRCLIB. Try other words."
+msgstr "Nenhum resultado no LRCLIB. Tente outras palavras."
+
+#: ui/lyrics_menu.slint:832
+msgid "Back to the automatic match"
+msgstr "Voltar para a correspondência automática"
+
+#: ui/lyrics_menu.slint:832
+msgid "None of these: no lyrics for this song"
+msgstr "Nenhuma destas: sem letra para esta música"
+
+#: ui/lyrics_menu.slint:845 ui/mini_player.slint:228 ui/top_bar.slint:980
+msgid "Close"
+msgstr "Fechar"
+
+#: ui/lyrics_menu.slint:902
+msgid "· Text size, timing, other lyrics"
+msgstr "· Tamanho do texto, sincronização, outra letra"
+
+#: ui/lyrics_menu.slint:915
+msgid "Reset lyrics settings?"
+msgstr "Redefinir configurações de letras?"
+
+#: ui/lyrics_menu.slint:916
+msgid "Text size, the desktop lyrics' size and place, and the timing and lyrics you chose for songs go back to how they were."
+msgstr "O tamanho do texto, o tamanho e a posição das letras flutuantes, além da sincronização e das letras escolhidas para músicas, voltam ao padrão."
+
+#: ui/mini_player.slint:63
+msgid "featherplay mini player"
+msgstr "Mini player do featherplay"
+
+#: ui/mini_player.slint:197
+msgid "Keep on top"
+msgstr "Manter no topo"
+
+#: ui/mini_player.slint:198
+msgid "Keeps the mini player open and above other windows"
+msgstr "Mantém o mini player aberto e acima de outras janelas"
+
+#: ui/mini_player.slint:268 ui/not_for_me.slint:33 ui/pages/content.slint:383
+#: ui/mini_player.slint:268 ui/not_for_me.slint:33 ui/pages/content.slint:383 ui/parts/rows.slint:229 ui/song_menu.slint:294
+msgid "Remove like"
+msgstr "Remover curtida"
+
+#: ui/mini_player.slint:311 ui/not_for_me.slint:77
+msgid "Remove dislike"
+msgstr "Remover marcação de não curtida"
+
+#: ui/mini_player.slint:312 ui/not_for_me.slint:78
+msgid "Tells YouTube Music you no longer dislike the song"
+msgstr "Informa ao YouTube Music que você não marca mais a música como não curtida"
+
+#: ui/mini_player.slint:312 ui/not_for_me.slint:78
+msgid "Skips the song and tells YouTube Music you dislike it"
+msgstr "Pula a música e informa ao YouTube Music que você não a curtiu"
+
+#. What it does rather than a shortcut (it has none), set off by a dot.
+#: ui/not_for_me.slint:91
+msgid "· Back to no rating"
+msgstr "· Voltar para sem avaliação"
+
+#. What it does rather than a shortcut (it has none), set off by a dot.
+#: ui/not_for_me.slint:91
+msgid "· Dislike and skip"
+msgstr "· Não curtir e pular"
+
+#: ui/pages/about.slint:109
+msgid "Update with Scoop:"
+msgstr "Atualizar com o Scoop:"
+
+#: ui/pages/about.slint:141
+msgid "Downloading the update…"
+msgstr "Baixando a atualização…"
+
+#: ui/pages/about.slint:142
+msgid "You have {}. The update is downloaded and installs when featherplay restarts."
+msgstr "Você tem a {}. A atualização foi baixada e será instalada quando o featherplay reiniciar."
+
+#: ui/pages/about.slint:143
+msgid "The download didn't finish. You have {}."
+msgstr "O download não foi concluído. Você tem a {}."
+
+#: ui/pages/about.slint:144
+msgid "It can't be installed from here. You have {}."
+msgstr "Não é possível instalar por aqui. Você tem a {}."
+
+#: ui/pages/about.slint:145
+msgid "You still have {}. The log folder has the details."
+msgstr "Você ainda tem a {}. A pasta de logs contém os detalhes."
+
+#: ui/pages/about.slint:146
+msgid "Starting the update…"
+msgstr "Iniciando a atualização…"
+
+#: ui/pages/about.slint:147
+msgid "This update couldn't be verified. Download it from featherplay.candygoogy.dev."
+msgstr "Não foi possível verificar esta atualização. Baixe-a em featherplay.candygoogy.dev."
+
+#: ui/pages/about.slint:148
+msgid "You have {}."
+msgstr "Você tem a {}."
+
+#: ui/pages/about.slint:152
+msgid "Copy command"
+msgstr "Copiar comando"
+
+#: ui/pages/about.slint:154
+msgid "Get it on GitHub"
+msgstr "Baixar no GitHub"
+
+#: ui/pages/about.slint:155 ui/pages/about.slint:361
+msgid "Open log folder"
+msgstr "Abrir pasta de logs"
+
+#: ui/pages/about.slint:156
+msgid "What's new"
+msgstr "Novidades"
+
+#: ui/pages/about.slint:236
+msgid "Version {}"
+msgstr "Versão {}"
+
+#: ui/pages/about.slint:246
+msgid "Checking for updates"
+msgstr "Verificando atualizações"
+
+#: ui/pages/about.slint:314
+msgid "Hide the licence of {}"
+msgstr "Ocultar a licença de {}"
+
+#: ui/pages/about.slint:314
+msgid "Show the licence of {}"
+msgstr "Mostrar a licença de {}"
+
+#: ui/pages/about.slint:322
+msgid "Hide licence"
+msgstr "Ocultar licença"
+
+#: ui/pages/about.slint:322
+msgid "Show licence"
+msgstr "Mostrar licença"
+
+#: ui/pages/about.slint:419
+msgid "A fast, lightweight desktop player for YouTube Music."
+msgstr "Um player de desktop rápido e leve para o YouTube Music."
+
+#: ui/pages/about.slint:427
+msgid "featherplay is not affiliated with Google or YouTube."
+msgstr "O featherplay não é afiliado ao Google nem ao YouTube."
+
+#: ui/pages/about.slint:437
+msgid "Logs and bug reports"
+msgstr "Logs e relatórios de erro"
+
+#: ui/pages/about.slint:440
+msgid "If something goes wrong, the log folder holds what featherplay noted, with a crash file for each crash. Copy diagnostics puts the versions, which services are on and the last playback errors on the clipboard, for a bug report. Neither names your account."
+msgstr "Se algo der errado, a pasta de logs guarda o que o featherplay registrou, com um arquivo para cada falha. Copiar diagnóstico coloca na área de transferência as versões, os serviços ativos e os últimos erros de reprodução para relatórios de bug. Nenhum deles identifica sua conta."
+
+#: ui/pages/about.slint:459
+msgid "Licences"
+msgstr "Licenças"
+
+#: ui/pages/about.slint:469
+msgid "SIL Open Font License 1.1. The heading face, embedded."
+msgstr "SIL Open Font License 1.1. A fonte dos títulos, incorporada."
+
+#: ui/pages/album.slint:103
+msgid "This album has no tracks to play"
+msgstr "Este álbum não tem faixas para reproduzir"
+
+#: ui/pages/album.slint:104
+msgid "They may not be available where you are."
+msgstr "Elas podem não estar disponíveis na sua região."
+
+#: ui/pages/artist.slint:66 ui/parts/cards.slint:216
+msgid "Show all"
+msgstr "Mostrar tudo"
+
+#: ui/pages/artist.slint:177 ui/pages/artist.slint:307
+msgid "Radio"
+msgstr "Rádio"
+
+#: ui/pages/artist.slint:187 ui/pages/content.slint:394
+#: ui/pages/artist.slint:187 ui/pages/content.slint:394 ui/pages/now_playing.slint:1236
+#: ui/pages/artist.slint:187 ui/pages/content.slint:394 ui/pages/now_playing.slint:1236 ui/parts/rows.slint:89 ui/parts/rows.slint:242
+msgid "More"
+msgstr "Mais"
+
+#: ui/pages/artist.slint:320 ui/pages/stats.slint:736
+msgid "Top songs"
+msgstr "Principais músicas"
+
+#: ui/pages/artist.slint:416
+msgid "Featured on"
+msgstr "Participações"
+
+#: ui/pages/artist.slint:438
+msgid "Fans might also like"
+msgstr "Os fãs também podem gostar"
+
+#: ui/pages/content.slint:75
+msgid "This didn’t load. {}"
+msgstr "Não foi possível carregar isto. {}"
+
+#: ui/pages/content.slint:88
+msgid "This didn’t load"
+msgstr "Não foi possível carregar isto"
+
+#: ui/pages/content.slint:239 ui/pages/history.slint:74
+msgid "Go to Explore"
+msgstr "Ir para Explorar"
+
+#: ui/pages/content.slint:320 ui/pages/content.slint:415
+#: ui/pages/content.slint:320 ui/pages/content.slint:415 ui/parts/rows.slint:112 ui/parts/rows.slint:181
+#: ui/pages/content.slint:320 ui/pages/content.slint:415 ui/parts/rows.slint:112 ui/parts/rows.slint:181
+msgid "YouTube won't play this song in featherplay right now"
+msgstr "O YouTube não reproduzirá esta música no featherplay no momento"
+
+#: ui/pages/content/skeletons.slint:38
+msgid "Loading"
+msgstr "Carregando"
+
+#: ui/pages/discography.slint:85 ui/pages/discography.slint:100
+msgid "Sort by"
+msgstr "Ordenar por"
+
+#: ui/pages/discography.slint:218
+msgid "No albums yet"
+msgstr "Nenhum álbum ainda"
+
+#: ui/pages/discography.slint:218
+msgid "No singles or EPs yet"
+msgstr "Nenhum single ou EP ainda"
+
+#: ui/pages/discography.slint:219
+msgid "Back to {}"
+msgstr "Voltar para {}"
+
+#: ui/pages/explore.slint:199
+msgid "Country, {}"
+msgstr "País, {}"
+
+#: ui/pages/explore.slint:254
+msgid "Countries"
+msgstr "Países"
+
+#: ui/pages/explore.slint:307
+msgid "{0}. {1}, up"
+msgstr "{0}. {1}, subiu"
+
+#: ui/pages/explore.slint:308
+msgid "{0}. {1}, down"
+msgstr "{0}. {1}, desceu"
+
+#: ui/pages/explore.slint:403 ui/pages/stats.slint:765
+msgid "Top artists"
+msgstr "Principais artistas"
+
+#: ui/pages/explore.slint:459 ui/sidebar.slint:421
+msgid "Explore"
+msgstr "Explorar"
+
+#: ui/pages/explore.slint:465
+msgid "New releases"
+msgstr "Novos lançamentos"
+
+#: ui/pages/explore.slint:465
+msgid "Charts"
+msgstr "Em alta"
+
+#: ui/pages/explore.slint:465
+msgid "Moods & genres"
+msgstr "Momentos e gêneros"
+
+#: ui/pages/explore.slint:496
+msgid "No new releases right now"
+msgstr "Nenhum lançamento novo no momento"
+
+#: ui/pages/explore.slint:496
+msgid "No charts for this country"
+msgstr "Nenhuma parada disponível para este país"
+
+#: ui/pages/explore.slint:496
+msgid "No moods or genres right now"
+msgstr "Nenhum momento ou gênero no momento"
+
+#: ui/pages/explore.slint:497
+msgid "Pick another country, or try again later."
+msgstr "Escolha outro país ou tente novamente mais tarde."
+
+#: ui/pages/explore.slint:497
+msgid "Try again in a little while."
+msgstr "Tente novamente em alguns instantes."
+
+#: ui/pages/explore.slint:613
+msgid "No playlists here yet"
+msgstr "Nenhuma playlist aqui ainda"
+
+#: ui/pages/explore.slint:614
+msgid "Pick another mood or genre in Explore."
+msgstr "Escolha outro momento ou gênero em Explorar."
+
+#: ui/pages/explore.slint:615
+msgid "Back to Explore"
+msgstr "Voltar para Explorar"
+
+#: ui/pages/history.slint:46
+msgid "Sign in to see your history"
+msgstr "Faça login para ver seu histórico"
+
+#: ui/pages/history.slint:47
+msgid "Your account keeps the songs you play, on every device."
+msgstr "Sua conta salva as músicas que você ouve em todos os dispositivos."
+
+#: ui/pages/history.slint:72
+msgid "Songs you play show up here"
+msgstr "As músicas que você ouvir aparecem aqui"
+
+#: ui/pages/history.slint:73
+msgid "Plays on your other devices count too."
+msgstr "As reproduções nos seus outros dispositivos também contam."
+
+#: ui/pages/home.slint:421 ui/parts/covers.slint:276 ui/parts/rows.slint:205
+msgid "Pause {}"
+msgstr "Pausar {}"
+
+#: ui/pages/home.slint:421
+msgid "Shuffle Liked songs"
+msgstr "Músicas curtidas em ordem aleatória"
+
+#: ui/pages/home.slint:421 ui/parts/cards.slint:139 ui/parts/covers.slint:276
+#: ui/pages/home.slint:421 ui/parts/cards.slint:139 ui/parts/covers.slint:276
+msgid "Play {}"
+msgstr "Reproduzir {}"
+
+#: ui/pages/home.slint:574 ui/pages/home/more_menu.slint:178
+msgid "Pinned"
+msgstr "Fixados"
+
+#: ui/pages/home.slint:634 ui/pages/home.slint:676
+msgid "{} more"
+msgstr "Mais {}"
+
+#: ui/pages/home.slint:712 ui/pages/home.slint:726
+msgid "Pin what you play most"
+msgstr "Fixe o que você mais ouve"
+
+#: ui/pages/home.slint:713 ui/pages/home.slint:733
+msgid "Right-click a playlist, album or artist"
+msgstr "Clique com o botão direito em uma playlist, álbum ou artista"
+
+#: ui/pages/home.slint:885
+msgid "Loading more of Home"
+msgstr "Carregando mais da Página inicial"
+
+#: ui/pages/home.slint:910 ui/pages/home.slint:915
+msgid "More of Home didn’t load"
+msgstr "Não foi possível carregar mais da Página inicial"
+
+#: ui/pages/home.slint:1016
+msgid "Nothing on Home yet"
+msgstr "Nada na Página inicial ainda"
+
+#: ui/pages/home.slint:1017
+msgid "Home fills in as you listen. Use Search to find something to play."
+msgstr "A Página inicial é preenchida conforme você ouve músicas. Use Pesquisar para encontrar algo para tocar."
+
+#: ui/pages/home/hero.slint:534 ui/pages/home/hero.slint:586
+#: ui/pages/home/hero.slint:534 ui/pages/home/hero.slint:586
+msgid "Resume"
+msgstr "Continuar"
+
+#: ui/pages/home/hero.slint:958
+msgid "A pick from {}"
+msgstr "Uma escolha de {}"
+
+#: ui/pages/home/hero.slint:970
+msgid "From"
+msgstr "De"
+
+#: ui/pages/home/hero.slint:990 ui/pages/home/hero.slint:1089
+#: ui/pages/home/hero.slint:990 ui/pages/home/hero.slint:1089
+msgid "Go to artist"
+msgstr "Ir para o artista"
+
+#: ui/pages/home/hero.slint:990 ui/playlist_menu_layer.slint:202
+msgid "Go to album"
+msgstr "Ir para o álbum"
+
+#: ui/pages/home/hero.slint:990
+msgid "Open playlist"
+msgstr "Abrir playlist"
+
+#: ui/pages/home/hero.slint:1067 ui/song_menu.slint:313 ui/song_menu.slint:370
+msgid "Add to playlist"
+msgstr "Adicionar à playlist"
+
+#: ui/pages/home/hero.slint:1082 ui/playlist_menu_layer.slint:191
+#: ui/pages/home/hero.slint:1082 ui/playlist_menu_layer.slint:191
+msgid "Start radio"
+msgstr "Iniciar rádio"
+
+#: ui/pages/home/hero.slint:1136 ui/pages/home/hero.slint:1190
+#: ui/pages/home/hero.slint:1136 ui/pages/home/hero.slint:1190
+msgid "Show all {}"
+msgstr "Mostrar tudo de {}"
+
+#: ui/pages/home/hero.slint:1211
+msgid "More like this"
+msgstr "Mais como este"
+
+#: ui/pages/home/more_menu.slint:98
+msgid "More shortcuts"
+msgstr "Mais atalhos"
+
+#: ui/pages/library.slint:117 ui/sidebar.slint:408
+msgid "Library"
+msgstr "Biblioteca"
+
+#: ui/pages/library.slint:128 ui/pages/search.slint:60 ui/sidebar.slint:500
+msgid "Playlists"
+msgstr "Playlists"
+
+#: ui/pages/library.slint:139 ui/playlist_menu_layer.slint:342
+#: ui/pages/library.slint:139 ui/playlist_menu_layer.slint:342 ui/sidebar.slint:542
+msgid "New playlist"
+msgstr "Nova playlist"
+
+#: ui/pages/library.slint:151
+msgid "Sign in to see your library"
+msgstr "Faça login para ver sua biblioteca"
+
+#: ui/pages/library.slint:152
+msgid "Your playlists, saved albums and artists come with your account. Search, Explore and radio work without one."
+msgstr "Suas playlists, álbuns salvos e artistas acompanham sua conta. Pesquisar, Explorar e rádio funcionam sem login."
+
+#: ui/pages/library.slint:182 ui/pages/playlist.slint:181
+msgid "Songs you like show up here"
+msgstr "As músicas que você curtir aparecem aqui"
+
+#: ui/pages/library.slint:182 ui/song_menu.slint:419
+msgid "No playlists yet"
+msgstr "Nenhuma playlist ainda"
+
+#: ui/pages/library.slint:182
+msgid "Albums you save show up here"
+msgstr "Os álbuns que você salvar aparecem aqui"
+
+#: ui/pages/library.slint:182
+msgid "Artists you follow show up here"
+msgstr "Os artistas que você seguir aparecem aqui"
+
+#: ui/pages/library.slint:183 ui/pages/playlist.slint:182
+msgid "Like a song with its heart to keep it here."
+msgstr "Curta uma música clicando no coração para mantê-la aqui."
+
+#: ui/pages/library.slint:183
+msgid "Find music on Home or with Search."
+msgstr "Encontre músicas na Página inicial ou com Pesquisar."
+
+#: ui/pages/library.slint:184 ui/pages/playlist.slint:183
+#: ui/pages/library.slint:184 ui/pages/playlist.slint:183
+msgid "Go to Home"
+msgstr "Ir para a Página inicial"
+
+#: ui/pages/lyrics.slint:262
+msgid "Lyrics are unavailable right now"
+msgstr "As letras estão indisponíveis no momento"
+
+#: ui/pages/lyrics.slint:262
+msgid "Couldn't load lyrics"
+msgstr "Não foi possível carregar a letra"
+
+#: ui/pages/lyrics.slint:266
+msgid "LRCLIB isn't answering. featherplay asks again in a minute."
+msgstr "O LRCLIB não está respondendo. O featherplay tentará novamente em um minuto."
+
+#: ui/pages/lyrics.slint:266
+msgid "Check your connection and try again."
+msgstr "Verifique sua conexão e tente novamente."
+
+#: ui/pages/lyrics.slint:267
+msgid "Play a song to see its lyrics here."
+msgstr "Reproduza uma música para ver a letra aqui."
+
+#: ui/pages/lyrics.slint:268
+msgid "You chose no lyrics for this song."
+msgstr "Você optou por não exibir letra para esta música."
+
+#: ui/pages/lyrics.slint:270
+msgid "Searched Lyrictified, Unison, LRCLIB and YouTube Music."
+msgstr "Pesquisado no Lyrictified, Unison, LRCLIB e YouTube Music."
+
+#: ui/pages/lyrics.slint:270
+msgid "Searched Lyrictified, Unison and YouTube Music. LRCLIB is off in Settings."
+msgstr "Pesquisado no Lyrictified, Unison e YouTube Music. O LRCLIB está desativado nas Configurações."
+
+#: ui/pages/lyrics.slint:271
+msgid "Searched LRCLIB and YouTube Music."
+msgstr "Pesquisado no LRCLIB e YouTube Music."
+
+#: ui/pages/lyrics.slint:271
+msgid "Searched YouTube Music. LRCLIB is off in Settings."
+msgstr "Pesquisado no YouTube Music. O LRCLIB está desativado nas Configurações."
+
+#: ui/pages/lyrics.slint:522
+msgid "Plays from this line"
+msgstr "Reproduz a partir desta linha"
+
+#: ui/pages/lyrics.slint:928 ui/pages/lyrics.slint:945
+msgid "Use the automatic match"
+msgstr "Usar a correspondência automática"
+
+#: ui/pages/lyrics.slint:956
+msgid "Search LRCLIB yourself"
+msgstr "Pesquisar no LRCLIB manualmente"
+
+#: ui/pages/lyrics.slint:1241
+msgid "timed by line"
+msgstr "sincronizada por linha"
+
+#: ui/pages/lyrics.slint:1396
+msgid "Synced lyrics are unavailable right now"
+msgstr "Letras sincronizadas indisponíveis no momento"
+
+#: ui/pages/lyrics.slint:1396
+msgid "Not synced to the song"
+msgstr "Não sincronizada com a música"
+
+#: ui/pages/now_playing.slint:182
+msgid "Related"
+msgstr "Relacionadas"
+
+#: ui/pages/now_playing.slint:219
+msgid "Similar to {}"
+msgstr "Semelhante a {}"
+
+#: ui/pages/now_playing.slint:239
+msgid "Nothing related found"
+msgstr "Nada relacionado encontrado"
+
+#: ui/pages/now_playing.slint:558
+msgid "No timing by the word for this song from Lyrictified or Unison, so its lines light up whole."
+msgstr "Não há sincronização por palavra para esta música no Lyrictified ou Unison, então as linhas acendem inteiras."
+
+#: ui/pages/now_playing.slint:564 ui/pages/now_playing.slint:581
+#: ui/pages/now_playing.slint:564 ui/pages/now_playing.slint:581
+msgid "Timed by line"
+msgstr "Sincronizada por linha"
+
+#: ui/pages/now_playing.slint:632
+msgid "Playing from {}"
+msgstr "Tocando de {}"
+
+#: ui/pages/now_playing.slint:643 ui/queue_panel.slint:250
+msgid "Playing from"
+msgstr "Tocando de"
+
+#: ui/pages/now_playing.slint:1052 ui/shortcuts.slint:57 ui/shortcuts.slint:71
+#: ui/pages/now_playing.slint:1052 ui/shortcuts.slint:57 ui/shortcuts.slint:71 ui/top_bar.slint:849
+msgid "Back"
+msgstr "Voltar"
+
+#: ui/pages/now_playing.slint:1372
+msgid "· This song is already in English"
+msgstr "· Esta música já está em inglês"
+
+#: ui/pages/now_playing.slint:1372
+msgid "· An English line under each line"
+msgstr "· Uma linha em inglês abaixo de cada verso"
+
+#: ui/pages/now_playing.slint:1382
+msgid "· The lines in Latin letters"
+msgstr "· As linhas em caracteres latinos"
+
+#: ui/pages/now_playing.slint:1394
+msgid "· Esc"
+msgstr "· Esc"
+
+#: ui/pages/now_playing.slint:1394
+msgid "· Full screen, just the song and lyrics"
+msgstr "· Tela cheia, apenas a música e a letra"
+
+#: ui/pages/playlist.slint:166
+msgid "Sign in to see your liked songs"
+msgstr "Faça login para ver suas músicas curtidas"
+
+#: ui/pages/playlist.slint:167
+msgid "Your account keeps the songs you like, on every device."
+msgstr "Sua conta mantém as músicas que você curtiu em todos os dispositivos."
+
+#: ui/pages/playlist.slint:181
+msgid "This playlist is empty"
+msgstr "Esta playlist está vazia"
+
+#: ui/pages/playlist.slint:182
+msgid "Songs added to it show up here."
+msgstr "As músicas adicionadas a ela aparecem aqui."
+
+#. A link isn't repeated as the title: the field above shows it.
+#: ui/pages/search.slint:44
+msgid "Results for"
+msgstr "Resultados para"
+
+#: ui/pages/search.slint:54
+msgid "Song from a link"
+msgstr "Música de um link"
+
+#: ui/pages/search.slint:54
+msgid "“{}”"
+msgstr "“{}”"
+
+#: ui/pages/search.slint:60
+msgid "Songs"
+msgstr "Músicas"
+
+#: ui/pages/search.slint:90
+msgid "No song at this link"
+msgstr "Nenhuma música neste link"
+
+#: ui/pages/search.slint:91
+msgid "It may be private or removed. Try searching for its title."
+msgstr "Ela pode ser privada ou ter sido removida. Tente pesquisar pelo título."
+
+#: ui/pages/search.slint:91
+msgid "Check the spelling or try another filter."
+msgstr "Verifique a ortografia ou tente outro filtro."
+
+#: ui/pages/settings.slint:415 ui/sidebar.slint:727
+msgid "Settings"
+msgstr "Configurações"
+
+#: ui/pages/settings.slint:423
+msgid "No settings match “{}”"
+msgstr "Nenhuma configuração corresponde a “{}”"
+
+#: ui/pages/settings.slint:424
+msgid "Check the spelling, or try a word for what the setting does."
+msgstr "Verifique a ortografia ou tente uma palavra relacionada ao que a configuração faz."
+
+#: ui/pages/settings.slint:435 ui/pages/settings.slint:524
+msgid "Search music for “{}”"
+msgstr "Pesquisar músicas por “{}”"
+
+#: ui/pages/settings.slint:518
+msgid "Not a setting?"
+msgstr "Não é uma configuração?"
+
+#: ui/pages/settings.slint:559
+msgid "Settings sections"
+msgstr "Seções de configurações"
+
+#: ui/pages/settings.slint:560 ui/pages/settings/window.slint:681
+#: ui/pages/settings.slint:560 ui/pages/settings/window.slint:681
+msgid "Home"
+msgstr "Página inicial"
+
+#: ui/pages/settings.slint:642
+msgid "Last.fm API settings"
+msgstr "Configurações da API do Last.fm"
+
+#. Whose API account is in use, how to make one, and what a new one needs.
+#: ui/pages/settings.slint:644
+msgid "Your own API account is in use."
+msgstr "Sua própria conta de API está em uso."
+
+#: ui/pages/settings.slint:645
+msgid "featherplay's own API account is in use; you can use yours instead."
+msgstr "A conta de API do próprio featherplay está em uso; você pode usar a sua."
+
+#: ui/pages/settings.slint:646
+msgid "This build has no API account of its own, so Last.fm needs yours."
+msgstr "Esta compilação não tem conta de API própria, então o Last.fm precisa da sua."
+
+#: ui/pages/settings.slint:647
+msgid "Create one at last.fm/api/account/create, leaving the callback URL empty. Saving signs you out of Last.fm."
+msgstr "Crie uma em last.fm/api/account/create, deixando a URL de callback em branco. Salvar desconecta você do Last.fm."
+
+#: ui/pages/settings.slint:648
+msgid "Creating a new Last.fm API key needs Last.fm Pro; existing keys keep working."
+msgstr ""
+
+#: ui/pages/settings.slint:650
+msgid "Remove your key"
+msgstr "Remover sua chave"
+
+#: ui/pages/settings.slint:656
+msgid "API key"
+msgstr "API key"
+
+#: ui/pages/settings.slint:657
+msgid "Enter a new key to replace yours"
+msgstr "Insira uma nova chave para substituir a sua"
+
+#: ui/pages/settings.slint:657
+msgid "32 letters and digits"
+msgstr "32 letras e dígitos"
+
+#: ui/pages/settings.slint:662
+msgid "Shared secret"
+msgstr "Shared secret"
+
+#: ui/pages/settings.slint:663
+msgid "Shown below the key on Last.fm"
+msgstr "Exibido abaixo da chave no Last.fm"
+
+#: ui/pages/settings.slint:673
+msgid "ListenBrainz token"
+msgstr "Token do ListenBrainz"
+
+#. Where the token is kept: the same store as the session (`SignInData`).
+#: ui/pages/settings.slint:675
+msgid "Paste the user token from listenbrainz.org/settings. featherplay checks it with ListenBrainz, then keeps it in Windows Credential Manager."
+msgstr "Cole o token de usuário de listenbrainz.org/settings. O featherplay o verifica no ListenBrainz e o salva no Gerenciador de Credenciais do Windows."
+
+#: ui/pages/settings.slint:676
+msgid "Paste the user token from listenbrainz.org/settings. featherplay checks it with ListenBrainz, then keeps it in your keyring."
+msgstr "Cole o token de usuário de listenbrainz.org/settings. O featherplay o verifica no ListenBrainz e o salva no seu keyring."
+
+#: ui/pages/settings.slint:682
+msgid "User token"
+msgstr "Token de usuário"
+
+#: ui/pages/settings.slint:683
+msgid "Paste a new token to replace yours"
+msgstr "Cole um novo token para substituir o seu"
+
+#: ui/pages/settings.slint:683
+msgid "Paste your user token"
+msgstr "Cole seu token de usuário"
+
+#: ui/pages/settings/account.slint:22
+msgid "Sign out? The saved session is deleted; the music keeps playing."
+msgstr "Sair? A sessão salva será excluída; a música continua tocando."
+
+#: ui/pages/settings/account.slint:23
+msgid "Signed in. The session is kept in Windows Credential Manager."
+msgstr "Conectado. A sessão fica salva no Gerenciador de Credenciais do Windows."
+
+#: ui/pages/settings/account.slint:24
+msgid "Signed in. The session is kept in your keyring."
+msgstr "Conectado. A sessão fica salva no seu keyring."
+
+#: ui/pages/settings/account.slint:25
+msgid "Signed in for this run only: no keyring is running to keep the session."
+msgstr "Conectado apenas nesta execução: nenhum keyring está ativo para salvar a sessão."
+
+#. "Change" opens the list of browsers, to sign in with another one.
+#: ui/pages/settings/account.slint:41 ui/pages/settings/dialog.slint:152
+#: ui/pages/settings/account.slint:41 ui/pages/settings/dialog.slint:152 ui/pages/settings/scrobbling.slint:265
+#: ui/pages/settings/account.slint:41 ui/pages/settings/dialog.slint:152 ui/pages/settings/scrobbling.slint:265
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: ui/pages/settings/account.slint:84
+msgid "About"
+msgstr "Sobre"
+
+#. The confirming button names its action ("Rename", "Delete").
+#: ui/pages/settings/dialog.slint:151
+msgid "OK"
+msgstr "OK"
+
+#: ui/pages/settings/discord.slint:50
+msgid "Shorter"
+msgstr "Mais curto"
+
+#: ui/pages/settings/discord.slint:56
+msgid "{n} min"
+msgid_plural "{n} min"
+msgstr[0] "{n} min"
+msgstr[1] "{n} min"
+
+#: ui/pages/settings/discord.slint:64
+msgid "Longer"
+msgstr "Mais longo"
+
+#: ui/pages/settings/discord.slint:103 ui/pages/settings/playback.slint:144
+msgid "Connection"
+msgstr "Conexão"
+
+#: ui/pages/settings/discord.slint:116
+msgid "Connected to Discord."
+msgstr "Conectado ao Discord."
+
+#: ui/pages/settings/discord.slint:117
+msgid "Connecting to Discord…"
+msgstr "Conectando ao Discord…"
+
+#: ui/pages/settings/discord.slint:118
+msgid "Not connected. Discord isn't running; featherplay tries again while music plays."
+msgstr "Não conectado. O Discord não está em execução; o featherplay tentará novamente enquanto houver música tocando."
+
+#: ui/pages/settings/discord.slint:119
+msgid "Not connected. Discord isn't running, or it closed."
+msgstr "Não conectado. O Discord não está em execução ou foi fechado."
+
+#: ui/pages/settings/discord.slint:122 ui/pages/settings/scrobbling.slint:88
+msgid "Connect"
+msgstr "Conectar"
+
+#: ui/pages/settings/discord.slint:157
+msgid "Default (featherplay)"
+msgstr ""
+
+#: ui/pages/settings/discord.slint:166 ui/pages/settings/playback.slint:169
+msgid "Apply"
+msgstr ""
+
+#: ui/pages/settings/discord.slint:167
+msgid "Apply custom app ID"
+msgstr ""
+
+#: ui/pages/settings/discord.slint:177 ui/pages/settings/discord.slint:259
+#: ui/pages/settings/discord.slint:177 ui/pages/settings/discord.slint:259 ui/pages/settings/scrobbling.slint:270
+#: ui/pages/settings/discord.slint:177 ui/pages/settings/discord.slint:259 ui/pages/settings/scrobbling.slint:270
+msgid "Clear"
+msgstr "Limpar"
+
+#: ui/pages/settings/discord.slint:178
+msgid "Clear custom app ID"
+msgstr ""
+
+#: ui/pages/settings/discord.slint:187
+msgid "On your profile"
+msgstr "No seu perfil"
+
+#: ui/pages/settings/discord.slint:245
+msgid "Clearing"
+msgstr "Limpeza"
+
+#: ui/pages/settings/discord_card.slint:156
+msgid "Discord preview"
+msgstr "Prévia do Discord"
+
+#: ui/pages/settings/discord_card.slint:197
+msgid "Your profile picture"
+msgstr "Sua foto de perfil"
+
+#: ui/pages/settings/discord_card.slint:226
+msgid "You"
+msgstr "Você"
+
+#: ui/pages/settings/discord_card.slint:248
+#: ui/pages/settings/discord_card.slint:248
+msgid "Listening to Custom app"
+msgstr ""
+
+#: ui/pages/settings/discord_card.slint:330
+msgid "{} elapsed"
+msgstr "{} decorridos"
+
+#: ui/pages/settings/discord_card.slint:387
+msgid "Discord shows this button to others, not to you."
+msgstr "O Discord mostra este botão para outras pessoas, não para você."
+
+#: ui/pages/settings/discord_card.slint:417
+msgid "Preview · how friends see you"
+msgstr "Prévia · como seus amigos veem você"
+
+#: ui/pages/settings/discord_card.slint:418
+msgid "Preview · This build has no Discord app ID"
+msgstr "Prévia · Esta compilação não tem ID de app do Discord"
+
+#: ui/pages/settings/discord_card.slint:419
+msgid "Preview · Discord status is off"
+msgstr "Prévia · O status no Discord está desativado"
+
+#: ui/pages/settings/discord_card.slint:420
+msgid "Preview · Connecting to Discord…"
+msgstr "Prévia · Conectando ao Discord…"
+
+#: ui/pages/settings/discord_card.slint:421
+msgid "Preview · Not connected to Discord"
+msgstr "Prévia · Não conectado ao Discord"
+
+#: ui/pages/settings/discord_card.slint:423
+msgid "Nothing is playing, so a sample song stands in. Hover an option to see what it changes."
+msgstr "Nada está tocando, então uma música de exemplo é exibida. Passe o cursor sobre uma opção para ver o que ela muda."
+
+#: ui/pages/settings/discord_card.slint:424
+msgid "Hover an option to see what it changes."
+msgstr "Passe o cursor sobre uma opção para ver o que ela muda."
+
+#: ui/pages/settings/equalizer.slint:59
+msgid "{} dB"
+msgstr "{} dB"
+
+#: ui/pages/settings/equalizer.slint:180
+msgid "60 Hz"
+msgstr "60 Hz"
+
+#: ui/pages/settings/equalizer.slint:180
+msgid "250 Hz"
+msgstr "250 Hz"
+
+#: ui/pages/settings/equalizer.slint:180
+msgid "1 kHz"
+msgstr "1 kHz"
+
+#: ui/pages/settings/equalizer.slint:180
+msgid "4 kHz"
+msgstr "4 kHz"
+
+#: ui/pages/settings/equalizer.slint:180
+msgid "12 kHz"
+msgstr "12 kHz"
+
+#: ui/pages/settings/equalizer.slint:250
+msgid "Drag a band to change it. Boosts turn the overall level down a little, so nothing distorts."
+msgstr "Arraste uma faixa para ajustá-la. Aumentos reduzem um pouco o nível geral para evitar distorções."
+
+#: ui/pages/settings/equalizer.slint:268 ui/pages/settings/shortcuts.slint:283
+msgid "Done"
+msgstr "Concluído"
+
+#: ui/pages/settings/local_api.slint:19
+msgid "On at http://127.0.0.1:{}. Only apps on this PC that have the token can use it."
+msgstr "Ativo em http://127.0.0.1:{}. Apenas apps neste PC que tenham o token podem usá-lo."
+
+#: ui/pages/settings/local_api.slint:20 ui/pages/settings/local_api.slint:81
+msgid "Starting…"
+msgstr "Iniciando…"
+
+#: ui/pages/settings/local_api.slint:45
+msgid "Local API port"
+msgstr "Porta da API local"
+
+#: ui/pages/settings/local_api.slint:59
+msgid "Token, hidden"
+msgstr "Token oculto"
+
+#: ui/pages/settings/local_api.slint:63 ui/pages/settings/quick_key.slint:341
+#: ui/pages/settings/local_api.slint:63 ui/pages/settings/quick_key.slint:341
+msgid "Copy"
+msgstr "Copiar"
+
+#: ui/pages/settings/local_api.slint:69
+msgid "Regenerate"
+msgstr "Gerar novo"
+
+#: ui/pages/settings/local_api.slint:80
+msgid "On at http://127.0.0.1:9863. It needs no token: any app on this PC can see it, but no website other than Amuse's."
+msgstr "Ativo em http://127.0.0.1:9863. Não exige token: qualquer app neste PC pode ver, mas nenhum site além do Amuse."
+
+#: ui/pages/settings/lyrics.slint:16
+msgid "Finding lyrics"
+msgstr "Busca de letras"
+
+#: ui/pages/settings/lyrics.slint:46
+msgid "Translation"
+msgstr "Tradução"
+
+#: ui/pages/settings/lyrics.slint:69
+msgid "On screen"
+msgstr "Na tela"
+
+#: ui/pages/settings/lyrics.slint:86
+msgid "Off for now: a contrast theme is on in Windows."
+msgstr ""
+
+#: ui/pages/settings/lyrics.slint:88
+msgid "Off for now: needs graphics card drawing."
+msgstr ""
+
+#. "Change" opens the list of browsers, to sign in with another one.
+#: ui/pages/settings/lyrics.slint:110 ui/pages/settings/quick_key.slint:306
+#: ui/pages/settings/lyrics.slint:110 ui/pages/settings/quick_key.slint:306 ui/pages/sign_in.slint:223
+#: ui/pages/settings/lyrics.slint:110 ui/pages/settings/quick_key.slint:306 ui/pages/sign_in.slint:223
+msgid "Why?"
+msgstr "Por quê?"
+
+#: ui/pages/settings/lyrics.slint:135
+msgid "Wayland leaves where windows sit, and what stays on top, to your desktop, so featherplay can't keep a strip above other apps, put it in one place or let clicks through it. In an X11 session it works."
+msgstr "O Wayland deixa o posicionamento e a sobreposição de janelas a cargo do ambiente de trabalho, então o featherplay não consegue manter uma faixa acima de outros apps, fixá-la em um local ou deixar cliques passarem por ela. Funciona em uma sessão X11."
+
+#: ui/pages/settings/lyrics.slint:151
+msgid "Reset lyrics settings"
+msgstr "Redefinir configurações de letras"
+
+#: ui/pages/settings/playback.slint:12
+msgid "What plays"
+msgstr "O que toca"
+
+#: ui/pages/settings/playback.slint:52
+msgid "Between songs"
+msgstr "Entre músicas"
+
+#: ui/pages/settings/playback.slint:70 ui/pages/settings/playback.slint:111
+msgid "{} s"
+msgstr "{} s"
+
+#: ui/pages/settings/playback.slint:119
+msgid "Speed and volume"
+msgstr "Velocidade e volume"
+
+#: ui/pages/settings/playback.slint:160
+msgid "System proxy"
+msgstr ""
+
+#: ui/pages/settings/playback.slint:170
+msgid "Apply proxy"
+msgstr ""
+
+#: ui/pages/settings/playback.slint:181
+msgid "Clear proxy"
+msgstr ""
+
+#: ui/pages/settings/playback.slint:200
+msgid "Proxy username"
+msgstr ""
+
+#: ui/pages/settings/playback.slint:201
+msgid "Username"
+msgstr ""
+
+#: ui/pages/settings/playback.slint:218
+msgid "Proxy password"
+msgstr ""
+
+#: ui/pages/settings/playback.slint:219
+msgid "Saved"
+msgstr ""
+
+#: ui/pages/settings/playback.slint:219
+msgid "Password"
+msgstr ""
+
+#: ui/pages/settings/playback.slint:233
+msgid "Save"
+msgstr ""
+
+#: ui/pages/settings/playback.slint:234
+msgid "Save proxy credentials"
+msgstr ""
+
+#: ui/pages/settings/playback.slint:250 ui/pages/settings/scrobbling.slint:165
+msgid "Remove"
+msgstr "Remover"
+
+#: ui/pages/settings/playback.slint:251
+msgid "Remove proxy credentials"
+msgstr ""
+
+#: ui/pages/settings/quick_key.slint:79
+msgid "Quick search shortcut"
+msgstr "Atalho da pesquisa rápida"
+
+#: ui/pages/settings/quick_key.slint:80 ui/pages/settings/quick_key.slint:266
+msgid "Press the new keys. Esc cancels."
+msgstr "Pressione as novas teclas. Esc cancela."
+
+#: ui/pages/settings/quick_key.slint:192 ui/shortcuts.slint:43
+#: ui/pages/settings/quick_key.slint:192 ui/shortcuts.slint:43 ui/shortcuts.slint:45 ui/shortcuts.slint:46
+#: ui/pages/settings/quick_key.slint:192 ui/shortcuts.slint:43 ui/shortcuts.slint:45 ui/shortcuts.slint:46 ui/shortcuts.slint:53 ui/shortcuts.slint:54
+#: ui/pages/settings/quick_key.slint:192 ui/shortcuts.slint:43 ui/shortcuts.slint:45 ui/shortcuts.slint:46 ui/shortcuts.slint:53 ui/shortcuts.slint:54 ui/shortcuts.slint:56 ui/shortcuts.slint:59
+#: ui/pages/settings/quick_key.slint:192 ui/shortcuts.slint:43 ui/shortcuts.slint:45 ui/shortcuts.slint:46 ui/shortcuts.slint:53 ui/shortcuts.slint:54 ui/shortcuts.slint:56 ui/shortcuts.slint:59 ui/shortcuts.slint:63 ui/shortcuts.slint:65
+#: ui/pages/settings/quick_key.slint:192 ui/shortcuts.slint:43 ui/shortcuts.slint:45 ui/shortcuts.slint:46 ui/shortcuts.slint:53 ui/shortcuts.slint:54 ui/shortcuts.slint:56 ui/shortcuts.slint:59 ui/shortcuts.slint:63 ui/shortcuts.slint:65 ui/shortcuts.slint:67 ui/shortcuts.slint:68
+#: ui/pages/settings/quick_key.slint:192 ui/shortcuts.slint:43 ui/shortcuts.slint:45 ui/shortcuts.slint:46 ui/shortcuts.slint:53 ui/shortcuts.slint:54 ui/shortcuts.slint:56 ui/shortcuts.slint:59 ui/shortcuts.slint:63 ui/shortcuts.slint:65 ui/shortcuts.slint:67 ui/shortcuts.slint:68 ui/shortcuts.slint:70 ui/shortcuts.slint:73
+#: ui/pages/settings/quick_key.slint:192 ui/shortcuts.slint:43 ui/shortcuts.slint:45 ui/shortcuts.slint:46 ui/shortcuts.slint:53 ui/shortcuts.slint:54 ui/shortcuts.slint:56 ui/shortcuts.slint:59 ui/shortcuts.slint:63 ui/shortcuts.slint:65 ui/shortcuts.slint:67 ui/shortcuts.slint:68 ui/shortcuts.slint:70 ui/shortcuts.slint:73 ui/shortcuts.slint:77 ui/top_bar.slint:598
+msgid "Ctrl"
+msgstr "Ctrl"
+
+#: ui/pages/settings/quick_key.slint:198 ui/shortcuts.slint:57
+#: ui/pages/settings/quick_key.slint:198 ui/shortcuts.slint:57 ui/shortcuts.slint:61 ui/shortcuts.slint:71
+#: ui/pages/settings/quick_key.slint:198 ui/shortcuts.slint:57 ui/shortcuts.slint:61 ui/shortcuts.slint:71 ui/shortcuts.slint:75
+msgid "Alt"
+msgstr "Alt"
+
+#: ui/pages/settings/quick_key.slint:204 ui/shortcuts.slint:55
+#: ui/pages/settings/quick_key.slint:204 ui/shortcuts.slint:55
+msgid "Shift"
+msgstr "Shift"
+
+#: ui/pages/settings/quick_key.slint:210
+msgid "Win"
+msgstr "Win"
+
+#: ui/pages/settings/quick_key.slint:210
+msgid "Super"
+msgstr "Super"
+
+#: ui/pages/settings/quick_key.slint:214
+msgid "+ a key…"
+msgstr "+ uma tecla…"
+
+#: ui/pages/settings/quick_key.slint:249
+msgid "Shortcut"
+msgstr "Atalho"
+
+#: ui/pages/settings/quick_key.slint:318
+msgid "Wayland doesn't let apps hear keys pressed in other apps. Add a shortcut in your desktop's keyboard settings instead, with this command:"
+msgstr "O Wayland não permite que apps capturem teclas pressionadas em outros programas. Adicione um atalho nas configurações de teclado do seu sistema com este comando:"
+
+#: ui/pages/settings/scrobbling.slint:22
+msgid "What's sent"
+msgstr "O que é enviado"
+
+#: ui/pages/settings/scrobbling.slint:58
+msgid "Services"
+msgstr "Serviços"
+
+#: ui/pages/settings/scrobbling.slint:75
+msgid "Opening Last.fm in your browser…"
+msgstr "Abrindo o Last.fm no navegador…"
+
+#: ui/pages/settings/scrobbling.slint:76
+msgid "Approve featherplay on the Last.fm page in your browser, then come back here."
+msgstr "Aprove o featherplay na página do Last.fm no navegador e volte aqui."
+
+#: ui/pages/settings/scrobbling.slint:77
+msgid "Connecting…"
+msgstr "Conectando…"
+
+#: ui/pages/settings/scrobbling.slint:83
+msgid "API settings…"
+msgstr "Configurações da API…"
+
+#: ui/pages/settings/scrobbling.slint:101
+msgid "I've approved it"
+msgstr "Já aprovei"
+
+#: ui/pages/settings/scrobbling.slint:108
+msgid "Disconnect"
+msgstr "Desconectar"
+
+#: ui/pages/settings/scrobbling.slint:124
+msgid "Not sending."
+msgstr ""
+
+#. {n} is the count of scrobbles kept for Last.fm while it refuses the key.
+#: ui/pages/settings/scrobbling.slint:126
+msgid "Not sending · {n} scrobble waiting. Last.fm takes scrobbles up to 14 days old."
+msgid_plural "Not sending · {n} scrobbles waiting. Last.fm takes them up to 14 days old."
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/pages/settings/scrobbling.slint:147
+msgid "Checking the token with ListenBrainz…"
+msgstr "Verificando o token no ListenBrainz…"
+
+#: ui/pages/settings/scrobbling.slint:152
+msgid "Add token…"
+msgstr "Adicionar token…"
+
+#: ui/pages/settings/scrobbling.slint:160
+msgid "Change token…"
+msgstr "Alterar token…"
+
+#: ui/pages/settings/scrobbling.slint:192 ui/pages/stats.slint:569
+#: ui/pages/settings/scrobbling.slint:192 ui/pages/stats.slint:569 ui/sidebar.slint:456
+msgid "Stats"
+msgstr ""
+
+#: ui/pages/settings/scrobbling.slint:198
+msgid "Stats in the sidebar, and play counts on artist and album pages and the song menu. Kept on this PC; nothing is sent. Off: they're hidden, and nothing new is recorded."
+msgstr ""
+
+#: ui/pages/settings/scrobbling.slint:218
+msgid "Stop"
+msgstr ""
+
+#: ui/pages/settings/scrobbling.slint:223
+msgid "Take them out"
+msgstr ""
+
+#: ui/pages/settings/scrobbling.slint:228
+msgid "Bring in"
+msgstr ""
+
+#: ui/pages/settings/scrobbling.slint:253
+msgid "Clear every play kept on this PC? This can't be undone."
+msgstr ""
+
+#: ui/pages/settings/shortcuts.slint:24
+msgid "or"
+msgstr "ou"
+
+#: ui/pages/settings/shortcuts.slint:125
+msgid "From any app"
+msgstr "De qualquer app"
+
+#: ui/pages/settings/shortcuts.slint:128
+msgid "Your keyboard's media keys"
+msgstr "Teclas de mídia do teclado"
+
+#: ui/pages/settings/shortcuts.slint:129
+msgid "play, pause, next, previous · always on"
+msgstr "reproduzir, pausar, próxima, anterior · sempre ativo"
+
+#: ui/pages/settings/shortcuts.slint:135 ui/pages/settings/shortcuts.slint:142
+msgid "Global hotkey"
+msgstr "Atalho global"
+
+#: ui/pages/settings/shortcuts.slint:141 ui/quick_search.slint:530
+msgid "Quick search"
+msgstr "Pesquisa rápida"
+
+#: ui/pages/settings/shortcuts.slint:146
+msgid "Global hotkeys are off. Turn them on in Settings › Window to play, pause and skip with your own keys."
+msgstr "Os atalhos globais estão desativados. Ative-os em Configurações › Janela para reproduzir, pausar e pular com suas próprias teclas."
+
+#: ui/pages/settings/shortcuts.slint:270
+msgid "Finding and moving"
+msgstr "Pesquisa e navegação"
+
+#: ui/pages/settings/sound.slint:11
+msgid "How it sounds"
+msgstr "Como soa"
+
+#: ui/pages/settings/sound.slint:43
+msgid "Where it plays"
+msgstr "Onde toca"
+
+#: ui/pages/settings/window.slint:61
+msgid "Hue"
+msgstr "Matiz"
+
+#: ui/pages/settings/window.slint:62
+msgid "{n} degree"
+msgid_plural "{n} degrees"
+msgstr[0] "{n} grau"
+msgstr[1] "{n} graus"
+
+#: ui/pages/settings/window.slint:219
+msgid "Custom colour as shown"
+msgstr "Cor personalizada como exibida"
+
+#: ui/pages/settings/window.slint:231
+msgid "Colour code"
+msgstr "Código da cor"
+
+#: ui/pages/settings/window.slint:271
+msgid "{} hotkey"
+msgstr "Atalho de {}"
+
+#: ui/pages/settings/window.slint:348
+msgid "Start and close"
+msgstr "Inicialização e fechamento"
+
+#: ui/pages/settings/window.slint:402
+msgid "Look and language"
+msgstr "Visual e idioma"
+
+#. effects are off.
+#: ui/pages/settings/window.slint:457
+msgid "Solid for now: transparency effects are off in Windows."
+msgstr ""
+
+#: ui/pages/settings/window.slint:458
+msgid "Open Windows settings"
+msgstr ""
+
+#: ui/pages/settings/window.slint:466
+msgid "Solid for now: a contrast theme is on in Windows."
+msgstr ""
+
+#: ui/pages/settings/window.slint:468
+msgid "Solid for now: needs graphics card drawing."
+msgstr ""
+
+#: ui/pages/settings/window.slint:506
+msgid "Performance"
+msgstr "Desempenho"
+
+#. Status under Draw with: the graphics card couldn't start.
+#: ui/pages/settings/window.slint:537
+msgid "Drawing with the processor for now: the graphics card couldn't be used."
+msgstr "Renderizando com o processador por enquanto: não foi possível usar a placa de vídeo."
+
+#. Status under Draw with: the processor draws the window, name unknown.
+#: ui/pages/settings/window.slint:540
+msgid "Drawing with the processor"
+msgstr "Renderizando com o processador"
+
+#. Status under Draw with: {} is the processor's name.
+#: ui/pages/settings/window.slint:543
+msgid "Drawing with the processor · {}"
+msgstr "Renderizando com o processador · {}"
+
+#. Status under Draw with: the graphics card, name unknown.
+#: ui/pages/settings/window.slint:546
+msgid "Drawing with the graphics card"
+msgstr "Renderizando com a placa de vídeo"
+
+#. Status under Draw with: {} is the graphics card's name.
+#: ui/pages/settings/window.slint:548
+msgid "Drawing with the graphics card · {}"
+msgstr "Renderizando com a placa de vídeo · {}"
+
+#: ui/pages/settings/window.slint:572
+msgid "featherplay couldn't start drawing with the graphics card, so the processor took over. This happens over Remote Desktop, in a virtual machine, or when the graphics driver is missing or has just been updated. featherplay tries the graphics card again each time it starts."
+msgstr "O featherplay não conseguiu iniciar a renderização com a placa de vídeo, então o processador assumiu. Isso ocorre na Área de Trabalho Remota, em máquinas virtuais ou quando o driver de vídeo está ausente ou acabou de ser atualizado. O featherplay tenta usar a placa de vídeo novamente sempre que inicia."
+
+#: ui/pages/settings/window.slint:582
+msgid "Notifications and hints"
+msgstr "Notificações e dicas"
+
+#: ui/pages/settings/window.slint:609
+msgid "Keyboard"
+msgstr "Teclado"
+
+#: ui/pages/settings/window.slint:618
+msgid "Show shortcuts"
+msgstr "Mostrar atalhos"
+
+#: ui/pages/settings/window.slint:647
+msgid "Ctrl+Alt+Space"
+msgstr "Ctrl+Alt+Space"
+
+#: ui/pages/settings/window.slint:653
+msgid "Ctrl+Alt+Right"
+msgstr "Ctrl+Alt+Right"
+
+#: ui/pages/settings/window.slint:659
+msgid "Ctrl+Alt+Left"
+msgstr "Ctrl+Alt+Left"
+
+#. {} is a browser's name, such as Edge, Chrome Beta or Brave.
+#: ui/pages/sign_in.slint:110
+msgid "featherplay can open Edge, Chrome, Brave or Vivaldi for the sign-in, and none of them is on this PC. Sign in with Google works without them."
+msgstr "O featherplay pode abrir Edge, Chrome, Brave ou Vivaldi para o login, mas nenhum deles está neste PC. Fazer login com o Google funciona sem eles."
+
+#: ui/pages/sign_in.slint:111
+msgid "featherplay can open Firefox, Chrome, Chromium, Edge, Brave, Vivaldi or Opera for the sign-in, and none of them is on this PC. Pasting from any browser works now."
+msgstr "O featherplay pode abrir Firefox, Chrome, Chromium, Edge, Brave, Vivaldi ou Opera para o login, mas nenhum deles está neste PC. Colar de qualquer navegador já funciona."
+
+#: ui/pages/sign_in.slint:112
+msgid "{} on this PC is set to keep apps from reading its sign-in, so featherplay can't use it. Sign in with Google works without it."
+msgstr "O {} neste PC está configurado para impedir que apps leiam seu login, então o featherplay não pode usá-lo. Fazer login com o Google funciona sem isso."
+
+#: ui/pages/sign_in.slint:113
+msgid "{} on this PC is set to keep apps from reading its sign-in, so featherplay can't use it. Pasting from any browser works without it."
+msgstr "O {} neste PC está configurado para impedir que apps leiam seu login, então o featherplay não pode usá-lo. Colar de qualquer navegador funciona sem isso."
+
+#: ui/pages/sign_in.slint:120
+msgid "Install one of them and this page offers it."
+msgstr "Instale um deles para que esta página o ofereça."
+
+#: ui/pages/sign_in.slint:121
+msgid "Set by an administrator or a tweaking tool: the RemoteDebuggingAllowed policy is off."
+msgstr "Definido por um administrador ou ferramenta de ajuste: a política RemoteDebuggingAllowed está desativada."
+
+#: ui/pages/sign_in.slint:155 ui/pages/sign_in.slint:204
+#: ui/pages/sign_in.slint:155 ui/pages/sign_in.slint:204
+msgid "Not available on this PC"
+msgstr "Indisponível neste PC"
+
+#: ui/pages/sign_in.slint:257
+msgid "Paste it here. A cookie header or cookies.txt works too."
+msgstr "Cole aqui. Um cabeçalho de cookie ou arquivo cookies.txt também funciona."
+
+#: ui/pages/sign_in.slint:282
+msgid "What you copied"
+msgstr "O que você copiou"
+
+#: ui/pages/sign_in.slint:424
+msgid "Sign in to featherplay"
+msgstr "Fazer login no featherplay"
+
+#: ui/pages/sign_in.slint:434
+msgid "Bring your library, playlists and likes. Search, radio and everything else already work without an account."
+msgstr "Traga sua biblioteca, playlists e curtidas. Pesquisar, rádio e todo o resto já funcionam sem uma conta."
+
+#: ui/pages/sign_in.slint:447
+msgid "Your session expired. Sign in again; the music keeps playing."
+msgstr "Sua sessão expirou. Faça login novamente; a música continua tocando."
+
+#: ui/pages/sign_in.slint:481
+msgid "Sign in with Google"
+msgstr "Fazer login com o Google"
+
+#: ui/pages/sign_in.slint:482
+msgid "On Google's own page, in a featherplay window"
+msgstr "Na página oficial do Google, em uma janela do featherplay"
+
+#. {} is the browser it opens, such as Google Chrome Beta or Opera.
+#: ui/pages/sign_in.slint:496
+msgid "Use your browser"
+msgstr "Usar seu navegador"
+
+#. {} is the browser it opens, such as Google Chrome Beta or Opera.
+#: ui/pages/sign_in.slint:496
+msgid "Use {}"
+msgstr "Usar {}"
+
+#: ui/pages/sign_in.slint:498
+msgid "None found that featherplay can open"
+msgstr "Nenhum navegador compatível encontrado"
+
+#: ui/pages/sign_in.slint:500
+msgid "Your default browser can't be used to sign in"
+msgstr "Seu navegador padrão não pode ser usado para fazer login"
+
+#: ui/pages/sign_in.slint:501
+msgid "In your own browser, with a temporary profile"
+msgstr "No seu próprio navegador, com um perfil temporário"
+
+#. "Change" opens the list of browsers, to sign in with another one.
+#: ui/pages/sign_in.slint:505
+msgid "Change"
+msgstr "Alterar"
+
+#: ui/pages/sign_in.slint:580
+msgid "Paste from any browser"
+msgstr "Colar de qualquer navegador"
+
+#: ui/pages/sign_in.slint:581
+msgid "With its developer tools (F12)"
+msgstr "Com as ferramentas de desenvolvedor (F12)"
+
+#: ui/pages/sign_in.slint:589
+msgid "1. Open music.youtube.com in your browser, signed in.\n2. Press F12, open the Network tab, type browse in its filter and reload the page.\n3. Right-click the browse request and pick Copy, then Copy as cURL."
+msgstr "1. Abra music.youtube.com no navegador com sua conta conectada.\n2. Pressione F12, abra a aba Rede (Network), digite browse no filtro e recarregue a página.\n3. Clique com o botão direito na requisição browse e escolha Copiar e depois Copiar como cURL."
+
+#: ui/pages/sign_in.slint:660
+msgid "featherplay never sees your password. It keeps only the session, in Windows Credential Manager, and you can sign out any time."
+msgstr "O featherplay nunca vê sua senha. Ele salva apenas a sessão no Gerenciador de Credenciais do Windows, e você pode sair a qualquer momento."
+
+#: ui/pages/sign_in.slint:661
+msgid "featherplay never sees your password. It keeps only the session, in your keyring, and you can sign out any time."
+msgstr "O featherplay nunca vê sua senha. Ele salva apenas a sessão no seu keyring, e você pode sair a qualquer momento."
+
+#: ui/pages/sign_in.slint:662
+msgid "featherplay never sees your password. No keyring is running to keep the session, so it lasts until featherplay closes."
+msgstr "O featherplay nunca vê sua senha. Nenhum keyring está em execução para manter a sessão, então ela dura até o featherplay fechar."
+
+#: ui/pages/sign_in.slint:677
+msgid "Continue without signing in"
+msgstr "Continuar sem fazer login"
+
+#: ui/pages/stats.slint:380
+msgid "By hour"
+msgstr ""
+
+#: ui/pages/stats.slint:407
+msgid "By day"
+msgstr ""
+
+#: ui/pages/stats.slint:577
+msgid "Week"
+msgstr ""
+
+#: ui/pages/stats.slint:577
+msgid "Month"
+msgstr ""
+
+#: ui/pages/stats.slint:577
+msgid "Year"
+msgstr ""
+
+#: ui/pages/stats.slint:577
+msgid "All time"
+msgstr ""
+
+#: ui/pages/stats.slint:595
+msgid "Earlier"
+msgstr ""
+
+#: ui/pages/stats.slint:615
+msgid "Later"
+msgstr ""
+
+#: ui/pages/stats.slint:653
+msgid "Nothing played yet"
+msgstr ""
+
+#: ui/pages/stats.slint:660
+msgid "Your stats are made from what you play here and kept on this PC. Nothing is sent."
+msgstr ""
+
+#: ui/pages/stats.slint:679
+msgid "Bring in past listens from ListenBrainz"
+msgstr ""
+
+#: ui/pages/stats.slint:717
+msgid "Listening time"
+msgstr ""
+
+#: ui/pages/stats.slint:744
+msgid "Show fewer"
+msgstr ""
+
+#: ui/pages/stats.slint:769
+msgid "Top albums"
+msgstr ""
+
+#: ui/pages/stats.slint:776
+msgid "When you listen"
+msgstr ""
+
+#: ui/pages/stats.slint:787
+msgid "Moments"
+msgstr ""
+
+#: ui/parts/buttons.slint:271
+msgid "Scroll left"
+msgstr "Rolar para a esquerda"
+
+#: ui/parts/buttons.slint:271
+msgid "Scroll right"
+msgstr "Rolar para a direita"
+
+#: ui/parts/covers.slint:241
+msgid "Playing"
+msgstr "Tocando"
+
+#: ui/player.slint:57
+msgid "0.5×"
+msgstr "0,5×"
+
+#: ui/player.slint:57
+msgid "0.75×"
+msgstr "0,75×"
+
+#: ui/player.slint:57
+msgid "1×"
+msgstr "1×"
+
+#: ui/player.slint:57
+msgid "1.25×"
+msgstr "1,25×"
+
+#: ui/player.slint:57
+msgid "1.5×"
+msgstr "1,5×"
+
+#: ui/player.slint:57
+msgid "2×"
+msgstr "2×"
+
+#: ui/playlist_menu_layer.slint:240
+msgid "Copy link"
+msgstr "Copiar link"
+
+#: ui/playlist_menu_layer.slint:263
+msgid "Rename…"
+msgstr "Renomear…"
+
+#: ui/playlist_menu_layer.slint:271
+msgid "Delete…"
+msgstr "Excluir…"
+
+#: ui/playlist_menu_layer.slint:279
+msgid "Remove from library"
+msgstr "Remover da biblioteca"
+
+#: ui/playlist_menu_layer.slint:317
+msgid "Rename playlist"
+msgstr "Renomear"
+
+#: ui/playlist_menu_layer.slint:318
+msgid "Rename"
+msgstr "Renomear"
+
+#: ui/playlist_menu_layer.slint:330 ui/playlist_menu_layer.slint:353
+msgid "Name"
+msgstr "Nome"
+
+#: ui/playlist_menu_layer.slint:331 ui/playlist_menu_layer.slint:354
+msgid "Playlist name"
+msgstr "Nome da playlist"
+
+#: ui/playlist_menu_layer.slint:343
+msgid "“{}” goes in first."
+msgstr "“{}” será adicionada primeiro."
+
+#: ui/playlist_menu_layer.slint:344
+msgid "Create"
+msgstr "Criar"
+
+#: ui/playlist_menu_layer.slint:364
+msgid "Delete “{}”?"
+msgstr "Excluir “{}”?"
+
+#: ui/playlist_menu_layer.slint:365
+msgid "It's removed from your library on every device. This can't be undone."
+msgstr "Ela será removida da sua biblioteca em todos os dispositivos. Esta ação não pode ser desfeita."
+
+#: ui/playlist_menu_layer.slint:366
+msgid "Delete"
+msgstr "Excluir"
+
+#: ui/queue_panel.slint:109
+msgid "Autoplay: similar tracks"
+msgstr "Autoplay: faixas semelhantes"
+
+#: ui/queue_panel.slint:197
+msgid "Remove from queue"
+msgstr "Excluir da lista de reprodução"
+
+#: ui/queue_panel.slint:335
+msgid "Nothing up next"
+msgstr "Nada a seguir"
+
+#: ui/quick_search.slint:388
+msgid "featherplay quick search"
+msgstr "Pesquisa rápida do featherplay"
+
+#: ui/quick_search.slint:508
+msgid "Search songs, albums, artists"
+msgstr "Procurar músicas, álbuns, artistas"
+
+#: ui/quick_search.slint:576
+msgid "Nothing picked here yet"
+msgstr "Nada selecionado aqui ainda"
+
+#: ui/quick_search.slint:577
+msgid "Type a song, album, artist or playlist. Enter plays it."
+msgstr "Digite uma música, álbum, artista ou playlist. 'Enter' a reproduz."
+
+#: ui/quick_search.slint:582
+msgid "Check the spelling, or try fewer words."
+msgstr "Verifique a ortografia ou tente menos palavras."
+
+#: ui/quick_search.slint:587
+msgid "You're offline"
+msgstr "Você está offline"
+
+#: ui/quick_search.slint:588
+msgid "Search comes back with the connection."
+msgstr "A pesquisa volta quando a conexão retornar."
+
+#: ui/quick_search.slint:601
+msgid "Recent"
+msgstr "Recente"
+
+#: ui/quick_search.slint:609
+msgid "Top results"
+msgstr "Melhores resultados"
+
+#: ui/quick_search.slint:615
+msgid "Searches"
+msgstr "Pesquisas"
+
+#: ui/quick_search.slint:674
+msgid "Playing now: {}"
+msgstr "Tocando agora: {}"
+
+#: ui/quick_search.slint:684
+msgid "Enter searches"
+msgstr "Enter pesquisa"
+
+#: ui/quick_search.slint:684
+msgid "Enter plays, Shift+Enter plays next"
+msgstr "Enter reproduz, Shift+Enter toca em seguida"
+
+#: ui/quick_search.slint:685
+msgid "Ctrl+Enter opens it in featherplay"
+msgstr "Ctrl+Enter abre no featherplay"
+
+#: ui/shortcuts.slint:45
+msgid "Shuffle on or off"
+msgstr "Ativar ou desativar ordem aleatória"
+
+#: ui/shortcuts.slint:46
+msgid "Repeat: off, all, one"
+msgstr "Repetição: desativada, tudo, uma"
+
+#: ui/shortcuts.slint:47
+msgid "Volume up or down"
+msgstr "Aumentar ou diminuir volume"
+
+#: ui/shortcuts.slint:52 ui/shortcuts.slint:65
+msgid "Search (on Settings: search settings)"
+msgstr "Pesquisar (nas Configurações: pesquisar configurações)"
+
+#: ui/shortcuts.slint:53 ui/shortcuts.slint:66
+msgid "Search settings (on Settings)"
+msgstr "Pesquisar configurações (nas Configurações)"
+
+#: ui/shortcuts.slint:54 ui/shortcuts.slint:67
+msgid "Lyrics on or off"
+msgstr "Ativar ou desativar letras"
+
+#: ui/shortcuts.slint:55 ui/shortcuts.slint:68
+msgid "Desktop lyrics on or off"
+msgstr "Ativar ou desativar letras flutuantes"
+
+#: ui/shortcuts.slint:56 ui/shortcuts.slint:69
+msgid "Lyrics text larger or smaller"
+msgstr "Aumentar ou diminuir texto da letra"
+
+#: ui/shortcuts.slint:58 ui/shortcuts.slint:72 ui/top_bar.slint:864
+msgid "Forward"
+msgstr "Avançar"
+
+#: ui/shortcuts.slint:59 ui/shortcuts.slint:73
+msgid "Collapse or expand the sidebar"
+msgstr ""
+
+#: ui/shortcuts.slint:60 ui/shortcuts.slint:74
+msgid "Select all songs (your playlists)"
+msgstr "Selecionar todas músicas (nas sua playlists)"
+
+#: ui/shortcuts.slint:61 ui/shortcuts.slint:75
+msgid "Move the selected songs up or down (your playlists)"
+msgstr "Mover as músicas selecionadas para cima ou para baixo (nas suas playlists)"
+
+#: ui/shortcuts.slint:62 ui/shortcuts.slint:76
+msgid "Clear the search or the selection, leave immersive mode or Now playing"
+msgstr "Limpar a pesquisa ou a seleção, deixar o modo imersivo ou Tocando agora"
+
+#: ui/shortcuts.slint:62 ui/shortcuts.slint:76
+msgid "Esc"
+msgstr "Esc"
+
+#: ui/shortcuts.slint:70
+msgid "Mini player on or off"
+msgstr "Desligar or ligar o mini player"
+
+#: ui/sidebar.slint:578
+msgid "{}, pinned"
+msgstr "{}, fixado"
+
+#: ui/sidebar.slint:674
+msgid "Your playlists go here"
+msgstr "Suas playlists aparecem aqui"
+
+#: ui/sidebar.slint:679
+msgid "Sign in and your playlists, albums and artists show up in this list."
+msgstr "Faça login para que suas playlists, álbuns e artistas apareçam nesta lista."
+
+#: ui/sidebar.slint:749
+msgid "Account, {}"
+msgstr "Conta, {}"
+
+#: ui/sidebar.slint:800
+msgid "Signed in"
+msgstr "Conectado"
+
+#: ui/sidebar_toggle.slint:36
+msgid "Sidebar"
+msgstr ""
+
+#: ui/sidebar_toggle.slint:37 ui/sidebar_toggle.slint:61
+msgid "Ctrl+B"
+msgstr ""
+
+#: ui/sidebar_toggle.slint:61
+msgid "Collapse sidebar"
+msgstr ""
+
+#: ui/sidebar_toggle.slint:61
+msgid "Expand sidebar"
+msgstr ""
+
+#: ui/sign_in_window.slint:25
+msgid "Sign in · featherplay"
+msgstr "Fazer login · featherplay"
+
+#: ui/sign_in_window.slint:57
+msgid "Reload"
+msgstr "Recarregar"
+
+#: ui/sign_in_window.slint:70
+msgid "Address: {}, Google's page"
+msgstr "Endereço: {}, página do Google"
+
+#: ui/sign_in_window.slint:70
+msgid "Address: {}"
+msgstr "Endereço: {}"
+
+#. Plain http: no padlock, and a word saying so.
+#: ui/sign_in_window.slint:85
+msgid "Not secure"
+msgstr "Não seguro"
+
+#: ui/sign_in_window.slint:131
+msgid "Google's page"
+msgstr "Página do Google"
+
+#: ui/sign_in_window.slint:159
+msgid "This window closes by itself once you're signed in."
+msgstr "Esta janela fecha sozinha assim que você concluir o login."
+
+#: ui/sleep_timer.slint:226
+msgid "15 min"
+msgstr "15 min"
+
+#: ui/sleep_timer.slint:226
+msgid "30 min"
+msgstr "30 min"
+
+#: ui/sleep_timer.slint:226
+msgid "45 min"
+msgstr "45 min"
+
+#: ui/sleep_timer.slint:226
+msgid "1 hour"
+msgstr "1 hora"
+
+#: ui/sleep_timer.slint:237
+msgid "End of song"
+msgstr "Fim da música"
+
+#: ui/sleep_timer.slint:256
+msgid "+15 min"
+msgstr "+15 min"
+
+#: ui/song_menu.slint:194
+msgid "Song menu"
+msgstr "Menu de músicas"
+
+#: ui/song_menu.slint:255
+msgid "Search for this song"
+msgstr ""
+
+#: ui/song_menu.slint:381 ui/song_menu.slint:405
+msgid "New playlist…"
+msgstr "Nova playlist…"
+
+#: ui/top_bar.slint:211
+msgid "Search suggestions"
+msgstr "Sugestões de pesquisa"
+
+#. A short field (a narrow window) says only what it does.
+#: ui/top_bar.slint:473 ui/top_bar.slint:526
+msgid "Search settings"
+msgstr "Configurações de pesquisa"
+
+#. A short field (a narrow window) says only what it does.
+#: ui/top_bar.slint:473
+msgid "Search songs, albums, artists, playlists"
+msgstr "Procurar músicas, álbuns, artistas, playlists"
+
+#: ui/top_bar.slint:485
+msgid "Cut"
+msgstr "Cortar"
+
+#: ui/top_bar.slint:495
+msgid "Paste"
+msgstr "Colar"
+
+#: ui/top_bar.slint:504
+msgid "Select all"
+msgstr "Selecionar tudo"
+
+#: ui/top_bar.slint:527
+msgid "Ctrl+K"
+msgstr "Ctrl+K"
+
+#: ui/top_bar.slint:612
+msgid "Clear search"
+msgstr "Limpar pesquisa"
+
+#: ui/top_bar.slint:817
+msgid "Menu"
+msgstr "Menu"
+
+#: ui/top_bar.slint:818
+msgid "Shows the sidebar"
+msgstr "Mostrar a barra lateral"
+
+#: ui/top_bar.slint:850
+msgid "Alt+Left"
+msgstr "Alt+Left"
+
+#: ui/top_bar.slint:865
+msgid "Alt+Right"
+msgstr "Alt+Right"
+
+#: ui/top_bar.slint:968
+msgid "Minimise"
+msgstr "Minimizar"
+
+#: ui/top_bar.slint:974
+msgid "Restore"
+msgstr "Restaurar"
+
+#: ui/top_bar.slint:974
+msgid "Maximise"
+msgstr "Maximizar"
