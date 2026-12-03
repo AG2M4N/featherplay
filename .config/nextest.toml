@@ -17,9 +17,10 @@
 serial-perf = { max-threads = 1 }
 
 # Frame-cost and CPU-time ceilings, and the measurements (ignored, run with
-# `--run-ignored only`). Their numbers only mean something on an otherwise idle machine.
+# `--run-ignored only`). Their numbers only mean something on an otherwise idle machine. The
+# GPU frame tests (`--features gpu`) too: sharing the graphics card, their redraw counts drift.
 [[profile.default.overrides]]
-filter = 'package(featherplay) & binary(app) & test(/^(smoothness|first_frames|home_scroll_bump|home_shelves_dropped|lyrics_frames|scroll_frames|resize_frames|lyrics_arrive|lyrics_button|skeleton_frames|content_fade|menu_frames|memory|gpu_memory)::/)'
+filter = 'package(featherplay) & binary(app) & test(/^(smoothness|first_frames|home_scroll_bump|home_shelves_dropped|lyrics_frames|scroll_frames|resize_frames|lyrics_arrive|lyrics_button|skeleton_frames|content_fade|menu_frames|memory|gpu_memory|gpu_frames|backdrop_frames|restore_frames)::/)'
 test-group = 'serial-perf'
 threads-required = 'num-test-threads'
 
