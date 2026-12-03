@@ -771,10 +771,13 @@ pub fn on_event(ev: UiEvent) {
             // meanwhile drops it.
             if ctx.sign_in_unsaved.take() && signed_in {
                 // One line of the toast's pill, with room to spare for a wider font. On Linux
-                // the keyring refused it, or there's none running.
+                // the keyring refused it, or there's none running; on macOS the login keychain
+                // refused it.
                 use featherplay_platform::{Feature, supports};
                 let why = if cfg!(windows) {
                     tr!("Signed in, but Windows couldn't save it for next time.")
+                } else if cfg!(target_os = "macos") {
+                    tr!("Signed in, but the login keychain didn't save it for next time.")
                 } else if supports(Feature::SecretStorage) {
                     tr!("Signed in, but the keyring didn't save it for next time.")
                 } else {

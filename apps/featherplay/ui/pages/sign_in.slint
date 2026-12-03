@@ -663,6 +663,7 @@ export component SignInPage inherits Rectangle {
                                 text: SignInData.session-store == SessionStore.credential-manager ? @tr("featherplay never sees your password. It keeps only the session, in Windows Credential Manager, and you can sign out any time.")
                                     : SignInData.session-store == SessionStore.keyring ? @tr("featherplay never sees your password. It keeps only the session, in your keyring, and you can sign out any time.")
                                     : SignInData.session-store == SessionStore.keychain ? @tr("featherplay never sees your password. It keeps only the session, in your login keychain, and you can sign out any time.")
+                                    : SignInData.macos ? @tr("featherplay never sees your password. The login keychain couldn't be opened, so the session lasts until featherplay closes.")
                                     : @tr("featherplay never sees your password. No keyring is running to keep the session, so it lasts until featherplay closes.");
                                 font-size: Theme.t-meta;
                                 color: Theme.text3;

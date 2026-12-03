@@ -536,19 +536,23 @@ msgstr ""
 msgid "Sign in"
 msgstr ""
 
-#: src/app.rs:777
+#: src/app.rs:778
 msgid "Signed in, but Windows couldn't save it for next time."
 msgstr ""
 
-#: src/app.rs:779
+#: src/app.rs:780
+msgid "Signed in, but the login keychain didn't save it for next time."
+msgstr ""
+
+#: src/app.rs:782
 msgid "Signed in, but the keyring didn't save it for next time."
 msgstr ""
 
-#: src/app.rs:781
+#: src/app.rs:784
 msgid "Signed in for now: no keyring is running to save it."
 msgstr ""
 
-#: src/app.rs:825 ui/pages/about.slint:368
+#: src/app.rs:828 ui/pages/about.slint:368
 msgid "Copy diagnostics"
 msgstr ""
 
@@ -1848,7 +1852,7 @@ msgctxt "search keywords"
 msgid "sign in, sign out, log out"
 msgstr ""
 
-#: src/pages/settings/search.rs:732 ui/pages/settings/account.slint:57
+#: src/pages/settings/search.rs:732 ui/pages/settings/account.slint:58
 msgid "Add what I play to my history"
 msgstr ""
 
@@ -1862,7 +1866,7 @@ msgctxt "search keywords"
 msgid "version, new release"
 msgstr ""
 
-#: src/pages/settings/search.rs:746 ui/pages/settings/account.slint:72
+#: src/pages/settings/search.rs:746 ui/pages/settings/account.slint:73
 msgid "Install updates automatically"
 msgstr ""
 
@@ -1871,7 +1875,7 @@ msgctxt "search keywords"
 msgid "upgrade, version"
 msgstr ""
 
-#: src/pages/settings/search.rs:753 ui/pages/settings/account.slint:80
+#: src/pages/settings/search.rs:753 ui/pages/settings/account.slint:81
 msgid "About featherplay"
 msgstr ""
 
@@ -2385,28 +2389,28 @@ msgstr ""
 msgid "Not signed in."
 msgstr ""
 
-#: src/pages/settings/search.rs:1136 ui/pages/settings/account.slint:59
+#: src/pages/settings/search.rs:1136 ui/pages/settings/account.slint:60
 msgid ""
 "While you're signed in, songs you play for more than a few seconds go in "
 "your music account's history, as on the web and the phone, so Listen again "
 "and your recommendations learn from them."
 msgstr ""
 
-#: src/pages/settings/search.rs:1139 ui/pages/settings/account.slint:67
+#: src/pages/settings/search.rs:1139 ui/pages/settings/account.slint:68
 msgid ""
 "Once a day, and when songs keep failing to play, ask GitHub whether a newer "
 "featherplay is out. Off, featherplay only checks when you click Check for "
 "updates in About."
 msgstr ""
 
-#: src/pages/settings/search.rs:1142 ui/pages/settings/account.slint:74
+#: src/pages/settings/search.rs:1142 ui/pages/settings/account.slint:75
 msgid ""
 "Download a newer version in the background, check it, and install it when "
 "you click Restart to update. Only for the installed featherplay, not the "
 "portable exe."
 msgstr ""
 
-#: src/pages/settings/search.rs:1145 ui/pages/settings/account.slint:82
+#: src/pages/settings/search.rs:1145 ui/pages/settings/account.slint:83
 msgid "Version, licences and credits."
 msgstr ""
 
@@ -3325,8 +3329,8 @@ msgstr ""
 msgid "Switch Google account"
 msgstr ""
 
-#: ui/account_menu.slint:336 ui/pages/settings/account.slint:34
-#: ui/account_menu.slint:336 ui/pages/settings/account.slint:34
+#: ui/account_menu.slint:336 ui/pages/settings/account.slint:35
+#: ui/account_menu.slint:336 ui/pages/settings/account.slint:35
 msgid "Sign out"
 msgstr ""
 
@@ -4506,17 +4510,22 @@ msgid "Signed in. The session is kept in your login keychain."
 msgstr ""
 
 #: ui/pages/settings/account.slint:26
+msgid ""
+"Signed in for this run only: the login keychain couldn't keep the session."
+msgstr ""
+
+#: ui/pages/settings/account.slint:27
 msgid "Signed in for this run only: no keyring is running to keep the session."
 msgstr ""
 
 #. "Change" opens the list of browsers, to sign in with another one.
-#: ui/pages/settings/account.slint:42 ui/pages/settings/dialog.slint:152
-#: ui/pages/settings/account.slint:42 ui/pages/settings/dialog.slint:152 ui/pages/settings/scrobbling.slint:265
-#: ui/pages/settings/account.slint:42 ui/pages/settings/dialog.slint:152 ui/pages/settings/scrobbling.slint:265
+#: ui/pages/settings/account.slint:43 ui/pages/settings/dialog.slint:152
+#: ui/pages/settings/account.slint:43 ui/pages/settings/dialog.slint:152 ui/pages/settings/scrobbling.slint:265
+#: ui/pages/settings/account.slint:43 ui/pages/settings/dialog.slint:152 ui/pages/settings/scrobbling.slint:265
 msgid "Cancel"
 msgstr ""
 
-#: ui/pages/settings/account.slint:85
+#: ui/pages/settings/account.slint:86
 msgid "About"
 msgstr ""
 
@@ -5252,11 +5261,17 @@ msgstr ""
 
 #: ui/pages/sign_in.slint:666
 msgid ""
+"featherplay never sees your password. The login keychain couldn't be opened, "
+"so the session lasts until featherplay closes."
+msgstr ""
+
+#: ui/pages/sign_in.slint:667
+msgid ""
 "featherplay never sees your password. No keyring is running to keep the "
 "session, so it lasts until featherplay closes."
 msgstr ""
 
-#: ui/pages/sign_in.slint:681
+#: ui/pages/sign_in.slint:682
 msgid "Continue without signing in"
 msgstr ""
 
