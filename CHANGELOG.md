@@ -6,6 +6,7 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
+
 ### Added
 
 - **Português (Brasil)** ([#21](https://github.com/candygoogy/featherplay/pull/21)):
@@ -27,6 +28,10 @@ Notable changes to featherplay, newest first. The format follows
   before it, while the player bar and Up next showed the right one. The same happened when a
   new song's large cover failed to download. Now playing now always shows the playing song's
   cover: if the large one can't be loaded, it shows the player bar's smaller copy, or no art.
+- **Graphics memory on the lyrics view with Frosted glass off**: opening the full lyrics
+  view no longer keeps 64 MB of graphics memory for as long as it's open: within half a minute of opening it, the memory goes back
+  as it does with Frosted glass on (at 1920x1245, 167 → 103 MB of graphics memory and
+  297 → 233 MB private). Nothing looks different.
 
 ## [0.9.0] - 2026-12-03
 

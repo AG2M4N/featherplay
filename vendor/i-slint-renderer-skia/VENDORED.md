@@ -952,7 +952,8 @@ Change 65 gives back the GPU heap the full lyrics view kept with its effects on 
     (0.8.1: 113.4 / 250.7); captures of the view paused at the same moment are pixel-identical
     to the build without it (whole window). With frosted glass off the heap stays, the same
     with Lyrics glow and depth off too: another hold, not the effects'. Test: `gpu_memory.rs`
-    (`after_a_compaction_the_lyrics_blurs_go_and_are_made_again_the_same`: the blurs leave
+    (then `after_a_compaction_the_lyrics_blurs_go_and_are_made_again_the_same`, since change 67
+    `after_a_compaction_the_kept_textures_go_and_the_window_is_drawn_the_same`: the blurs leave
     Skia's cache in the frame after a compaction, 1.2 MB, the lyrics' side is the same pixels
     after they're made again, and it differs from the view without the effects).
 
@@ -977,6 +978,34 @@ Change 66 stops the blurred lyrics lines repainting every frame (2026-12-03):
     playing has none with a stale tracker. Test: `lyrics_view.rs`
     (`the_playing_full_view_repaints_only_what_moves`: at 4K 150 %, after the lines moved on,
     a frame repaints at most 1 % of the window; 2.76 % at the median without this change).
+
+Change 67 gives back the heap the full lyrics view kept with frosted glass off (2026-12-03):
+
+67. `lib.rs` (the frame after a compaction in `render_components_to_canvas`,
+    `BLURS_LET_GO_AFTER_COMPACTION`), `cached_image.rs` (`move_covers`), marked `featherplay
+    patch (GPU, change 67)`: change 65 widened. With frosted glass off, opening the full lyrics
+    view from Home kept the 64 MB heap with Lyrics glow and depth on or off: change 65 let go
+    only of the blurs, and only when there were group blurs, but the heap opened during the
+    switch also held covers (their textures, change 40) and the renderer's images, layers and
+    shadow masks; which of them landed there changed from run to run (D3D12MA puts a texture in
+    the fullest heap with room), and any one kept it. Now the frame after every compaction lets
+    go of every texture the renderer keeps (images, layers, box shadows, group blurs, the bar's
+    blur, `RINGS` and `SHADOW_MASKS`), frees Skia's resources once the frames in flight are done
+    (`free_gpu_resources` between two syncs), copies each cover's texture on the GPU to a new one
+    (a render target, drawn with `Src`: the same pixels, covers being opaque) and frees again,
+    so the old textures go and every heap left empty with them; D3D12MA keeps one. Reading the
+    covers back instead kept a 32 MB read-back heap (shared GPU memory, +34 MB in Task Manager).
+    The frame is then drawn whole (`force_screen_refresh`): it makes again what the window shows,
+    and every item reads again what it draws, so none whose cache entry went misses its next
+    change (dropping a cache entry drops the property tracker its item depended on). Release,
+    shown at 1920x1245 at 150 % on the measuring desktop, playing, full lyrics view, frosted glass
+    off, three runs each against the published 0.9.0: GPU dedicated 166.9 → 102.9 MB, private
+    296.9 → 233.3 MB, Task Manager 159.8 → 159.5 MB; frosted glass on, Home and the processor
+    unchanged; the window captured paused 40 s in is pixel-identical (frosted glass on and off).
+    Test: `gpu_memory.rs` (`after_a_compaction_the_kept_textures_go_and_the_window_is_drawn_the_same`:
+    with frosted glass and the effects off, a frame after a compaction lets go and moves every
+    cover, which stays on the GPU, and the lyrics' side is drawn the same; it fails without this
+    change, which let go of nothing there).
 
 ## Dropped on the move to 1.19 (2026-11-25)
 
@@ -1131,8 +1160,9 @@ licence, which allows modified copies).
    quarter-res wide lyric glow aura; `gpu_warm`,
    `gpu_frames.rs`, `gpu_memory.rs`, `restore_frames.rs`, `paused_idle.rs` and `lyrics_view.rs`
    check them), change 63 (an occluded DX12 present counts as presented; `gpu_frames.rs`
-   with `--features gpu` checks it), change 65 (the blurs let go of after a compaction;
-   `gpu_memory.rs` with `--features gpu` checks it), and change 66 unless the new renderer
+   with `--features gpu` checks it), changes 65 and 67 (the textures let go of and the
+   covers moved after a compaction, then a whole frame; `gpu_memory.rs` with `--features gpu`
+   checks it), and change 66 unless the new renderer
    draws a cached group's children through the partial renderer some other way
    (`lyrics_view.rs` checks the repainted share).
 4. Bump the `=x.y.z` pins in the workspace `Cargo.toml`, check `cargo tree -i wgpu-core`

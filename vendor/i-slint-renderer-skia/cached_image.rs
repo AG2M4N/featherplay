@@ -180,6 +180,50 @@ pub(crate) fn leave_gpu() {
     }
 }
 
+/// featherplay patch (GPU, change 67): moves the covers' textures out of the heaps `compact`
+/// (the frame after a compaction) can then give back. With everything else let go of, `compact`
+/// frees Skia's resources and only the covers are left; each is copied on the GPU to a new
+/// texture, the old ones go, and `compact` again gives back every heap left empty. D3D12MA puts
+/// the copies in the fullest heap with room, so they gather in the heaps that stay. The texture
+/// is a cover's only copy of its pixels: reading it back would keep a 32 MB read-back heap.
+/// Returns how many were moved.
+#[cfg(skia_backend_wgpu)]
+pub(crate) fn move_covers(
+    context: &mut skia_safe::gpu::DirectContext,
+    compact: impl Fn(&mut skia_safe::gpu::DirectContext),
+) -> usize {
+    compact(context);
+    let held: Vec<_> =
+        ON_GPU.with_borrow(|(_, held)| held.iter().filter_map(|w| w.upgrade()).collect());
+    let mut moved = 0;
+    for cover in held {
+        let Some(old) = cover.texture.borrow().clone() else { continue };
+        // Covers are opaque: drawn premultiplied, the same pixels.
+        let info = old.image_info().with_alpha_type(skia_safe::AlphaType::Premul);
+        let Some(mut surface) = skia_safe::gpu::surfaces::render_target(
+            context,
+            skia_safe::gpu::Budgeted::Yes,
+            &info,
+            None,
+            skia_safe::gpu::SurfaceOrigin::TopLeft,
+            None,
+            false,
+            None,
+        ) else {
+            continue;
+        };
+        let mut paint = skia_safe::Paint::default();
+        paint.set_blend_mode(skia_safe::BlendMode::Src);
+        surface.canvas().draw_image(&old, (0, 0), Some(&paint));
+        *cover.texture.borrow_mut() = Some(surface.image_snapshot());
+        moved += 1;
+    }
+    if moved > 0 {
+        compact(context);
+    }
+    moved
+}
+
 impl Cover {
     fn has_texture(&self) -> bool {
         #[cfg(any(feature = "opengl", skia_backend_wgpu))]

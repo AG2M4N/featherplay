@@ -303,7 +303,9 @@ or when the GPU can't make a surface, releasing the GPU surface 30 s after the w
 and changes 46–59 adding a direct DXGI `FLIP_SEQUENTIAL` swapchain with buffer age 2,
 empty-dirty-region frame skipping, cached quarter-res frosted bar backdrop, single-pass cached
 group blur/glow, downscaled `BackdropBlur` and A8 drop shadows, bounded frosted-popover
-opacity layers, idle D3D12 heap compaction, and Skia GPU/CPU/shadow/group-blur cache budgets),
+opacity layers, idle D3D12 heap compaction (with changes 65 and 67, the frame after it lets
+go of every texture the renderer keeps and moves the covers', so emptied heaps go back), and
+Skia GPU/CPU/shadow/group-blur cache budgets),
 `vendor/opus-decoder` (rustfft in place of a naive DFT) and
 `vendor/symphonia-core` (its FFT tables built on first use, not stored in the binary). Each
 `VENDORED.md` lists its changes by number.

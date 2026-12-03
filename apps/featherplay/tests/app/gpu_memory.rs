@@ -301,14 +301,16 @@ fn repeated_hide_restore_cycles_never_orphan_prepared_gpu_device() {
     }
 }
 
-/// The lyrics' blurs and the bar's, made as the full lyrics view opens from Home, go in a heap
-/// Skia's allocator opens while Home's spare textures are still kept, and the compaction once
-/// the spares go can't give that heap back while they live there: in the app at 1920x1245 at
-/// 150 %, 64 MB kept through the whole view (2026-12-03: 297 MB private, 232 with them let go).
-/// The frame after a compaction lets go of them (the renderer's change 65), and they're made
-/// again the same. Offscreen the heaps fall otherwise, so this checks the letting go and the look.
+/// What the full lyrics view draws first as it opens from Home (its blurs, the bar's, the
+/// covers, images and shadows) goes partly in a heap Skia's allocator opens while Home's spare
+/// textures are still kept, and the compaction once the spares go can't give that heap back
+/// while any of it lives there: in the app at 1920x1245 at 150 %, 64 MB kept through the whole
+/// view (2026-12-03: 297 MB private, 233 with them let go; frosted glass off, where change 65's
+/// blurs alone weren't enough). The frame after a compaction lets go of every texture the
+/// renderer keeps and moves the covers' (changes 65 and 67), and the window is drawn again the
+/// same. Offscreen the heaps fall otherwise, so this checks the letting go and the look.
 #[test]
-fn after_a_compaction_the_lyrics_blurs_go_and_are_made_again_the_same() {
+fn after_a_compaction_the_kept_textures_go_and_the_window_is_drawn_the_same() {
     use featherplay::ui::{LyricsData, Theme};
     if !offscreen::draw_on_gpu() {
         eprintln!("skipped: no GPU adapter");
@@ -317,16 +319,16 @@ fn after_a_compaction_the_lyrics_blurs_go_and_are_made_again_the_same() {
     crate::support::long_lyrics();
     i_slint_renderer_skia::keep_covers_once(true);
     let scene = scene_at(1920, 1245, 1.5, "home", false);
-    scene.ui.global::<Theme>().set_frosted(true);
+    scene.ui.global::<Theme>().set_frosted(false);
     let w = scene.ui.window();
     frames(w, 30, |_| offscreen::advance(FRAME_60));
     scene.open("now-playing").expect("now playing");
     let lyrics = scene.ui.global::<LyricsData>();
-    lyrics.set_effects(true);
+    // Without the effects: no group blur, which alone made change 65 let go.
+    lyrics.set_effects(false);
     lyrics.invoke_toggle_view();
     crate::support::settle_in_frames(&scene);
     assert_eq!(lyrics.get_state(), featherplay::ui::LyricsState::Synced);
-    // A line in the middle playing: the lines round it blurred, it glowing.
     lyrics.set_current(6);
     frames(w, 60, |_| offscreen::advance(FRAME_60));
     let before = w.take_snapshot().expect("snapshot");
@@ -336,23 +338,23 @@ fn after_a_compaction_the_lyrics_blurs_go_and_are_made_again_the_same() {
         || i_slint_renderer_skia::wgpu_30_surface::GPU_COMPACTIONS.load(Ordering::Relaxed);
     let compacted = compactions();
     // The spares go at once, as they would 8 s on, and Skia's heaps are compacted.
+    let covers = i_slint_renderer_skia::covers_on_gpu_bytes();
     i_slint_renderer_skia::wgpu_30_surface::keep_spare_textures_for(Duration::ZERO);
-    frames(w, 1, |_| {});
-    let held = offscreen::gpu_cache_bytes(w).expect("on the GPU");
-    frames(w, 1, |_| {});
-    let kept = offscreen::gpu_cache_bytes(w).expect("on the GPU");
+    frames(w, 2, |_| {});
     i_slint_renderer_skia::wgpu_30_surface::keep_spare_textures_for(Duration::from_secs(8));
-    frames(w, 30, |_| offscreen::advance(FRAME_60));
-    // The blurs, 1.2 MB here, leave Skia's cache in that frame.
-    assert!(
-        held - kept >= 768 * 1024,
-        "the frame after the compaction kept the blurs: {held} bytes held, then {kept}"
-    );
     assert!(
         let_go() > at_first,
-        "no frame let go of the blurs after the compaction ({compacted} to {} compactions)",
+        "no frame let go of the textures after the compaction ({compacted} to {} compactions)",
         compactions()
     );
+    // The covers moved: still only on the GPU, all of them.
+    assert!(covers > 0, "no cover on the GPU to move");
+    assert_eq!(
+        i_slint_renderer_skia::covers_on_gpu_bytes(),
+        covers,
+        "covers lost in the move"
+    );
+    frames(w, 30, |_| offscreen::advance(FRAME_60));
     let after = w.take_snapshot().expect("snapshot");
     // The lyrics' side, the bar's part under it included; Up next's playing mark moves.
     let width = before.width() as usize;
@@ -372,14 +374,17 @@ fn after_a_compaction_the_lyrics_blurs_go_and_are_made_again_the_same() {
             .count()
     };
     let far = differ(&before, &after);
-    assert_eq!(far, 0, "{far} pixels differ once the blurs were made again");
-    // And what was compared has the glow and the depth: without them, much of it changes.
-    lyrics.set_effects(false);
-    frames(w, 30, |_| offscreen::advance(FRAME_60));
-    let plain = w.take_snapshot().expect("snapshot");
-    let changed = differ(&after, &plain);
+    assert_eq!(
+        far, 0,
+        "{far} pixels differ once the textures were made again"
+    );
+    // And what was compared is the lyrics: the next line playing changes much of it.
+    lyrics.set_current(7);
+    frames(w, 60, |_| offscreen::advance(FRAME_60));
+    let next = w.take_snapshot().expect("snapshot");
+    let changed = differ(&after, &next);
     assert!(
-        changed * 20 > lyrics_side,
-        "the effects changed {changed} of {lyrics_side} pixels: no glow or depth drawn"
+        changed * 100 > lyrics_side,
+        "the next line changed {changed} of {lyrics_side} pixels: no lyrics drawn"
     );
 }
