@@ -107,13 +107,32 @@ pub fn init(dir: &Path) -> Result<(), String> {
 }
 
 /// The log thread: blocks on the channel, writes what comes, and stops when the app ends.
+/// Lines wait in the file's buffer only until a second passes without another, so a burst
+/// is one write and the file is never more than a second behind.
 #[allow(
     clippy::print_stderr,
     reason = "the log can't report its own failure to itself"
 )]
 fn run(mut file: LogFile, rx: Receiver<Msg>) {
     let mut failed = false;
-    while let Ok(msg) = rx.recv() {
+    let mut pending = false;
+    loop {
+        let msg = if pending {
+            match rx.recv_timeout(IDLE_FLUSH) {
+                Ok(msg) => msg,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    let _ = file.flush();
+                    pending = false;
+                    continue;
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        } else {
+            match rx.recv() {
+                Ok(msg) => msg,
+                Err(_) => break,
+            }
+        };
         match msg {
             Msg::Line(line, urgent) => {
                 if let Err(e) = file.write(&line)
@@ -124,14 +143,19 @@ fn run(mut file: LogFile, rx: Receiver<Msg>) {
                 if urgent {
                     let _ = file.flush();
                 }
+                pending = !urgent;
             }
             Msg::Flush(done) => {
                 let _ = file.flush();
+                pending = false;
                 let _ = done.send(());
             }
         }
     }
 }
+
+/// How long the log thread waits for another line before writing out the ones it holds.
+const IDLE_FLUSH: Duration = Duration::from_secs(1);
 
 /// Writes a crash file to `dir` for every panic, then runs the default hook.
 pub fn install_panic_hook(dir: PathBuf) {

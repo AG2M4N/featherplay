@@ -55,6 +55,22 @@ fn log_lines_reach_the_file_without_their_secrets() {
 }
 
 #[test]
+fn a_line_reaches_the_file_within_a_second_or_so_without_a_flush() {
+    let dir = crate::test_home("diagnostics-idle-flush");
+    diagnostics::init(&dir).expect("init");
+    featherplay_controller::log!("written without a flush");
+    let start = std::time::Instant::now();
+    while !read_log(&dir).contains("written without a flush") {
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(5),
+            "the line was still in the buffer after 5 s"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 #[cfg(not(windows))]
 fn log_lines_name_no_home_folder() {
     let dir = crate::test_home("diagnostics-home");
