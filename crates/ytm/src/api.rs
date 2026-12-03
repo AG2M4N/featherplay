@@ -21,6 +21,7 @@
 
 mod guest;
 mod http;
+mod page;
 pub(crate) mod plays;
 mod query;
 #[cfg(test)]
@@ -160,10 +161,7 @@ impl YtMusic {
     /// Signs in with `cookies` (one request, for the client version) and acts as
     /// `identity`.
     pub async fn connect(cookies: &str, identity: &Identity) -> Result<YtMusic, ApiError> {
-        let client = ytmapi_rs::Client::new_from_reqwest_client(http_client(identity)?);
-        let token = BrowserToken::from_str(cookies.trim(), &client)
-            .await
-            .map_err(map_error)?;
+        let token = page::sign_in(&http_client(identity)?, page::PAGE_URL, cookies.trim()).await?;
         YtMusic::with_token(token, identity.clone())
     }
 
@@ -181,20 +179,8 @@ impl YtMusic {
             return Err(ApiError::Parse("the kept client version isn't one".into()));
         }
         let cookies = cookies.trim();
-        // As ytmapi-rs's `BrowserToken::from_str` reads it.
-        let sapisid = cookies
-            .split_once("SAPISID=")
-            .and_then(|(_, rest)| rest.split_once(';'))
-            .map(|(value, _)| value)
-            .ok_or(ApiError::AuthExpired)?;
-        // ytmapi-rs 0.3.3 builds a `BrowserToken` only from the page's request; its
-        // fields are private, but the type is `Deserialize`.
-        let token: BrowserToken = serde_json::from_value(serde_json::json!({
-            "sapisid": sapisid,
-            "client_version": client_version,
-            "cookies": cookies,
-        }))
-        .map_err(|_| ApiError::Parse("building the session token".into()))?;
+        let sapisid = page::sapisid(cookies).ok_or(ApiError::AuthExpired)?;
+        let token = page::token(cookies, sapisid, client_version)?;
         YtMusic::resumed(token, cookies.to_string(), identity.clone())
     }
 
@@ -225,12 +211,7 @@ impl YtMusic {
             let (_, http, _) = self.account_snapshot()?;
             let fresh = refresh
                 .token
-                .get_or_try_init(|| async {
-                    let client = ytmapi_rs::Client::new_from_reqwest_client(http.clone());
-                    BrowserToken::from_str(&refresh.cookies, &client)
-                        .await
-                        .map_err(map_error)
-                })
+                .get_or_try_init(|| page::sign_in(&http, page::PAGE_URL, &refresh.cookies))
                 .await?;
             Ok(Some(fresh.client_version().into_owned()))
         })
