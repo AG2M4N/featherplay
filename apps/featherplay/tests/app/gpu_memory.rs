@@ -300,3 +300,86 @@ fn repeated_hide_restore_cycles_never_orphan_prepared_gpu_device() {
         );
     }
 }
+
+/// The lyrics' blurs and the bar's, made as the full lyrics view opens from Home, go in a heap
+/// Skia's allocator opens while Home's spare textures are still kept, and the compaction once
+/// the spares go can't give that heap back while they live there: in the app at 1920x1245 at
+/// 150 %, 64 MB kept through the whole view (2026-12-03: 297 MB private, 232 with them let go).
+/// The frame after a compaction lets go of them (the renderer's change 65), and they're made
+/// again the same. Offscreen the heaps fall otherwise, so this checks the letting go and the look.
+#[test]
+fn after_a_compaction_the_lyrics_blurs_go_and_are_made_again_the_same() {
+    use featherplay::ui::{LyricsData, Theme};
+    if !offscreen::draw_on_gpu() {
+        eprintln!("skipped: no GPU adapter");
+        return;
+    }
+    crate::support::long_lyrics();
+    i_slint_renderer_skia::keep_covers_once(true);
+    let scene = scene_at(1920, 1245, 1.5, "home", false);
+    scene.ui.global::<Theme>().set_frosted(true);
+    let w = scene.ui.window();
+    frames(w, 30, |_| offscreen::advance(FRAME_60));
+    scene.open("now-playing").expect("now playing");
+    let lyrics = scene.ui.global::<LyricsData>();
+    lyrics.set_effects(true);
+    lyrics.invoke_toggle_view();
+    crate::support::settle_in_frames(&scene);
+    assert_eq!(lyrics.get_state(), featherplay::ui::LyricsState::Synced);
+    // A line in the middle playing: the lines round it blurred, it glowing.
+    lyrics.set_current(6);
+    frames(w, 60, |_| offscreen::advance(FRAME_60));
+    let before = w.take_snapshot().expect("snapshot");
+    let let_go = || i_slint_renderer_skia::BLURS_LET_GO_AFTER_COMPACTION.load(Ordering::Relaxed);
+    let at_first = let_go();
+    let compactions =
+        || i_slint_renderer_skia::wgpu_30_surface::GPU_COMPACTIONS.load(Ordering::Relaxed);
+    let compacted = compactions();
+    // The spares go at once, as they would 8 s on, and Skia's heaps are compacted.
+    i_slint_renderer_skia::wgpu_30_surface::keep_spare_textures_for(Duration::ZERO);
+    frames(w, 1, |_| {});
+    let held = offscreen::gpu_cache_bytes(w).expect("on the GPU");
+    frames(w, 1, |_| {});
+    let kept = offscreen::gpu_cache_bytes(w).expect("on the GPU");
+    i_slint_renderer_skia::wgpu_30_surface::keep_spare_textures_for(Duration::from_secs(8));
+    frames(w, 30, |_| offscreen::advance(FRAME_60));
+    // The blurs, 1.2 MB here, leave Skia's cache in that frame.
+    assert!(
+        held - kept >= 768 * 1024,
+        "the frame after the compaction kept the blurs: {held} bytes held, then {kept}"
+    );
+    assert!(
+        let_go() > at_first,
+        "no frame let go of the blurs after the compaction ({compacted} to {} compactions)",
+        compactions()
+    );
+    let after = w.take_snapshot().expect("snapshot");
+    // The lyrics' side, the bar's part under it included; Up next's playing mark moves.
+    let width = before.width() as usize;
+    let lyrics_side = before.as_slice().len() / 3 * 2;
+    let differ = |a: &slint::SharedPixelBuffer<slint::Rgba8Pixel>,
+                  b: &slint::SharedPixelBuffer<slint::Rgba8Pixel>| {
+        a.as_slice()
+            .iter()
+            .zip(b.as_slice())
+            .enumerate()
+            .filter(|(i, _)| i % width < width * 2 / 3)
+            .filter(|(_, (a, b))| {
+                [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
+                    .iter()
+                    .any(|(x, y)| x.abs_diff(*y) > 2)
+            })
+            .count()
+    };
+    let far = differ(&before, &after);
+    assert_eq!(far, 0, "{far} pixels differ once the blurs were made again");
+    // And what was compared has the glow and the depth: without them, much of it changes.
+    lyrics.set_effects(false);
+    frames(w, 30, |_| offscreen::advance(FRAME_60));
+    let plain = w.take_snapshot().expect("snapshot");
+    let changed = differ(&after, &plain);
+    assert!(
+        changed * 20 > lyrics_side,
+        "the effects changed {changed} of {lyrics_side} pixels: no glow or depth drawn"
+    );
+}

@@ -493,6 +493,12 @@ pub struct SkiaSharedContext(#[allow(dead_code)] Rc<SkiaSharedContextInner>);
 pub static BAR_BLUR_RECOMPUTES: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(0);
 
+/// featherplay patch (GPU, change 65): how many frames after a compaction let go of the group
+/// blurs and the bar blur made before it; for featherplay's tests.
+#[doc(hidden)]
+pub static BLURS_LET_GO_AFTER_COMPACTION: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 /// featherplay patch (change 60): one item painted before the cached frosted bar blur whose
 /// clipped screen rect intersects the bar's logical rect.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -925,6 +931,10 @@ pub struct SkiaRenderer {
     group_blur_cache: ItemCache<Option<CachedGroupBlur>>,
     /// featherplay patch (change 58): monotonic non-zero frame counter for `group_blur_cache` eviction.
     group_blur_frame: Cell<u64>,
+    /// featherplay patch (GPU, change 65): `wgpu_30_surface::GPU_COMPACTIONS` as of the last
+    /// frame, so the frame after a compaction lets go of the blurs made before it.
+    #[cfg(skia_backend_wgpu)]
+    seen_gpu_compactions: Cell<u64>,
     /// featherplay patch (change 59): last seen window scale factor (bits), used to clear
     /// thread-local `RINGS` and `SHADOW_MASKS` on DPI changes.
     last_scale_factor_bits: Cell<u32>,
@@ -1140,6 +1150,8 @@ impl SkiaRenderer {
             box_shadow_cache: Default::default(),
             group_blur_cache: Default::default(),
             group_blur_frame: Default::default(),
+            #[cfg(skia_backend_wgpu)]
+            seen_gpu_compactions: Default::default(),
             last_scale_factor_bits: Default::default(),
             text_layout_cache: Default::default(),
             cached_bar_blur: Default::default(),
@@ -1673,6 +1685,31 @@ impl SkiaRenderer {
         self.path_cache.clear_cache_if_scale_factor_changed(window);
         self.box_shadow_cache.clear_cache_if_scale_factor_changed(window);
         self.group_blur_cache.clear_cache_if_scale_factor_changed(window);
+        // featherplay patch (GPU, change 65): the lyrics' blurs and the bar's are made as the
+        // view opens, while Skia still keeps the spare textures of the page left, so they go in
+        // a D3D12 heap opened for that moment (64 MB). The compaction once the spares go
+        // (`wgpu_30_surface::clean_up_context`) can't give that heap back while they live in
+        // it, a few MB in all. So the frame after a compaction lets go of them too; each is made
+        // again, the same, in the heaps that stay, the next time its part of the window is drawn
+        // (a missing bar blur repaints the bar's rectangle).
+        #[cfg(skia_backend_wgpu)]
+        if let Some(ctx) = gr_context.as_mut() {
+            let compactions =
+                wgpu_30_surface::GPU_COMPACTIONS.load(core::sync::atomic::Ordering::Relaxed);
+            if self.seen_gpu_compactions.replace(compactions) != compactions
+                && !self.group_blur_cache.is_empty()
+            {
+                self.group_blur_cache.clear_all();
+                *self.cached_bar_blur.borrow_mut() = None;
+                ctx.purge_unlocked_resources(
+                    skia_safe::gpu::PurgeResourceOptions::ScratchResourcesOnly,
+                );
+                // As the compaction does: Skia frees what the frames in flight used once it
+                // sees them done.
+                let _ = ctx.flush_submit_and_sync_cpu();
+                BLURS_LET_GO_AFTER_COMPACTION.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
+        }
         // featherplay patch (change 59): clear thread-local `RINGS` and `SHADOW_MASKS` on
         // window scale-factor changes so old-DPI masks/rings don't linger.
         let scale_bits = window_inner.scale_factor().to_bits();

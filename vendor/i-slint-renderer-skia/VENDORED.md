@@ -935,6 +935,27 @@ Change 64 lets a start skip the GPU warm-up (2026-12-03):
     took the same time either way once its shaders were in the file. The first start of a
     version, and any start after the file started over, still warms up and so fills the file.
 
+Change 65 gives back the GPU heap the full lyrics view kept with its effects on (2026-12-03):
+
+65. `lib.rs` (`seen_gpu_compactions`, `BLURS_LET_GO_AFTER_COMPACTION`,
+    `render_components_to_canvas`), marked `featherplay patch (GPU, change 65)`: Skia's D3D12
+    allocator (D3D12MA, 64 MB blocks) opens a heap when a page switch needs more than the heaps
+    hold, Home's spare textures still kept. Opening the full lyrics view from Home did, and the
+    compaction once the spares went (change 44) gave it back with Lyrics glow and depth off but
+    not on: the group blurs (change 58) and the bar's blur (change 54), made during the switch,
+    were in it, ~1.5 MB of a 64 MB heap. Neither alone held it (each let go of without the other,
+    it stayed). The frame after a compaction (`GPU_COMPACTIONS` moved) with group blurs cached
+    lets go of both, purges the scratch they leave and syncs, as the compaction does; each is
+    made again, the same pixels, the next time its part of the window is drawn (a missing bar
+    blur repaints the bar's rectangle). Release, shown at 1920x1245 at 150 % on the measuring
+    desktop, playing, full lyrics view: GPU dedicated 166.9 → 102.9 MB, private 297 → 234 MB
+    (0.8.1: 113.4 / 250.7); captures of the view paused at the same moment are pixel-identical
+    to the build without it (whole window). With frosted glass off the heap stays, the same
+    with Lyrics glow and depth off too: another hold, not the effects'. Test: `gpu_memory.rs`
+    (`after_a_compaction_the_lyrics_blurs_go_and_are_made_again_the_same`: the blurs leave
+    Skia's cache in the frame after a compaction, 1.2 MB, the lyrics' side is the same pixels
+    after they're made again, and it differs from the view without the effects).
+
 ## Dropped on the move to 1.19 (2026-11-25)
 
 - **1.** `wgpu-30` out of the default features: featherplay's `slint` feature is now
@@ -1016,6 +1037,7 @@ featherplay uses.
 | 59 downscaled `BackdropBlur` & A8 drop shadows, bounded frosted-popover `visit_opacity`, software `ActiveSurfaceGuard`, `across` GPU `draw_atlas`, `Dx12Swapchain` idle compaction timer, `SHADOW_MASKS`/`group_blur_cache` byte budgets, quarter-res wide lyric glow aura | Neutral (`Dx12Swapchain` timer & `warm.rs` Windows GPU) | `dx12_idle_cleanup_soon` & `warm.rs` under `target_family = "windows"` / `gpu`; renderer & software paths un-gated | Skia raster/GPU blur downscaling, bounded frosted-popover layers, cache budgets, and `ActiveSurfaceGuard` apply on every platform; the `Dx12Swapchain` compaction timer is Windows DX12 only. |
 | 60 behind-bar invalidation for `CachedBarBlur` (`BehindBarSnapshot`, `BarBlurRecordState`, painter's-order walk & per-item trackers) | Neutral | No | Pure Slint item-tree traversal and `PropertyTracker` checks, identical on GPU and software surfaces. |
 | 63 an occluded DX12 present counts as presented | Windows | `target_family = "windows"` and the `gpu` feature, as 51 | `DXGI_STATUS_OCCLUDED` from the DirectComposition swapchain; the test's own desktop is Win32's. |
+| 65 the frame after a compaction lets go of the group blurs and the bar blur | Neutral (GPU) | `skia_backend_wgpu` (the counter it reads is `wgpu_30_surface`'s) | The heap it gives back is D3D12MA's on Windows; on Vulkan and Metal it costs one remake of the blurs after a compaction. |
 
 ## Why
 
@@ -1085,8 +1107,9 @@ licence, which allows modified copies).
    idle compaction timer, `SHADOW_MASKS` 10 MB and GPU `group_blur_cache` 16 MB budgets, and
    quarter-res wide lyric glow aura; `gpu_warm`,
    `gpu_frames.rs`, `gpu_memory.rs`, `restore_frames.rs`, `paused_idle.rs` and `lyrics_view.rs`
-   check them), and change 63 (an occluded DX12 present counts as presented; `gpu_frames.rs`
-   with `--features gpu` checks it).
+   check them), change 63 (an occluded DX12 present counts as presented; `gpu_frames.rs`
+   with `--features gpu` checks it), and change 65 (the blurs let go of after a compaction;
+   `gpu_memory.rs` with `--features gpu` checks it).
 4. Bump the `=x.y.z` pins in the workspace `Cargo.toml`, check `cargo tree -i wgpu-core`
    prints nothing without the `gpu` feature, build (Windows and Linux, see Platforms) and measure the release exe.
 
