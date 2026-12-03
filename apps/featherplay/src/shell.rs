@@ -5,6 +5,7 @@
 //! it only through `slint::invoke_from_event_loop` (see `quit`).
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -48,6 +49,26 @@ thread_local! {
     static INTEGRATIONS: RefCell<Option<Integrations>> = const { RefCell::new(None) };
     /// The tray icon waits for the main window's first frame (`drawing`).
     static TRAY_WAITS: Cell<bool> = const { Cell::new(false) };
+    /// What `after_queued` holds, oldest first.
+    static AFTER_QUEUED: RefCell<VecDeque<Box<dyn FnOnce()>>> = const { RefCell::new(VecDeque::new()) };
+}
+
+/// Runs `f` on the UI thread once the event loop has run what other threads and tasks posted
+/// to it before (`slint::invoke_from_event_loop`), in the order asked. A timer would run it
+/// sooner: Slint runs the due timers after each posted closure. Without a running event loop
+/// it runs at once.
+pub fn after_queued(f: impl FnOnce() + 'static) {
+    AFTER_QUEUED.with_borrow_mut(|q| q.push_back(Box::new(f)));
+    let posted = slint::invoke_from_event_loop(|| {
+        if let Some(f) = AFTER_QUEUED.with_borrow_mut(VecDeque::pop_front) {
+            f();
+        }
+    });
+    if posted.is_err()
+        && let Some(f) = AFTER_QUEUED.with_borrow_mut(VecDeque::pop_back)
+    {
+        f();
+    }
 }
 
 /// The latest a tray icon waiting for the window's first frame is made, should none come.
@@ -56,9 +77,9 @@ const TRAY_LATEST: Duration = Duration::from_secs(1);
 /// Adds the hotkeys now, and the tray icon now (`tray_now`) or once the main window has drawn
 /// its first frame (`drawing`): ~4.5 ms, mostly Explorer's, that the first frame no longer
 /// waits for. Calls `on_handle` once `find_handle` returns the window's handle, then attaches
-/// the media controls and thumb buttons on the next turn of the event loop so synchronous
-/// COM/WinRT setup doesn't stall showing the window. (The winit window is created after the
-/// event loop starts, so it is polled for.)
+/// the media controls and thumb buttons after what `on_handle` queued (`after_queued`: the
+/// window's showing) so synchronous COM/WinRT setup doesn't stall showing the window. (The
+/// winit window is created after the event loop starts, so it is polled for.)
 pub fn start(
     find_handle: impl Fn() -> Option<Handle> + 'static,
     tx: Sender<UiCommand>,
@@ -100,7 +121,7 @@ pub fn start(
             f(window);
         }
         let tx = tx.clone();
-        Timer::single_shot(Duration::ZERO, move || attach(window, tx));
+        after_queued(move || attach(window, tx));
     });
     it.poll = Some(poll);
     INTEGRATIONS.with(|i| *i.borrow_mut() = Some(it));

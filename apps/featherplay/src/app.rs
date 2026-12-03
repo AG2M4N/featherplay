@@ -1295,11 +1295,8 @@ fn run_window(
             if let Err(e) = chrome::set_icon(handle, ui.window().scale_factor()) {
                 log!("window icon: {e}");
             }
-            if !crate::window_place::made(&ui, handle, start)
-                && show_when_made
-                && let Err(e) = ui.show()
-            {
-                log!("show window: {e}");
+            if !crate::window_place::made(&ui, handle, start) && show_when_made {
+                crate::window_place::show_after_queued(&ui);
             }
         }
         // Started in the tray with no tray to go to (`run_window` showed it): minimised.
