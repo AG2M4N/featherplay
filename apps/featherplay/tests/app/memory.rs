@@ -354,6 +354,57 @@ fn the_glow_fading_through_colours_keeps_one_image_of_it() {
     );
 }
 
+/// While hidden past `KEEP_FOR_RESTORE`, Slint's item tree must not keep stale references to the
+/// released `NowPlayingData.backdrop` or cleared shelf covers inside hidden (`visible: false`)
+/// or parked `Image` property bindings.
+#[test]
+fn hiding_drops_stale_image_bindings_for_backdrop_and_covers() {
+    let scene = scene_at(1280, 800, 1.0, "home", true);
+    let ui = &scene.ui;
+    let w = ui.window();
+    // Ensure software-bar field pieces and Home shelf covers have been painted at least once.
+    ui.global::<Theme>().set_frosted(false);
+    settle_in_frames(&scene);
+    frames(w, 10, |_| {});
+
+    let mut backdrop = ui
+        .global::<NowPlayingData>()
+        .get_backdrop()
+        .to_rgba8()
+        .expect("backdrop should be built while playing");
+    let backdrop_ptr = backdrop.as_bytes().as_ptr();
+
+    let mut shelf_cover = ui
+        .global::<HomeData>()
+        .get_shelves()
+        .iter()
+        .flat_map(|s| s.items.iter().collect::<Vec<_>>())
+        .find_map(|c| c.cover.to_rgba8())
+        .expect("at least one Home shelf card should have a cover");
+    let cover_ptr = shelf_cover.as_bytes().as_ptr();
+
+    // Hide and let `KEEP_FOR_RESTORE` elapse so `let_go_of_kept` clears the shelf covers too.
+    minimise(&scene, true);
+    featherplay::offscreen::advance(
+        featherplay::memory::KEEP_FOR_RESTORE + std::time::Duration::from_secs(1),
+    );
+    scene.run_queued();
+
+    // If any Slint `Image` item (including `visible: false` `FieldPiece`s or parked `Card`s)
+    // still holds a clone of the `SharedPixelBuffer`, `make_mut_bytes` will copy-on-write to a
+    // new address instead of mutating our sole remaining reference in place.
+    assert_eq!(
+        backdrop.make_mut_bytes().as_ptr(),
+        backdrop_ptr,
+        "a hidden Slint Image binding still retains the released NowPlayingData.backdrop buffer"
+    );
+    assert_eq!(
+        shelf_cover.make_mut_bytes().as_ptr(),
+        cover_ptr,
+        "a parked Slint Image binding still retains a cleared Home shelf cover buffer"
+    );
+}
+
 #[test]
 #[ignore = "a measurement: prints private memory after each step"]
 fn steps() {

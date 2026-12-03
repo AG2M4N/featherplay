@@ -6,7 +6,6 @@ Notable changes to featherplay, newest first. The format follows
 
 ## [Unreleased]
 
-
 ### Added
 
 - **Português (Brasil)** ([#21](https://github.com/candygoogy/featherplay/pull/21)):
@@ -20,6 +19,10 @@ Notable changes to featherplay, newest first. The format follows
   service's page when it signs in, instead of waiting for the whole page, so your account
   (Library, likes) is ready about half a second sooner, around 0.4 s after a start instead
   of 0.9 s. A first sign-in and a reconnect are quicker the same way.
+- **Less memory while minimised**: hiding the window now flushes stale image bindings on
+  hidden and parked UI elements (so the cover backdrop and cleared covers are actually freed)
+  and drops the in-memory cover disk-cache directory index once the 30-second restore hold
+  expires.
 
 ### Fixed
 

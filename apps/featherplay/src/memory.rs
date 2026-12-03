@@ -2,11 +2,12 @@
 //! that lets a measurement see it.
 //!
 //! Minimised or hidden in the tray, the window shows nothing, so the other pages' covers, the
-//! in-memory cover cache but for the shown page's covers (`Covers::show(None)`), the
-//! renderer's layers, images and text, and the window's pixel buffer (32 MB at 4K;
-//! `vendor/i-slint-renderer-skia/VENDORED.md`, change 5) all go. Shown again, the first frame
-//! paints the window whole, as it does after a restore anyway (`repaint`), with the page's
-//! covers in it.
+//! in-memory cover cache but for the shown page's covers (`Covers::show(None)`), the cover's
+//! blurred backdrop (`now_playing::release_backdrop`), any stale `Image` bindings still pinned
+//! in hidden or parked Slint items (`flush_stale_images`), the renderer's layers, images and
+//! text, and the window's pixel buffer (32 MB at 4K; `vendor/i-slint-renderer-skia/VENDORED.md`,
+//! change 5) all go. Shown again, the first frame paints the window whole, as it does after a
+//! restore anyway (`repaint`), with the page's covers in it.
 //!
 //! What's kept for a quick restore is kept through the first `KEEP_FOR_RESTORE` hidden, in
 //! either renderer: the shown page's decoded covers (15 MB or more for a 4K Home) and a GPU
@@ -24,8 +25,12 @@
 //! own that runs only while sound plays, so nothing runs for it while paused).
 
 use std::cell::Cell;
+use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
+use i_slint_core::item_tree::ItemRc;
+use i_slint_core::items::{ClippedImage, ImageItem};
+use i_slint_core::properties::ChangeTracker;
 use i_slint_core::window::WindowInner;
 use slint::{ComponentHandle, Timer, TimerMode};
 
@@ -43,6 +48,10 @@ pub const KEEP_FOR_RESTORE: Duration = Duration::from_secs(30);
 /// Delay after dropping the GPU surface before running a follow-up heap compaction: the D3D12
 /// driver releases its private heaps asynchronously ~7-10 s after device teardown.
 const COMPACT_AFTER_GPU_DROP: Duration = Duration::from_secs(12);
+/// Delay after `let_go_of_kept` in software mode before running a follow-up heap compaction:
+/// gives `Action::TrimMemory` on the controller thread and idle cover-decode workers time to
+/// drop their allocations before returning freed heap pages to the OS.
+const COMPACT_AFTER_TRIM: Duration = Duration::from_secs(2);
 
 thread_local! {
     /// The window shows nothing (minimised or in the tray).
@@ -82,6 +91,7 @@ pub fn hidden(ctx: &Ctx, hidden: bool) {
         crate::pages::ahead::clear();
         if let Some(ui) = ctx.window() {
             crate::pages::now_playing::release_backdrop(&ui);
+            flush_stale_images(ui.window());
             release_drawing(ui.window());
         }
         KEEP_TIMER.with(|t| t.start(TimerMode::SingleShot, KEEP_FOR_RESTORE, let_go_of_kept));
@@ -149,23 +159,34 @@ fn let_go_of_kept() {
     crate::pages::now_playing::release_memory(&ctx);
     crate::pages::explore::release_memory(&ctx);
     ctx.send(crate::controller::Action::TrimMemory);
-    if crate::app::gpu_may_draw()
-        && let Some(ui) = ctx.window()
-    {
-        i_slint_renderer_skia::drop_gpu_on_next_zero_resize();
-        release_drawing(ui.window());
-        i_slint_renderer_skia::discard_prepared_gpu();
-        gpu_went(true);
-        // D3D12 releases its driver heaps asynchronously ~7-10 s after device drop; run a
-        // follow-up heap compaction once that settles if the window is still hidden.
-        COMPACT_TIMER.with(|t| {
-            t.start(TimerMode::SingleShot, COMPACT_AFTER_GPU_DROP, || {
-                if is_hidden() {
-                    compact_heaps();
-                }
-            });
-        });
+    if let Some(ui) = ctx.window() {
+        // Re-evaluate every `ImageItem` and `ClippedImage` source binding across the item tree
+        // (including `visible: false` items and cleared cards/rows) before dropping the GPU
+        // surface or compacting heaps, so Slint drops stale `SharedPixelBuffer`s and GPU `Cover`
+        // handles instead of retaining them (or reading cleared covers back from VRAM).
+        flush_stale_images(ui.window());
+        if crate::app::gpu_may_draw() {
+            i_slint_renderer_skia::drop_gpu_on_next_zero_resize();
+            release_drawing(ui.window());
+            i_slint_renderer_skia::discard_prepared_gpu();
+            gpu_went(true);
+        }
     }
+    // D3D12 releases its driver heaps asynchronously ~7-10 s after device drop, and
+    // `Action::TrimMemory` runs asynchronously on the controller thread; run a single-shot
+    // follow-up heap compaction once that settles if the window is still hidden.
+    let compact_delay = if crate::app::gpu_may_draw() {
+        COMPACT_AFTER_GPU_DROP
+    } else {
+        COMPACT_AFTER_TRIM
+    };
+    COMPACT_TIMER.with(|t| {
+        t.start(TimerMode::SingleShot, compact_delay, || {
+            if is_hidden() {
+                compact_heaps();
+            }
+        });
+    });
     compact_heaps();
     log!(
         "window still shows nothing: private {:.0} MB, {:.0} MB after letting go of what was kept for a restore",
@@ -231,6 +252,27 @@ pub fn restored(ctx: &Ctx) {
         ),
         Err(e) => log!("window back after its GPU surface went: ground: {e}"),
     }
+}
+
+/// Evaluates dirty `changed` handlers and every `ImageItem` / `ClippedImage` `source` binding
+/// across the whole item tree, including `visible: false` and clipped subtrees.
+///
+/// Slint evaluates `Property<Image>` bindings lazily when painted. While the window is hidden,
+/// `release_drawing`'s `PictureRecorder` pass skips `visible: false` items (such as `FieldPiece`
+/// in `bottom_bar.slint` and `NowPlaying`'s backdrop once `NowPlayingData.backdrop` is cleared),
+/// and `let_go_of_kept` runs after the renderer is already parked, so cleared covers would
+/// otherwise stay pinned in cached `Image` property values until the window is restored.
+pub(crate) fn flush_stale_images(window: &slint::Window) {
+    ChangeTracker::run_change_handlers();
+    let root = ItemRc::new_root(WindowInner::from_pub(window).component());
+    root.visit_descendants(|item| {
+        if let Some(img) = item.downcast::<ImageItem>() {
+            let _ = img.as_pin_ref().source();
+        } else if let Some(img) = item.downcast::<ClippedImage>() {
+            let _ = img.as_pin_ref().source();
+        }
+        ControlFlow::<()>::Continue(())
+    });
 }
 
 /// The renderer lets go of its caches and the window's pixel buffer: a zero size, which the

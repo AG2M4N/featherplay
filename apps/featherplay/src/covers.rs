@@ -611,6 +611,9 @@ impl Covers {
         }
         self.0.bare.set(true);
         self.0.memory.borrow_mut().retain(&HashSet::new());
+        // Drop the in-memory cover disk-cache directory index (~500 KB and thousands of small
+        // heap strings at a full cache); reads never consult it, and writes rescan lazily.
+        self.0.disk.clear_index();
         let held: Vec<Holder> = self
             .0
             .held
@@ -1583,6 +1586,13 @@ impl DiskCache {
         });
     }
 
+    /// Drops the in-memory directory index so its `HashMap` and per-filename strings don't stay
+    /// pinned while the window is hidden. Disk reads open files directly without consulting the
+    /// index; the next write lazily rescans the directory off the UI thread.
+    fn clear_index(&self) {
+        *self.index() = None;
+    }
+
     /// The index, `None` until it's scanned. A panic while it was held may have left its
     /// total half-updated, so a poisoned index is dropped and the folder scanned again.
     fn index(&self) -> MutexGuard<'_, Option<Index>> {
@@ -1966,5 +1976,39 @@ mod disk_tests {
             }
         }
         assert_eq!(decoded.as_bytes(), expected.as_bytes());
+    }
+
+    /// `DiskCache::clear_index` releases the in-memory directory index while keeping disk reads
+    /// working without a rescan; a subsequent write lazily rescans the directory.
+    #[test]
+    fn clear_index_drops_entries_and_subsequent_write_rescans() {
+        let Some(dir) = crate::testing::scratch("covers-clear-index") else {
+            return;
+        };
+        let cache = DiskCache::new(dir.clone());
+        cache.write("first.img", b"hello");
+        assert!(cache.index().as_ref().is_some_and(|i| i.files.len() == 1));
+
+        cache.clear_index();
+        assert!(cache.index().is_none(), "clear_index should drop the index");
+
+        // Reads never trigger a directory scan.
+        let hit = cache.read("first.img").expect("disk hit after clear_index");
+        assert_eq!(&*hit, b"hello");
+        assert!(
+            cache.index().is_none(),
+            "read should not rescan after clear_index"
+        );
+
+        // Next write rescans and sees both the old file and the new one.
+        cache.write("second.img", b"world!");
+        {
+            let guard = cache.index();
+            let idx = guard.as_ref().expect("write should lazily rescan");
+            assert_eq!(idx.files.len(), 2);
+            assert_eq!(idx.total, 11);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
