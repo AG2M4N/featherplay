@@ -42,7 +42,8 @@ struct Server {
     log: Arc<Log>,
 }
 
-/// Serves `data` with `Range` support at `rate` bytes/s, after `delay` per request.
+/// Serves `data` with `Range` support at `rate` bytes/s on average (`answer`), after `delay`
+/// per request.
 fn serve(data: Vec<u8>, rate: u64, delay: Duration) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/track.m4a", listener.local_addr().unwrap());
@@ -122,14 +123,24 @@ fn answer(conn: TcpStream, data: &[u8], log: &Log, rate: u64, delay: Duration) {
     } else {
         b + 1
     };
-    // 50 sends a second.
-    let piece = (rate / 50).max(1) as usize;
-    for part in data[a as usize..stop as usize].chunks(piece) {
-        if conn.write_all(part).is_err() {
-            return;
+    // A piece at once, then `rate` bytes a second from the body's start, in sends ~20 ms
+    // apart. Each send is what's due by then, so a sleep that runs long (a crowded runner
+    // stretched 20 ms to ~100) makes the next send bigger, not the stream slower.
+    let piece = (rate / 50).max(1);
+    let begun = Instant::now();
+    let (mut at, stop) = (a, stop);
+    while at < stop {
+        let due = (a + piece + (begun.elapsed().as_secs_f64() * rate as f64) as u64).min(stop);
+        if due > at {
+            if conn.write_all(&data[at as usize..due as usize]).is_err() {
+                return;
+            }
+            log.sent.fetch_add(due - at, Ordering::SeqCst);
+            at = due;
         }
-        log.sent.fetch_add(part.len() as u64, Ordering::SeqCst);
-        std::thread::sleep(Duration::from_millis(20));
+        // Until a whole piece more is due.
+        let next = begun + Duration::from_secs_f64((at - a) as f64 / rate as f64);
+        std::thread::sleep(next.saturating_duration_since(Instant::now()));
     }
     if stall {
         // The connection stays open and silent for longer than any test runs.

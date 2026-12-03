@@ -350,8 +350,8 @@ fn engine_seek_into_the_undownloaded_part_plays_on() {
         Duration::from_secs(3),
         crate::AudioEvent::Buffering(true),
     );
-    // Shown on a failure: how fast the server really sent. Its pace is 20 ms sleeps, which
-    // a crowded runner stretches, and the time to `Ended` grows with them.
+    // Shown on a failure: how fast the server really sent, as the time to `Ended` grows
+    // if it falls behind (`answer` keeps its average when its sleeps run long).
     let (sent, s) = (server.log.sent.load(Ordering::SeqCst), t.elapsed());
     eprintln!(
         "at the stall: the server had sent {sent} of {len} bytes in {:.2} s, {:.1} KiB/s of 32",
