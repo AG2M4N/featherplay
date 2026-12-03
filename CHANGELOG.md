@@ -60,9 +60,12 @@ Notable changes to featherplay, newest first. The format follows
   to Windows without keeping a copy of the window, skips frames where nothing changed, and
   keeps the frosted bar's blur until what's behind it moves. It holds less in its graphics
   caches and gives back what it doesn't use. A hidden window, or a page you leave, lets go of
-  covers out of view, Now playing's background and the stats it had read. Covers scale and
-  songs decode with less work, the audio runs on fewer threads, and the program is a little
-  smaller.
+  covers out of view, Now playing's background and the stats it had read. Scrolling, menus
+  and pages take less work a frame, the lyrics' glow and depth cost about what the plain
+  lyrics did, covers scale and songs decode with less work, and the audio runs on fewer
+  threads.
+- **Starts sooner**: the first frame already shows Home, about 60 ms sooner than before, and
+  the graphics card's warm-up runs only on a version's first start.
 
 ### Fixed
 
